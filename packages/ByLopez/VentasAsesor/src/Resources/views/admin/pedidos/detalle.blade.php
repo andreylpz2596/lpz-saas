@@ -369,7 +369,7 @@
                         @{{ textos.bloque.registrar }}
                     </button>
 
-                    <x-admin::modal ref="modalPago">
+                    <x-admin::modal ref="modalPago" @toggle="alCambiarModal" @close="alCambiarModal">
                         <x-slot:header>
                             <p class="text-lg font-bold text-gray-800 dark:text-white">@{{ textos.modal.titulo }}</p>
                         </x-slot>
@@ -415,11 +415,13 @@
 
                                 <div v-if="esCombinado" class="grid gap-3">
                                     <p class="text-xs text-gray-500 dark:text-gray-400">@{{ textos.modal['combinado-ayuda'] }}</p>
+                                    <p v-if="! esTactil" class="text-xs text-gray-500 dark:text-gray-400">@{{ textos.modal['pegar-ayuda-combinado'] }}</p>
 
                                     <div
                                         v-for="(parte, i) in partes"
                                         :key="i"
                                         class="grid gap-2 rounded-lg border p-3 dark:border-gray-800"
+                                        :style="destino === i ? 'border-color:#2563eb;box-shadow:0 0 0 2px rgba(37,99,235,.25)' : ''"
                                     >
                                         <div class="flex items-center justify-between">
                                             <p class="text-xs font-semibold uppercase text-gray-500">@{{ textos.modal.parte.replace(':n', i + 1) }}</p>
@@ -432,11 +434,23 @@
                                         <v-moneda :placeholder="textos.modal.monto" class="w-full rounded-lg border px-3 py-2 dark:border-gray-800 dark:bg-gray-900" v-model="parte.monto" :max-enteros="10"></v-moneda>
                                         <input type="text" maxlength="100" :placeholder="textos.modal.referencia" class="w-full rounded-lg border px-3 py-2 dark:border-gray-800 dark:bg-gray-900" v-model="parte.referencia" />
                                         <label class="text-gray-600 dark:text-gray-300">@{{ textos.modal.comprobante }}</label>
-                                        <label class="secondary-button relative cursor-pointer">
-                                            @{{ textos.modal['comprobante-adjuntar'] }}
-                                            <input type="file" :key="clave" :aria-label="textos.modal.comprobante" accept="image/jpeg,image/png,image/webp,application/pdf" class="absolute inset-0 w-full cursor-pointer opacity-0" @change="parte.comprobante = $event.target.files[0] || null" :disabled="enviando" />
-                                        </label>
-                                        <p v-if="parte.comprobante" class="break-all text-xs text-gray-500">@{{ parte.comprobante.name }}</p>
+                                        <div class="flex flex-wrap items-center gap-2" style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">
+                                            <label class="secondary-button relative cursor-pointer">
+                                                @{{ textos.modal['comprobante-adjuntar'] }}
+                                                <input type="file" :key="claveInput" :aria-label="textos.modal.comprobante" accept="image/jpeg,image/png,image/webp,application/pdf" class="absolute inset-0 w-full cursor-pointer opacity-0" @change="elegirArchivo($event, i)" :disabled="enviando" />
+                                            </label>
+                                            <button v-if="puedePegarBoton" type="button" class="secondary-button" :disabled="enviando" @click="pegarDesdeBoton(i)">@{{ textos.modal['pegar-imagen'] }}</button>
+                                            <button v-if="! esTactil" type="button" class="secondary-button" :disabled="enviando" @click="destino = i">@{{ textos.modal['pegar-en-parte'] }}</button>
+                                        </div>
+                                        <p v-if="destino === i && ! esTactil" class="text-xs font-semibold text-blue-600">@{{ textos.modal['parte-elegida'] }}</p>
+                                        <div v-if="parte.comprobante" class="flex items-center gap-3" style="display:flex;align-items:center;gap:12px">
+                                            <img v-if="vistas[i]" :src="vistas[i]" alt="" style="width:64px;height:64px;object-fit:cover;border-radius:6px;border:1px solid #d1d5db" />
+                                            <span v-else class="text-xs font-semibold text-gray-500" style="display:inline-block;width:64px;text-align:center;border:1px solid #d1d5db;border-radius:6px;padding:20px 0">PDF</span>
+                                            <div class="grid gap-1" style="display:grid;gap:4px">
+                                                <p class="break-all text-xs text-gray-500">@{{ parte.comprobante.name }} · @{{ tamanoLegible(parte.comprobante.size) }}</p>
+                                                <button type="button" class="text-xs font-semibold text-red-600" :disabled="enviando" @click="quitarComprobante(i)">@{{ textos.modal['quitar-comprobante'] }}</button>
+                                            </div>
+                                        </div>
                                         <p class="text-xs text-gray-500 dark:text-gray-400">@{{ textos.modal['comprobante-ayuda'] }}</p>
                                     </div>
 
@@ -473,12 +487,23 @@
 
                                 <div v-if="esTransferencia" class="grid gap-2">
                                     <label class="text-gray-600 dark:text-gray-300">@{{ textos.modal.comprobante }}</label>
+                                    <div class="flex flex-wrap items-center gap-2" style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">
                                         <label class="secondary-button relative cursor-pointer">
                                             @{{ textos.modal['comprobante-adjuntar'] }}
-                                            <input type="file" :key="clave" :aria-label="textos.modal.comprobante" accept="image/jpeg,image/png,image/webp,application/pdf" class="absolute inset-0 w-full cursor-pointer opacity-0" @change="comprobante = $event.target.files[0] || null" :disabled="enviando" />
+                                            <input type="file" :key="claveInput" :aria-label="textos.modal.comprobante" accept="image/jpeg,image/png,image/webp,application/pdf" class="absolute inset-0 w-full cursor-pointer opacity-0" @change="elegirArchivo($event, 'unico')" :disabled="enviando" />
                                         </label>
-                                        <p v-if="comprobante" class="break-all text-xs text-gray-500">@{{ comprobante.name }}</p>
-                                        <p class="text-xs text-gray-500 dark:text-gray-400">@{{ textos.modal['comprobante-ayuda'] }}</p>
+                                        <button v-if="puedePegarBoton" type="button" class="secondary-button" :disabled="enviando" @click="pegarDesdeBoton('unico')">@{{ textos.modal['pegar-imagen'] }}</button>
+                                    </div>
+                                    <div v-if="comprobante" class="flex items-center gap-3" style="display:flex;align-items:center;gap:12px">
+                                        <img v-if="vistas.unico" :src="vistas.unico" alt="" style="width:64px;height:64px;object-fit:cover;border-radius:6px;border:1px solid #d1d5db" />
+                                        <span v-else class="text-xs font-semibold text-gray-500" style="display:inline-block;width:64px;text-align:center;border:1px solid #d1d5db;border-radius:6px;padding:20px 0">PDF</span>
+                                        <div class="grid gap-1" style="display:grid;gap:4px">
+                                            <p class="break-all text-xs text-gray-500">@{{ comprobante.name }} · @{{ tamanoLegible(comprobante.size) }}</p>
+                                            <button type="button" class="text-xs font-semibold text-red-600" :disabled="enviando" @click="quitarComprobante('unico')">@{{ textos.modal['quitar-comprobante'] }}</button>
+                                        </div>
+                                    </div>
+                                    <p class="text-xs text-gray-500 dark:text-gray-400">@{{ textos.modal['comprobante-ayuda'] }}</p>
+                                    <p v-if="! esTactil" class="text-xs text-gray-500 dark:text-gray-400">@{{ textos.modal['pegar-ayuda'] }}</p>
                                 </div>
                                 <div>
                                     <label class="text-gray-600 dark:text-gray-300">
@@ -521,6 +546,16 @@
                             form: {},
                             comprobante: null,
                             partes: [],
+                            // Vistas previas (URL temporales) por destino: 'unico' o el indice de la parte. Se liberan al quitar, reemplazar y cerrar.
+                            vistas: {},
+                            claveInput: 0,
+                            // Pago combinado: parte elegida explicitamente para recibir el pegado (null = ninguna).
+                            destino: null,
+                            // Solo ayuda de interfaz: el servidor valida tipo y tamano de nuevo.
+                            tiposPermitidos: ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'],
+                            maxBytes: 10 * 1024 * 1024,
+                            puedePegarBoton: !! (navigator.clipboard && typeof navigator.clipboard.read === 'function' && window.isSecureContext),
+                            esTactil: !! (window.matchMedia && window.matchMedia('(hover: none)').matches),
                             hoy: new Date(new Date().getTime() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10),
                             // Una clave por intento de registro: un reintento (doble clic, red) la reutiliza y el
                             // servidor no duplica el pago; se renueva al abrir de nuevo.
@@ -528,6 +563,11 @@
                             enviando: false,
                             error: null,
                         };
+                    },
+
+                    beforeUnmount() {
+                        document.removeEventListener('paste', this.alPegar);
+                        this.liberarVistas();
                     },
 
                     computed: {
@@ -567,10 +607,190 @@
                         },
 
                         quitarParte(i) {
+                            this.liberarVista(i);
                             this.partes.splice(i, 1);
+                            // Los indices cambian: se reubican las vistas y se pide elegir de nuevo la parte destino.
+                            this.destino = null;
+                            const previas = this.vistas;
+                            const nuevas = {};
+                            Object.keys(previas).forEach(k => {
+                                if (k === 'unico') nuevas.unico = previas[k];
+                                else if (Number(k) < i) nuevas[k] = previas[k];
+                                else if (Number(k) > i) nuevas[Number(k) - 1] = previas[k];
+                            });
+                            this.vistas = nuevas;
+                        },
+
+                        // ---- Comprobante: selector, pegado (Ctrl/Cmd+V) y boton «Pegar imagen» ----
+                        // Todos terminan en fijarComprobante(), que deja un File en el mismo campo «comprobante» de siempre.
+
+                        modalAbierta() {
+                            return !! (this.$refs.modalPago && this.$refs.modalPago.isOpen);
+                        },
+
+                        tamanoLegible(bytes) {
+                            return bytes >= 1048576 ? (bytes / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(bytes / 1024)) + ' KB';
+                        },
+
+                        liberarVista(destino) {
+                            if (this.vistas[destino]) {
+                                URL.revokeObjectURL(this.vistas[destino]);
+                                delete this.vistas[destino];
+                            }
+                        },
+
+                        liberarVistas() {
+                            Object.values(this.vistas).forEach(url => URL.revokeObjectURL(url));
+                            this.vistas = {};
+                        },
+
+                        // Valida (solo ayuda visual: el servidor vuelve a validar) y deja el archivo en su destino.
+                        fijarComprobante(destino, archivo) {
+                            if (! archivo) {
+                                return false;
+                            }
+
+                            if (! this.tiposPermitidos.includes(archivo.type)) {
+                                this.error = this.textos.modal['archivo-tipo'];
+                                return false;
+                            }
+
+                            if (archivo.size > this.maxBytes) {
+                                this.error = this.textos.modal['archivo-tamano'];
+                                return false;
+                            }
+
+                            this.liberarVista(destino);
+                            if (destino === 'unico') this.comprobante = archivo;
+                            else this.partes[destino].comprobante = archivo;
+                            if (archivo.type.startsWith('image/')) this.vistas[destino] = URL.createObjectURL(archivo);
+                            this.error = null;
+
+                            return true;
+                        },
+
+                        quitarComprobante(destino) {
+                            this.liberarVista(destino);
+                            if (destino === 'unico') this.comprobante = null;
+                            else this.partes[destino].comprobante = null;
+                            // El input se recrea para poder elegir de nuevo el mismo archivo.
+                            this.claveInput += 1;
+                        },
+
+                        elegirArchivo(evento, destino) {
+                            const archivo = evento.target.files[0] || null;
+
+                            if (! archivo) {
+                                this.quitarComprobante(destino);
+                                return;
+                            }
+
+                            if (! this.fijarComprobante(destino, archivo)) {
+                                evento.target.value = '';
+                            }
+                        },
+
+                        // La imagen pegada llega como «image.png»: se renombra para que quien la descargue sepa que es un comprobante.
+                        nombrar(archivo) {
+                            if (! archivo.type.startsWith('image/')) {
+                                return archivo;
+                            }
+
+                            const d = new Date();
+                            const p = n => String(n).padStart(2, '0');
+                            const ext = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }[archivo.type] || 'png';
+
+                            return new File([archivo], 'comprobante-' + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds()) + '.' + ext, { type: archivo.type });
+                        },
+
+                        // Destino del pegado: pago normal = su unico campo (solo transferencias); combinado = SOLO la parte elegida explicitamente.
+                        destinoDelPegado() {
+                            if (this.esCombinado) {
+                                return this.destino !== null && this.partes[this.destino] ? this.destino : null;
+                            }
+
+                            return this.esTransferencia ? 'unico' : false;
+                        },
+
+                        // Evento «paste» del documento: solo actua con la modal abierta y solo si el portapapeles trae un archivo.
+                        // El texto pegado en Monto, Referencia u Observaciones sigue su camino normal.
+                        alPegar(evento) {
+                            if (! this.modalAbierta()) {
+                                document.removeEventListener('paste', this.alPegar);
+                                return;
+                            }
+
+                            const cb = evento.clipboardData;
+
+                            if (! cb || this.enviando) {
+                                return;
+                            }
+
+                            let archivos = Array.from(cb.files || []);
+                            if (! archivos.length) {
+                                archivos = Array.from(cb.items || []).filter(i => i.kind === 'file').map(i => i.getAsFile()).filter(Boolean);
+                            }
+
+                            const enCampo = !! (evento.target && evento.target.closest && evento.target.closest('input:not([type=file]), textarea, select, [contenteditable]'));
+
+                            if (! archivos.length) {
+                                // Texto o HTML sin imagen: dentro de un campo es un pegado normal; fuera de uno se avisa. Nunca se baja nada de una URL.
+                                if (! enCampo) this.error = this.textos.modal['pegar-sin-imagen'];
+                                return;
+                            }
+
+                            // Si trae texto ademas de la imagen y se esta escribiendo en un campo, gana el texto.
+                            if (enCampo && cb.getData('text/plain')) {
+                                return;
+                            }
+
+                            const destino = this.destinoDelPegado();
+                            evento.preventDefault();
+
+                            if (destino === false) {
+                                this.error = this.textos.modal['pegar-solo-transferencia'];
+                            } else if (destino === null) {
+                                this.error = this.textos.modal['pegar-elegir-parte'];
+                            } else {
+                                this.fijarComprobante(destino, this.nombrar(archivos[0]));
+                            }
+                        },
+
+                        // Boton «Pegar imagen»: lectura del portapapeles solo por clic del usuario (navigator.clipboard.read).
+                        async pegarDesdeBoton(destino) {
+                            if (destino !== 'unico') this.destino = destino;
+
+                            try {
+                                const items = await navigator.clipboard.read();
+
+                                for (const item of items) {
+                                    const tipo = item.types.find(t => this.tiposPermitidos.includes(t));
+
+                                    if (tipo) {
+                                        this.fijarComprobante(destino, this.nombrar(new File([await item.getType(tipo)], 'imagen', { type: tipo })));
+                                        return;
+                                    }
+                                }
+
+                                this.error = this.textos.modal['pegar-sin-imagen'];
+                            } catch (e) {
+                                this.error = e && e.name === 'NotAllowedError' ? this.textos.modal['pegar-sin-permiso'] : this.textos.modal['pegar-sin-imagen'];
+                            }
+                        },
+
+                        // La modal se cerro (X, Cancelar o clic fuera): se sueltan el escuchador y las vistas previas.
+                        alCambiarModal(e) {
+                            if (e && e.isActive === false) {
+                                document.removeEventListener('paste', this.alPegar);
+                                this.liberarVistas();
+                            }
                         },
 
                         abrir() {
+                            this.liberarVistas();
+                            this.destino = null;
+                            document.removeEventListener('paste', this.alPegar);
+                            document.addEventListener('paste', this.alPegar);
                             this.partes = [{ plataforma: '', monto: '', referencia: '', comprobante: null }, { plataforma: '', monto: '', referencia: '', comprobante: null }];
                             this.comprobante = null;
                             this.form = {
