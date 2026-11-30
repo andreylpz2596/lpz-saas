@@ -132,6 +132,20 @@ test('P3 pedir mas de lo disponible rechaza con mensaje neutro (sin cifras ni ca
     expect(BorradorVenta::query()->where('propietario_admin_id', $this->userA->id)->count())->toBe(0);
 });
 
+test('P3 «Mas de 10» es solo presentacion: con stock real 50 el cliente puede pedir 20 (mas de 11); lo que supera el stock real se rechaza', function () {
+    $r = cf3_crear($this, $this->userA, [$this->v1->id => 20])->assertOk();
+
+    $cartId = (int) BorradorVenta::query()->whereKey($r->json('borrador.id'))->value('cart_id');
+
+    expect((int) DB::table('cart_items')->where('cart_id', $cartId)->whereNull('parent_id')->sum('quantity'))->toBe(20)
+        ->and($r->getContent())->not->toContain('"stockVendible":50');
+
+    $exceso = cf3_crear($this, $this->userA, [$this->v1->id => 51]);
+
+    $exceso->assertStatus(422);
+    expect($exceso->json('mensaje'))->toBe('No hay suficientes unidades disponibles de esta talla.');
+});
+
 test('P3 dos pestanas: referencias distintas crean ventas independientes; el reintento no duplica', function () {
     $ref = (string) Illuminate\Support\Str::uuid();
     $a1 = cf3_crear($this, $this->userA, [$this->v1->id => 1], ['referencia' => $ref])->assertOk()->json('borrador.id');
