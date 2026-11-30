@@ -45,3 +45,10 @@ test('v3 · codigo M sin etiqueta en un comprobante Nequi: se propone con aviso'
     expect($b->referencia)->toBe('M98765432')->and($b->advertencias)->toContain('referencia tomada sin etiqueta: verifica');
 });
 
+
+test('v3 · «p. m.» leido por el OCR como «p.n» o «p.rn» sigue siendo de la tarde; «a nombre» no es a. m.', function () {
+    expect(lc_parsear("Nequi\nFecha\n14 de noviembre de 2026 a las 03:25 p.n\nReferencia\nM0012345")->hora)->toBe('15:25')
+        ->and(lc_parsear("Nequi\nFecha\n14 de noviembre de 2026 a las 03:25 p.rn.\nReferencia\nM0012345")->hora)->toBe('15:25')
+        ->and(lc_parsear("Nequi\nFecha\n14 de noviembre de 2026 a las 12:10 a. m.\nReferencia\nM0012345")->hora)->toBe('00:10')
+        ->and(lc_parsear("Nequi\nFecha 14/11/2026 03:25 a nombre de Persona\nReferencia\nM0012345")->hora)->toBe('03:25');
+});
