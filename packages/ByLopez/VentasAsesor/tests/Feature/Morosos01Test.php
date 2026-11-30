@@ -98,6 +98,8 @@ test('MOR-07 Cartera del cliente: «Registrar pago» por pedido solo en pedidos 
 
     $this->actingAs($this->admin, 'admin')->get($url)->assertOk()
         ->assertSee('data-cobrar-pedido="'.$conSaldo->id.'"', false)
+        ->assertSee('data-cupo-cobrar="'.$conSaldo->id.'"', false)
+        ->assertDontSee('data-cupo-cobrar="'.$pagado->id.'"', false)
         ->assertDontSee('data-cobrar-pedido="'.$pagado->id.'"', false)
         ->assertSee('v-pago-pedido-cartera', false)
         ->assertSee(route('admin.ventas_asesor.pedidos.pagos.store', ['pedido' => $conSaldo->id]), false);

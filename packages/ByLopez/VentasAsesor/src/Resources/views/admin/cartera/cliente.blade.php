@@ -45,6 +45,8 @@
     // Pago de UN pedido desde la lista: misma regla que el boton del detalle (en Cartera, sin revision y con saldo).
     $cobrable = fn ($p) => ($puedeRegistrarPago ?? false) && $cartera->carteraActiva && $p->enCartera && ! $p->requiereRevision && ($p->saldo ?? 0) > 0;
     $hayCobrables = collect($pendientes)->contains(fn ($p) => $cobrable($p));
+    // Para el bloque de cupo (que lista los mismos pedidos): saldo de Cartera por pedido.
+    $pedidoCartera = collect($cartera->pedidos)->keyBy('orderId')->all();
     $datosPago = fn ($p) => json_encode([
         'saldo' => (float) $p->saldo,
         'saldoFormateado' => $dinero($p->saldo),
