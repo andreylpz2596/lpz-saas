@@ -29,7 +29,7 @@ return [
     'col_antiguedad' => 'Antigüedad',
     'col_ultimo_pago' => 'Último pago',
     'col_asesor' => 'Asesor(a)',
-    'ver_cartera' => 'Ver cartera',
+    'ver_cartera' => 'Ver pedidos y cobrar',
     'dias' => ':n días',
     'dia' => '1 día',
     'hoy' => 'Hoy',

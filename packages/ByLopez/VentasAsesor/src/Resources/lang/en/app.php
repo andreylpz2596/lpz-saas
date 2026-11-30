@@ -663,7 +663,9 @@ return [
             'sin-revisar' => 'Unreviewed',
             'verificado' => 'Verified',
             'pedidos-con-saldo' => 'Orders with balance',
-            'registrar-abono' => '+ Register payment on account',
+            'registrar-abono' => '+ Payment across orders',
+            'registrar-pago' => 'Register payment',
+            'ayuda-cobro' => '"Register payment" collects one order. "Payment across orders" splits one payment among several.',
             'pedidos' => 'Orders with balance',
             'pedido-fecha' => 'Order / Date',
             'total' => 'Total',
@@ -701,6 +703,7 @@ return [
 
         'modal' => [
             'titulo' => 'Register payment',
+            'pedido' => 'Order',
             'saldo-actual' => 'Current balance',
             'monto' => 'Amount',
             'medio' => 'Collection method',

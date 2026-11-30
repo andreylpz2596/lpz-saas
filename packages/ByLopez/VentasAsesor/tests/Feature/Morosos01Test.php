@@ -90,6 +90,22 @@ test('MOR-05 view_own: el asesor ve solo los clientes de SUS pedidos y solo la d
         ->assertSee('data-moroso="'.$this->cliente->id.'"', false)->assertDontSee('data-moroso="'.$otroCliente->id.'"', false);
 });
 
+test('MOR-07 Cartera del cliente: «Registrar pago» por pedido solo en pedidos con saldo y solo con la hoja cartera.registrar', function () {
+    $conSaldo = cupo_pedido($this->cliente, 300000);
+    $pagado = cupo_pedido($this->cliente, 100000);
+    cupo_pagar($this->admin, $pagado->id, '100000');
+    $url = route('admin.ventas_asesor.cartera.index', ['cliente' => $this->cliente->id]);
+
+    $this->actingAs($this->admin, 'admin')->get($url)->assertOk()
+        ->assertSee('data-cobrar-pedido="'.$conSaldo->id.'"', false)
+        ->assertDontSee('data-cobrar-pedido="'.$pagado->id.'"', false)
+        ->assertSee('v-registrar-pago', false)
+        ->assertSee(route('admin.ventas_asesor.pedidos.pagos.store', ['pedido' => $conSaldo->id]), false);
+
+    $sinRegistrar = f03b_admin('custom', [AutorizacionVentasAsesor::PERMISO_MODULO, 'ventas_asesor.cartera', AutorizacionVentasAsesor::PERMISO_CARTERA_VER_TODA]);
+    $this->actingAs($sinRegistrar, 'admin')->get($url)->assertOk()->assertDontSee('data-cobrar-pedido=', false);
+});
+
 test('MOR-06 Cartera inactiva: no hay lista (falla cerrado) y la pantalla lo dice', function () {
     cupo_pedido($this->cliente, 250000);
     pagb_corte(null);
