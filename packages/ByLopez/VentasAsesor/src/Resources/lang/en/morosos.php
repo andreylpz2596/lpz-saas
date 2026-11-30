@@ -1,0 +1,42 @@
+<?php
+
+return [
+    'titulo' => 'Overdue customers',
+    'subtitulo' => 'Customers with a balance due in Receivables, oldest first. Calculated when the screen opens, from the same data as the customer receivables page.',
+    'alcance_propios' => 'You only see the debt of your own orders.',
+    'nota_plazo' => 'There is no payment term per order yet: «age» is the number of days since the oldest order that is still owed.',
+    'inactiva' => 'Receivables is not active (no cut-off date): there are no balances to show.',
+
+    'kpi_clientes' => 'Customers with a balance',
+    'kpi_saldo' => 'Balance due',
+    'kpi_mas_30' => 'Over 30 days',
+    'kpi_mas_30_detalle' => ':clientes customers · :monto',
+
+    'buscar' => 'Search customer',
+    'buscar_placeholder' => 'Name, phone or number…',
+    'antiguedad_minima' => 'Minimum age',
+    'todos' => 'All with a balance',
+    'mas_de' => 'Over :dias days',
+    'ordenar' => 'Sort by',
+    'orden_antiguedad' => 'Oldest first',
+    'orden_saldo' => 'Largest balance first',
+    'filtrar' => 'Filter',
+    'limpiar' => 'Clear',
+
+    'col_cliente' => 'Customer',
+    'col_saldo' => 'Balance',
+    'col_pedidos' => 'Orders',
+    'col_antiguedad' => 'Age',
+    'col_ultimo_pago' => 'Last payment',
+    'col_asesor' => 'Advisor',
+    'ver_cartera' => 'View receivables',
+    'dias' => ':n days',
+    'dia' => '1 day',
+    'hoy' => 'Today',
+    'desde' => 'since :fecha',
+    'sin_pagos' => 'No payments',
+    'pedidos_n' => ':n orders',
+    'pedido_1' => '1 order',
+    'vacio' => 'There are no customers with a balance due for these filters.',
+    'enlace' => 'Overdue customers',
+];
