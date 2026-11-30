@@ -206,6 +206,20 @@
                         <div><dt>@lang('ventasasesor::cupo.bloque.sin_revisar')</dt><dd>{{ $dinero($p['sin_revisar']) }}</dd></div>
                         <div><dt>@lang('ventasasesor::cupo.bloque.exposicion_pedido')</dt><dd class="va-cupo-expo">{{ $dinero($p['exposicion']) }}</dd></div>
                     </dl>
+
+                    {{-- Cobrar aqui mismo: el monto sugerido es el SALDO de Cartera (no la exposicion, que no descuenta lo sin revisar).
+                         Solo en Cartera del cliente, que define $pedidoCartera / $cobrable / $datosPago. --}}
+                    @php $saldoCartera = isset($pedidoCartera, $cobrable) ? ($pedidoCartera[$p['order_id']] ?? null) : null; @endphp
+                    @if ($saldoCartera && $cobrable($saldoCartera))
+                        <button
+                            type="button"
+                            class="primary-button mt-3 w-full justify-center"
+                            data-cupo-cobrar="{{ $p['order_id'] }}"
+                            @click="$emitter.emit('registrar-pago-pedido', {{ $datosPago($saldoCartera) }})"
+                        >
+                            @lang('ventasasesor::app.cartera.cliente.registrar-pago') · {{ $dinero($saldoCartera->saldo) }}
+                        </button>
+                    @endif
                 </div>
             @empty
                 <p class="va-cupo-fila va-sub" data-cupo-sin-pedidos>@lang('ventasasesor::cupo.bloque.sin_pedidos')</p>

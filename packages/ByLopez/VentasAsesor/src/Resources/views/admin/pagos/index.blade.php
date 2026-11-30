@@ -57,9 +57,15 @@
     </x-slot>
 
     <div class="va-orders-page bylopez-scope">
-        <div>
-            <h1 class="text-3xl font-bold leading-8 text-gray-900 dark:text-white">@lang('ventasasesor::app.cartera.pagos.titulo')</h1>
-            <p class="mt-1 text-sm text-slate-500 dark:text-gray-400">@lang('ventasasesor::app.cartera.pagos.subtitulo')</p>
+        <div class="flex flex-wrap items-start justify-between gap-3">
+            <div>
+                <h1 class="text-3xl font-bold leading-8 text-gray-900 dark:text-white">@lang('ventasasesor::app.cartera.pagos.titulo')</h1>
+                <p class="mt-1 text-sm text-slate-500 dark:text-gray-400">@lang('ventasasesor::app.cartera.pagos.subtitulo')</p>
+            </div>
+
+            @if (app(\ByLopez\VentasAsesor\Services\Cartera\MorososService::class)->puedeVer(auth()->guard('admin')->user()))
+                <a href="{{ route('admin.ventas_asesor.cartera.morosos') }}" class="secondary-button" data-enlace-morosos>@lang('ventasasesor::morosos.enlace')</a>
+            @endif
         </div>
 
         @if (in_array($ok, ['confirmado', 'rechazado'], true) && $okPagoId > 0)

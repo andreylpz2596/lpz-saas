@@ -41,6 +41,18 @@
     $saldados = count($cartera->pedidos) - count($pendientes);
 
     $hayElegibles = $puedeAbonar && $cartera->carteraActiva && $elegibles !== [];
+
+    // Pago de UN pedido desde la lista: misma regla que el boton del detalle (en Cartera, sin revision y con saldo).
+    $cobrable = fn ($p) => ($puedeRegistrarPago ?? false) && $cartera->carteraActiva && $p->enCartera && ! $p->requiereRevision && ($p->saldo ?? 0) > 0;
+    $hayCobrables = collect($pendientes)->contains(fn ($p) => $cobrable($p));
+    // Para el bloque de cupo (que lista los mismos pedidos): saldo de Cartera por pedido.
+    $pedidoCartera = collect($cartera->pedidos)->keyBy('orderId')->all();
+    $datosPago = fn ($p) => json_encode([
+        'saldo' => (float) $p->saldo,
+        'saldoFormateado' => $dinero($p->saldo),
+        'url' => route('admin.ventas_asesor.pedidos.pagos.store', ['pedido' => $p->orderId]),
+        'numero' => (string) $p->incrementId,
+    ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     $urlPedido = fn (int $id) => route('admin.ventas_asesor.pedidos.index', ['pedido' => $id]);
     $urlCartera = route('admin.ventas_asesor.cartera.index', ['cliente' => $cliente['id']]);
 @endphp
@@ -175,18 +187,32 @@
             @else
                 <p class="mt-5 text-base font-semibold text-gray-900 dark:text-white">@lang('ventasasesor::app.cartera.cliente.pedidos')</p>
 
+                @if ($hayCobrables && $hayElegibles)
+                    <p class="mt-1 text-xs text-slate-500 dark:text-gray-400" data-ayuda-cobro>@lang('ventasasesor::app.cartera.cliente.ayuda-cobro')</p>
+                @endif
+
+                @if ($hayCobrables)
+                    {{-- Un solo formulario para toda la lista: cada boton «Registrar pago» lo abre cargado con su pedido. --}}
+                    <v-pago-pedido-cartera
+                        escuchar
+                        :medios='@json($mediosCobro)'
+                        :plataformas='@json($plataformasTransferencia)'
+                        :textos='@json(trans('ventasasesor::app.cartera'))'
+                    ></v-pago-pedido-cartera>
+                @endif
+
                 {{-- Escritorio / portatil --}}
                 <div class="va-panel va-desktop-table mt-2 overflow-hidden">
                     <table class="va-orders-table text-left text-sm">
                         <colgroup>
-                            <col style="width: 17%">
-                            <col style="width: 12%">
-                            <col style="width: 12%">
-                            <col style="width: 12%">
-                            <col style="width: 12%">
-                            <col style="width: 12%">
-                            <col style="width: 15%">
-                            <col style="width: 8%">
+                            <col style="width: {{ $hayCobrables ? 15 : 17 }}%">
+                            <col style="width: {{ $hayCobrables ? 10 : 12 }}%">
+                            <col style="width: {{ $hayCobrables ? 10 : 12 }}%">
+                            <col style="width: {{ $hayCobrables ? 10 : 12 }}%">
+                            <col style="width: {{ $hayCobrables ? 10 : 12 }}%">
+                            <col style="width: {{ $hayCobrables ? 11 : 12 }}%">
+                            <col style="width: {{ $hayCobrables ? 14 : 15 }}%">
+                            <col style="width: {{ $hayCobrables ? 20 : 8 }}%">
                         </colgroup>
 
                         <thead class="bg-slate-50 dark:bg-gray-950">
@@ -221,6 +247,17 @@
                                         </div>
                                     </td>
                                     <td class="text-right">
+                                        @if ($cobrable($pedido))
+                                            <button
+                                                type="button"
+                                                class="primary-button mr-1 inline-flex whitespace-nowrap align-middle"
+                                                data-cobrar-pedido="{{ $pedido->orderId }}"
+                                                @click="$emitter.emit('registrar-pago-pedido', {{ $datosPago($pedido) }})"
+                                            >
+                                                @lang('ventasasesor::app.cartera.cliente.registrar-pago')
+                                            </button>
+                                        @endif
+
                                         <a
                                             href="{{ $urlPedido($pedido->orderId) }}"
                                             class="icon-view inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-xl text-blue-600 transition-all hover:bg-blue-50 dark:border-gray-800 dark:bg-gray-900 dark:hover:bg-gray-950"
@@ -271,6 +308,17 @@
                                 {!! $pillPago($pedido) !!}
                                 {!! $pillRevision($pedido) !!}
                             </div>
+
+                            @if ($cobrable($pedido))
+                                <button
+                                    type="button"
+                                    class="primary-button mt-3 w-full justify-center"
+                                    data-cobrar-pedido-movil="{{ $pedido->orderId }}"
+                                    @click="$emitter.emit('registrar-pago-pedido', {{ $datosPago($pedido) }})"
+                                >
+                                    @lang('ventasasesor::app.cartera.cliente.registrar-pago') · {{ $dinero($pedido->saldo) }}
+                                </button>
+                            @endif
                         </div>
                     @endforeach
                 </div>
@@ -288,6 +336,10 @@
             @endif
         @endif
     </div>
+
+    @if ($hayCobrables)
+        @include('ventasasesor::admin.cartera.registrar-pago')
+    @endif
 
     @if ($hayElegibles)
         @pushOnce('scripts')

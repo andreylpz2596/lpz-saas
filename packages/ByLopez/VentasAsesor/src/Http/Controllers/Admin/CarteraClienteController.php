@@ -77,6 +77,9 @@ class CarteraClienteController extends Controller
             'puedeReembolsar' => $tiene(AutorizacionVentasAsesor::PERMISO_CREDITO_REEMBOLSAR),
             'puedeReversar' => $tiene(AutorizacionVentasAsesor::PERMISO_CREDITO_REVERSAR),
             'puedeAbonar' => $this->autorizacion->tienePermiso($admin, AutorizacionVentasAsesor::PERMISO_CARTERA_ABONO_GENERAL),
+            // Pago de UN pedido desde la lista (mismo endpoint y regla que el detalle del pedido). La lista ya viene recortada al
+            // alcance del actor; RegistrarPagoService revalida alcance y saldo al registrar.
+            'puedeRegistrarPago' => $this->autorizacion->tienePermiso($admin, AutorizacionVentasAsesor::PERMISO_CARTERA_REGISTRAR),
             // Estado de cuenta de WhatsApp: solo con alcance «todos» y Cartera activa (el servicio vuelve a autorizar).
             'puedeMensaje' => $alcanceTotal && $ficha['cartera']->carteraActiva,
             'mediosCobro' => collect($this->medios->activos())->map(fn (array $m) => [
