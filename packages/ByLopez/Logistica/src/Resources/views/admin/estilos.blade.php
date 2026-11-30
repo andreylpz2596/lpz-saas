@@ -75,6 +75,12 @@
     .lg-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; text-align: center; }
     .lg-stat b { display: block; font-size: 15px; font-variant-numeric: tabular-nums; color: #0f172a; }
     .lg-stat span { display: block; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; color: #94a3b8; }
+    /* Bandeja: con 4 cifras en una celda angosta las etiquetas («DESPACHADAS», «ENTREGADAS») se montaban unas sobre otras. */
+    .lg-table .lg-stats { min-width: 300px; }
+    .lg-table .lg-stat span { font-size: 9px; letter-spacing: 0; }
+    .lg-pedido-link { color: inherit; text-decoration: none; }
+    .lg-pedido-link:hover { color: #2563eb; text-decoration: underline; }
+    .lg-antiguedad--alerta { color: #b45309; font-weight: 700; }
     .lg-stat--pend b { color: #b45309; }
     .lg-stat--cero b { color: #94a3b8; }
     .dark .lg-stat b { color: #f9fafb; }

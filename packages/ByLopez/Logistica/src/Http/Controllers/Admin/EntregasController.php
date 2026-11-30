@@ -82,9 +82,16 @@ class EntregasController extends Controller
             'pedido' => ctype_digit((string) $request->query('pedido')) ? (int) $request->query('pedido') : null,
         ];
 
+        // Filtro por transportadora: solo codigos que tienen despachos (o «sin transportadora»); cualquier otro valor se ignora.
+        $transportadoras = $this->consulta->transportadorasConEnvios();
+        $codigo = (string) $request->query('transportadora', '');
+        $filtros['transportadora'] = array_key_exists($codigo, $transportadoras) ? $codigo : null;
+
         return view('logistica::admin.entregas.index', [
             'envios' => $this->consulta->listar($filtros, (int) $request->query('page', 1))->withQueryString(),
             'filtros' => $filtros,
+            'transportadorasFiltro' => $transportadoras,
+            'sinTransportadora' => ConsultaEntregaService::SIN_TRANSPORTADORA,
             'indicadores' => $this->consulta->indicadores(),
             'nombres' => $this->transportadoras->todas()->pluck('nombre', 'codigo'),
             'permisos' => $permisos,
