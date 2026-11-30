@@ -1186,6 +1186,7 @@
                                                 <span class="block text-xs text-gray-500 dark:text-gray-400">@{{ dir.direccion }} · @{{ dir.ciudad }}, @{{ nombreDepartamento(dir.departamento) }}</span>
                                             </span>
                                             <button
+                                                v-if="! modoCliente"
                                                 type="button"
                                                 class="ml-auto shrink-0 text-xs font-semibold text-blue-600 hover:underline disabled:opacity-50 dark:text-blue-300"
                                                 :disabled="ocupado || ! ventaEditable"
@@ -1267,6 +1268,7 @@
                                         </span>
 
                                         <button
+                                            v-if="! modoCliente"
                                             type="button"
                                             class="ml-auto shrink-0 rounded-md border border-blue-200 px-2 py-1 text-xs font-semibold text-blue-600 hover:bg-blue-50 disabled:opacity-50 dark:border-blue-900 dark:text-blue-300 dark:hover:bg-blue-950"
                                             :disabled="ocupado || ! ventaEditable"
