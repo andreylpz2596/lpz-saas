@@ -124,7 +124,8 @@
                             @lang('ventasasesor::app.cartera.bloque.pagos-sin-referencia')
                         @endif
                         @if ($pagoPedido['registrado_por'])
-                            <span class="vpp-pago__quien">&middot; {{ $pagoPedido['registrado_por'] }}</span>
+                            {{-- Espacio duro inicial: Blade quita el salto de linea tras @endif y el separador quedaba pegado a la referencia. --}}
+                            <span class="vpp-pago__quien">&nbsp;&middot; {{ $pagoPedido['registrado_por'] }}</span>
                         @endif
                     </span>
 
