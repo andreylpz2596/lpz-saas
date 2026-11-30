@@ -451,6 +451,16 @@
                                                 <button type="button" class="text-xs font-semibold text-red-600" :disabled="enviando" @click="quitarComprobante(i)">@{{ textos.modal['quitar-comprobante'] }}</button>
                                             </div>
                                         </div>
+                                        <div v-if="lecturas[i]" style="display:grid;gap:4px">
+                                            <p v-if="lecturas[i].cargando" class="text-xs font-semibold text-blue-600">@{{ textos.modal.leyendo }}</p>
+                                            <template v-else>
+                                                <p v-if="lecturas[i].completados.length" class="text-xs font-semibold" style="color:#15803d">@{{ textos.modal['lectura-completado'].replace(':campos', lecturas[i].completados.join(', ')) }}</p>
+                                                <p v-if="lecturas[i].mensaje" class="text-xs text-gray-500 dark:text-gray-400">@{{ lecturas[i].mensaje }}</p>
+                                                <p v-for="(a, n) in lecturas[i].advertencias" :key="'a' + n" class="text-xs" style="color:#b45309">@{{ a }}</p>
+                                                <p v-for="d in lecturas[i].duplicados" :key="d.pago_id" class="text-xs font-semibold text-red-600">@{{ textos.modal['lectura-duplicado'].replace(':id', d.pago_id).replace(':fecha', d.fecha).replace(':monto', d.monto).replace(':estado', d.estado) }}</p>
+                                                <button type="button" class="text-xs font-semibold text-blue-600" style="text-align:left" :disabled="enviando" @click="leerComprobante(i)">@{{ textos.modal['volver-leer'] }}</button>
+                                            </template>
+                                        </div>
                                         <p class="text-xs text-gray-500 dark:text-gray-400">@{{ textos.modal['comprobante-ayuda'] }}</p>
                                     </div>
 
@@ -502,7 +512,18 @@
                                             <button type="button" class="text-xs font-semibold text-red-600" :disabled="enviando" @click="quitarComprobante('unico')">@{{ textos.modal['quitar-comprobante'] }}</button>
                                         </div>
                                     </div>
+                                    <div v-if="lecturas.unico" style="display:grid;gap:4px">
+                                        <p v-if="lecturas.unico.cargando" class="text-xs font-semibold text-blue-600">@{{ textos.modal.leyendo }}</p>
+                                        <template v-else>
+                                            <p v-if="lecturas.unico.completados.length" class="text-xs font-semibold" style="color:#15803d">@{{ textos.modal['lectura-completado'].replace(':campos', lecturas.unico.completados.join(', ')) }}</p>
+                                            <p v-if="lecturas.unico.mensaje" class="text-xs text-gray-500 dark:text-gray-400">@{{ lecturas.unico.mensaje }}</p>
+                                            <p v-for="(a, n) in lecturas.unico.advertencias" :key="'a' + n" class="text-xs" style="color:#b45309">@{{ a }}</p>
+                                            <p v-for="d in lecturas.unico.duplicados" :key="d.pago_id" class="text-xs font-semibold text-red-600">@{{ textos.modal['lectura-duplicado'].replace(':id', d.pago_id).replace(':fecha', d.fecha).replace(':monto', d.monto).replace(':estado', d.estado) }}</p>
+                                            <button type="button" class="text-xs font-semibold text-blue-600" style="text-align:left" :disabled="enviando" @click="leerComprobante('unico')">@{{ textos.modal['volver-leer'] }}</button>
+                                        </template>
+                                    </div>
                                     <p class="text-xs text-gray-500 dark:text-gray-400">@{{ textos.modal['comprobante-ayuda'] }}</p>
+                                    <p class="text-xs text-gray-500 dark:text-gray-400">@{{ textos.modal['lectura-ayuda'] }}</p>
                                     <p v-if="! esTactil" class="text-xs text-gray-500 dark:text-gray-400">@{{ textos.modal['pegar-ayuda'] }}</p>
                                 </div>
                                 <div>
@@ -548,6 +569,8 @@
                             partes: [],
                             // Vistas previas (URL temporales) por destino: 'unico' o el indice de la parte. Se liberan al quitar, reemplazar y cerrar.
                             vistas: {},
+                            // Lectura asistida del comprobante por destino ('unico' o indice de parte): { cargando, mensaje, completados, advertencias, duplicados }.
+                            lecturas: {},
                             claveInput: 0,
                             // Pago combinado: parte elegida explicitamente para recibir el pegado (null = ninguna).
                             destino: null,
@@ -619,6 +642,15 @@
                                 else if (Number(k) > i) nuevas[Number(k) - 1] = previas[k];
                             });
                             this.vistas = nuevas;
+
+                            const lecPrevias = this.lecturas;
+                            const lecNuevas = {};
+                            Object.keys(lecPrevias).forEach(k => {
+                                if (k === 'unico') lecNuevas.unico = lecPrevias[k];
+                                else if (Number(k) < i) lecNuevas[k] = lecPrevias[k];
+                                else if (Number(k) > i) lecNuevas[Number(k) - 1] = lecPrevias[k];
+                            });
+                            this.lecturas = lecNuevas;
                         },
 
                         // ---- Comprobante: selector, pegado (Ctrl/Cmd+V) y boton «Pegar imagen» ----
@@ -665,12 +697,100 @@
                             else this.partes[destino].comprobante = archivo;
                             if (archivo.type.startsWith('image/')) this.vistas[destino] = URL.createObjectURL(archivo);
                             this.error = null;
+                            this.leerComprobante(destino);
 
                             return true;
                         },
 
+                        archivoDe(destino) {
+                            return destino === 'unico' ? this.comprobante : (this.partes[destino] || {}).comprobante;
+                        },
+
+                        // Lectura asistida: manda el archivo al servidor SOLO para leerlo (no se guarda ni se registra nada) y propone los
+                        // datos en el formulario. Todo queda editable; si no hay lector o falla, se completa a mano como siempre.
+                        async leerComprobante(destino) {
+                            const archivo = this.archivoDe(destino);
+
+                            if (! archivo) {
+                                return;
+                            }
+
+                            this.lecturas = { ...this.lecturas, [destino]: { cargando: true, mensaje: null, completados: [], advertencias: [], duplicados: [] } };
+
+                            const datos = new FormData();
+                            datos.append('comprobante', archivo);
+
+                            let respuesta = null;
+                            let fallo = null;
+
+                            try {
+                                respuesta = (await this.$axios.post(this.url.replace(/\/$/, '') + '/leer-comprobante', datos, { timeout: 150000 })).data;
+                            } catch (e) {
+                                fallo = (e.response && e.response.data && e.response.data.mensaje) || this.textos.modal['lectura-fallo'];
+                            }
+
+                            // Si mientras tanto se quito o reemplazo el archivo, esta lectura ya no corresponde.
+                            if (this.archivoDe(destino) !== archivo) {
+                                return;
+                            }
+
+                            this.aplicarLectura(destino, respuesta, fallo);
+                        },
+
+                        aplicarLectura(destino, respuesta, fallo) {
+                            const t = this.textos.modal;
+                            const estado = { cargando: false, mensaje: fallo || (respuesta && respuesta.mensaje) || null, completados: [], advertencias: [], duplicados: [] };
+
+                            if (respuesta && respuesta.estado === 'leida' && respuesta.lectura) {
+                                const l = respuesta.lectura;
+                                const objetivo = destino === 'unico' ? this.form : this.partes[destino];
+                                estado.advertencias = [...(l.advertencias || [])];
+                                estado.duplicados = respuesta.posibles_duplicados || [];
+
+                                if (l.monto) {
+                                    const m = parseFloat(l.monto);
+
+                                    if (destino === 'unico' && m > this.saldo) {
+                                        estado.advertencias.push(t['lectura-monto-mayor'].replace(':monto', l.monto));
+                                    } else if (m > 0) {
+                                        objetivo.monto = String(l.monto);
+                                        estado.completados.push(t.monto);
+                                    }
+                                }
+
+                                if (l.fecha) {
+                                    if (! /^\d{4}-\d{2}-\d{2}$/.test(l.fecha) || l.fecha > this.hoy) {
+                                        estado.advertencias.push(t['lectura-fecha-invalida'].replace(':fecha', l.fecha));
+                                    } else if (destino === 'unico' || this.form.fecha_pago === this.hoy || this.form.fecha_pago === l.fecha) {
+                                        this.form.fecha_pago = l.fecha;
+                                        estado.completados.push(t.fecha);
+                                    } else {
+                                        estado.advertencias.push(t['lectura-fecha-distinta'].replace(':fecha', l.fecha));
+                                    }
+                                }
+
+                                if (l.plataforma && this.plataformas.some(p => p.codigo === l.plataforma)) {
+                                    objetivo.plataforma = l.plataforma;
+                                    estado.completados.push(t.plataforma);
+                                }
+
+                                if (l.referencia && ! String(objetivo.referencia || '').trim()) {
+                                    objetivo.referencia = String(l.referencia).slice(0, 100);
+                                    estado.completados.push(t.referencia);
+                                }
+
+                                if (! estado.completados.length && ! estado.mensaje) {
+                                    estado.mensaje = t['lectura-sin-campos'];
+                                }
+                            }
+
+                            this.lecturas = { ...this.lecturas, [destino]: estado };
+                        },
+
                         quitarComprobante(destino) {
                             this.liberarVista(destino);
+                            const { [destino]: _quitada, ...restantes } = this.lecturas;
+                            this.lecturas = restantes;
                             if (destino === 'unico') this.comprobante = null;
                             else this.partes[destino].comprobante = null;
                             // El input se recrea para poder elegir de nuevo el mismo archivo.
@@ -788,6 +908,7 @@
 
                         abrir() {
                             this.liberarVistas();
+                            this.lecturas = {};
                             this.destino = null;
                             document.removeEventListener('paste', this.alPegar);
                             document.addEventListener('paste', this.alPegar);
@@ -859,6 +980,12 @@
 
                         registrar() {
                             if (this.enviando) {
+                                return;
+                            }
+
+                            // Una lectura en curso va a completar campos: se espera a que termine para no registrar a medias.
+                            if (Object.values(this.lecturas).some(l => l.cargando)) {
+                                this.error = this.textos.modal['lectura-espera'];
                                 return;
                             }
 
