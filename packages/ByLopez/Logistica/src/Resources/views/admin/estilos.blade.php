@@ -37,6 +37,8 @@
     .lg-filters { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto; gap: 10px; align-items: end; }
     .lg-kpis--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .lg-filters--4 { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) auto; gap: 10px; align-items: end; }
+    /* Se usa JUNTO con lg-filters--4 (hereda sus reglas de tablet y celular, que vienen despues en este archivo). */
+    .lg-filters--5 { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.2fr) auto; }
     .lg-clamp { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .lg-desktop { display: block; }
     .lg-mobile { display: none; }
@@ -81,6 +83,24 @@
     .lg-pedido-link { color: inherit; text-decoration: none; }
     .lg-pedido-link:hover { color: #2563eb; text-decoration: underline; }
     .lg-antiguedad--alerta { color: #b45309; font-weight: 700; }
+    /* Semaforo 99 Envios: tarjeta pequeña con borde de color y la accion sugerida en negrita. */
+    .lg-alerta99 { display: flex; flex-direction: column; gap: 4px; padding: 6px 8px; border-left: 3px solid #a5b4fc; border-radius: 6px; background: #f8fafc; max-width: 280px; }
+    .lg-alerta99-cab { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    .lg-alerta99-accion { margin: 0; font-size: 12px; font-weight: 700; line-height: 1.3; }
+    .lg-alerta99--accion { border-left-color: #e11d48; background: #fff1f2; }
+    .lg-alerta99--accion .lg-alerta99-accion { color: #9f1239; }
+    .lg-alerta99--demorada { border-left-color: #f59e0b; background: #fffbeb; }
+    .lg-alerta99--demorada .lg-alerta99-accion { color: #92400e; }
+    .lg-alerta99--entregada { border-left-color: #22c55e; background: #f0fdf4; }
+    .lg-alerta99--entregada .lg-alerta99-accion { color: #166534; }
+    .lg-alerta99 .lg-pill--gris { align-self: flex-start; font-weight: 600; }
+    .dark .lg-alerta99 { background: #111827; }
+    .dark .lg-alerta99--accion .lg-alerta99-accion { color: #fda4af; }
+    .dark .lg-alerta99--demorada .lg-alerta99-accion { color: #fcd34d; }
+    .dark .lg-alerta99--entregada .lg-alerta99-accion { color: #86efac; }
+    /* Fila que requiere accion: franja roja a la izquierda para encontrarla al recorrer la bandeja. */
+    .lg-table tr.lg-fila--accion > td:first-child { box-shadow: inset 4px 0 0 #e11d48; }
+    .lg-mobile .lg-fila--accion { box-shadow: inset 4px 0 0 #e11d48; }
     .lg-stat--pend b { color: #b45309; }
     .lg-stat--cero b { color: #94a3b8; }
     .dark .lg-stat b { color: #f9fafb; }
