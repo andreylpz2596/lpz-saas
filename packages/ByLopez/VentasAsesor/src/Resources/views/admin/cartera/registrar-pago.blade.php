@@ -239,6 +239,8 @@
                     vistas: {},
                     // Lectura asistida del comprobante por destino ('unico' o indice de parte): { cargando, mensaje, completados, advertencias, duplicados }.
                     lecturas: {},
+                    // AbortController de la lectura en curso por destino (se cancela al registrar, al volver a leer o al quitar la parte).
+                    cancelarLectura: {},
                     claveInput: 0,
                     // Pago combinado: parte elegida explicitamente para recibir el pegado (null = ninguna).
                     destino: null,
@@ -328,6 +330,16 @@
                         else if (Number(k) > i) lecNuevas[Number(k) - 1] = lecPrevias[k];
                     });
                     this.lecturas = lecNuevas;
+
+                    const canPrevias = this.cancelarLectura;
+                    const canNuevas = {};
+                    Object.keys(canPrevias).forEach(k => {
+                        if (k === 'unico') canNuevas.unico = canPrevias[k];
+                        else if (Number(k) < i) canNuevas[k] = canPrevias[k];
+                        else if (Number(k) > i) canNuevas[Number(k) - 1] = canPrevias[k];
+                        else if (canPrevias[k]) canPrevias[k].abort();
+                    });
+                    this.cancelarLectura = canNuevas;
                 },
 
                 // ---- Comprobante: selector, pegado (Ctrl/Cmd+V) y boton «Pegar imagen» ----
@@ -383,6 +395,39 @@
                     return destino === 'unico' ? this.comprobante : (this.partes[destino] || {}).comprobante;
                 },
 
+                // Copia reducida (lado mayor 2200 px, JPEG) de una imagen pesada, solo para la lectura. Si algo falla se usa el original.
+                async copiaParaLeer(archivo) {
+                    if (! archivo.type || ! archivo.type.startsWith('image/') || archivo.size <= 400 * 1024) {
+                        return archivo;
+                    }
+
+                    const url = URL.createObjectURL(archivo);
+
+                    try {
+                        const imagen = await new Promise((ok, mal) => {
+                            const i = new Image();
+                            i.onload = () => ok(i);
+                            i.onerror = mal;
+                            i.src = url;
+                        });
+                        const escala = Math.min(1, 2200 / Math.max(imagen.naturalWidth, imagen.naturalHeight));
+                        const lienzo = document.createElement('canvas');
+                        lienzo.width = Math.max(1, Math.round(imagen.naturalWidth * escala));
+                        lienzo.height = Math.max(1, Math.round(imagen.naturalHeight * escala));
+                        const ctx = lienzo.getContext('2d');
+                        ctx.fillStyle = '#ffffff';
+                        ctx.fillRect(0, 0, lienzo.width, lienzo.height);
+                        ctx.drawImage(imagen, 0, 0, lienzo.width, lienzo.height);
+                        const blob = await new Promise(ok => lienzo.toBlob(ok, 'image/jpeg', 0.9));
+
+                        return blob && blob.size > 0 && blob.size < archivo.size ? new File([blob], 'comprobante-lectura.jpg', { type: 'image/jpeg' }) : archivo;
+                    } catch (e) {
+                        return archivo;
+                    } finally {
+                        URL.revokeObjectURL(url);
+                    }
+                },
+
                 // Lectura asistida: manda el archivo al servidor SOLO para leerlo (no se guarda ni se registra nada) y propone los
                 // datos en el formulario. Todo queda editable; si no hay lector o falla, se completa a mano como siempre.
                 async leerComprobante(destino) {
@@ -392,24 +437,35 @@
                         return;
                     }
 
-                    this.lecturas = { ...this.lecturas, [destino]: { cargando: true, mensaje: null, completados: [], advertencias: [], duplicados: [], campos: {} } };
+                    if (this.cancelarLectura[destino]) {
+                        this.cancelarLectura[destino].abort();
+                    }
 
-                    const datos = new FormData();
-                    datos.append('comprobante', archivo);
+                    const control = new AbortController();
+                    this.cancelarLectura[destino] = control;
+                    this.lecturas = { ...this.lecturas, [destino]: { cargando: true, mensaje: null, completados: [], advertencias: [], duplicados: [], campos: {} } };
 
                     let respuesta = null;
                     let fallo = null;
 
                     try {
-                        respuesta = (await this.$axios.post(this.actual.url.replace(/\/$/, '') + '/leer-comprobante', datos, { timeout: 150000 })).data;
+                        // Solo para leer se envia una copia liviana de la foto (en el celular una captura pesa 1-4 MB y la subida
+                        // se quedaba sin terminar). El archivo original es el que se adjunta al registrar.
+                        const datos = new FormData();
+                        const copia = await this.copiaParaLeer(archivo);
+                        datos.append('comprobante', copia, copia.name || 'comprobante');
+
+                        respuesta = (await this.$axios.post(this.actual.url.replace(/\/$/, '') + '/leer-comprobante', datos, { timeout: 60000, signal: control.signal })).data;
                     } catch (e) {
                         fallo = (e.response && e.response.data && e.response.data.mensaje) || this.textos.modal['lectura-fallo'];
                     }
 
-                    // Si mientras tanto se quito o reemplazo el archivo, esta lectura ya no corresponde.
-                    if (this.archivoDe(destino) !== archivo) {
+                    // Si se cancelo (al registrar o al volver a leer) o se quito o reemplazo el archivo, esta lectura ya no corresponde.
+                    if (control.signal.aborted || this.archivoDe(destino) !== archivo) {
                         return;
                     }
+
+                    this.cancelarLectura[destino] = null;
 
                     this.aplicarLectura(destino, respuesta, fallo);
                 },
@@ -710,11 +766,17 @@
                         return;
                     }
 
-                    // Una lectura en curso va a completar campos: se espera a que termine para no registrar a medias.
-                    if (Object.values(this.lecturas).some(l => l.cargando)) {
-                        this.error = this.textos.modal['lectura-espera'];
-                        return;
-                    }
+                    // Una lectura en curso no bloquea: se cancela y se registra con lo que la persona dejo en el formulario.
+                    Object.keys(this.cancelarLectura).forEach(destino => {
+                        if (this.cancelarLectura[destino]) {
+                            this.cancelarLectura[destino].abort();
+                            this.cancelarLectura[destino] = null;
+                        }
+
+                        if (this.lecturas[destino] && this.lecturas[destino].cargando) {
+                            this.lecturas = { ...this.lecturas, [destino]: { ...this.lecturas[destino], cargando: false } };
+                        }
+                    });
 
                     this.error = this.validar();
 
