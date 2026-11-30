@@ -49,6 +49,59 @@ function al_envio(string $estado, string $fechaEstado): array
     return [$envio, $numero];
 }
 
+/** Envio SIN reporte de 99 Envios despachado hace $dias dias (2 unidades pendientes); $origenGuia = null para no crear guia. */
+function al_envio_sin_reporte(string $carrier, string $metodo, int $dias, ?string $origenGuia = null): int
+{
+    $numero = AL_PREFIJO.uniqid();
+    $cuando = now()->subDays($dias);
+    $orden = DB::table('orders')->insertGetId(['increment_id' => $numero, 'shipping_method' => $metodo, 'customer_first_name' => 'PRUEBA', 'customer_last_name' => 'ALERTA', 'created_at' => $cuando, 'updated_at' => $cuando]);
+    $envio = DB::table('shipments')->insertGetId(['order_id' => $orden, 'carrier_code' => $carrier, 'track_number' => $numero, 'total_qty' => 2, 'created_at' => $cuando, 'updated_at' => $cuando]);
+    DB::table('shipment_items')->insert(['shipment_id' => $envio, 'name' => 'Camiseta', 'sku' => 'X', 'qty' => 2, 'created_at' => $cuando, 'updated_at' => $cuando]);
+
+    if ($origenGuia !== null) {
+        DB::table('bylopez_lg_guias')->insert([
+            'order_id' => $orden, 'shipment_id' => $envio, 'transportadora_codigo' => $carrier, 'numero_guia' => $numero,
+            'origen_guia' => $origenGuia, 'generada_por' => 'operaria', 'valor_flete' => 18000, 'flete_pagador' => 'bylopez',
+            'recaudo_esperado' => 51000, 'recaudo_estado' => 'pendiente_liquidar', 'actor_admin_id' => 1, 'actor_name_snapshot' => 'Prueba',
+            'idempotency_key' => AL_PREFIJO.uniqid('', true), 'huella' => str_repeat('0', 64), 'created_at' => $cuando, 'updated_at' => $cuando,
+        ]);
+    }
+
+    return $envio;
+}
+
+test('LOG-12d sin reporte de 99: domicilio local desde 1 dia, guia 99 o nacional desde 3 dias, recogida nunca', function () {
+    expect(AlertaProveedor::clasificarSinReporte('local', now()->toDateTimeString(), 2))->toMatchArray(['nivel' => 'en_camino', 'accion' => null])
+        ->and(AlertaProveedor::clasificarSinReporte('local', now()->subDay()->toDateTimeString(), 2))->toMatchArray(['nivel' => 'demorada', 'accion' => 'local', 'dias' => 1])
+        ->and(AlertaProveedor::clasificarSinReporte('99', now()->subDays(2)->toDateTimeString(), 2)['accion'])->toBeNull()
+        ->and(AlertaProveedor::clasificarSinReporte('99', now()->subDays(3)->toDateTimeString(), 2)['accion'])->toBe('sin_reporte')
+        ->and(AlertaProveedor::clasificarSinReporte('nacional', now()->subDays(4)->toDateTimeString(), 2)['accion'])->toBe('rastrear')
+        ->and(AlertaProveedor::clasificarSinReporte('local', now()->subDays(9)->toDateTimeString(), 0))->toBeNull()
+        ->and(ConsultaEntregaService::viaDeEnvio('recogida', 'domicilio_local', false))->toBeNull()
+        ->and(ConsultaEntregaService::viaDeEnvio(null, 'domicilio_local', false))->toBe('local')
+        ->and(ConsultaEntregaService::viaDeEnvio('plataforma', 'free_free', false))->toBe('local')
+        ->and(ConsultaEntregaService::viaDeEnvio('transportadora', 'envio_nacional', true))->toBe('99');
+
+    $local = al_envio_sin_reporte('DOMICILIARIO', 'domicilio_local', 2);
+    $localHoy = al_envio_sin_reporte('DOMICILIARIO', 'domicilio_local', 0);
+    $sinReporte = al_envio_sin_reporte('INTER_RAPIDISIMO', 'envio_nacional', 4, '99envios');
+    $recogida = al_envio_sin_reporte('RECOGIDA_BODEGA', 'pickup_pickup', 6);
+
+    $alertas = app(ConsultaEntregaService::class)->alertasProveedor();
+    expect($alertas['local'])->toContain($local)->not->toContain($localHoy)
+        ->and($alertas['demorada'])->toContain($sinReporte)->not->toContain($local)
+        ->and(array_merge(...array_values($alertas)))->not->toContain($recogida)->not->toContain($localHoy);
+
+    $admin = f03b_admin('custom', ['logistica', 'logistica.entregas']);
+    $html = $this->actingAs($admin, 'admin')->get(route('admin.logistica.entregas.index', ['alerta99' => 'local']))->assertOk()->getContent();
+    expect($html)->toContain('data-envio="'.$local.'"')->not->toContain('data-envio="'.$sinReporte.'"')
+        ->and($html)->toContain('data-seguimiento="local"')
+        ->and($html)->toContain('confirmar con el domiciliario');
+
+    $html = $this->actingAs($admin, 'admin')->get(route('admin.logistica.entregas.index', ['alerta99' => 'demorada']))->assertOk()->getContent();
+    expect($html)->toContain('data-envio="'.$sinReporte.'"')->and($html)->toContain('data-alerta99-accion="sin_reporte"');
+});
+
 test('LOG-12a clasificacion: oficina/novedad = accion, entregada con pendientes = registrar, sin movimiento 3+ dias = demorada', function () {
     $hace = fn (int $d) => now()->subDays($d)->toDateTimeString();
 

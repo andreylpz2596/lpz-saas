@@ -32,6 +32,17 @@
             <span class="lg-pill lg-pill--amarillo" data-reporte-proveedor-aviso="discrepancia">@lang('logistica::app.entregas.rp-discrepancia')</span>
         @endif
     </div>
+@elseif ($a && isset($a['via']) && ($a['accion'] || $a['via'] === \ByLopez\Logistica\Support\AlertaProveedor::VIA_99))
+    {{-- Sin reporte del proveedor (domicilio local, plataforma, guia directa o 99 aun sin reporte): dias desde el despacho. --}}
+    <div class="lg-alerta99 lg-alerta99--{{ $a['nivel'] }}" data-seguimiento="{{ $a['via'] }}" data-alerta99="{{ $a['nivel'] }}"
+         @if ($a['via'] === \ByLopez\Logistica\Support\AlertaProveedor::VIA_99) data-reporte-proveedor="sin-reporte" @endif>
+        <div class="lg-alerta99-cab">
+            <span class="lg-pill lg-pill--punto {{ \ByLopez\Logistica\Support\AlertaProveedor::clase($a['nivel']) }}">@lang('logistica::app.entregas.seguimiento-via-'.$a['via'])</span>
+        </div>
+        @if ($a['accion'])
+            <p class="lg-alerta99-accion" data-alerta99-accion="{{ $a['accion'] }}">→ @lang('logistica::app.entregas.alerta99-accion-'.$a['accion'], ['dias' => $a['dias']])</p>
+        @endif
+    </div>
 @elseif ($r && $r['esperada'])
     <div class="lg-estado" data-reporte-proveedor="sin-reporte">
         <span class="lg-sub">@lang('logistica::app.entregas.rp-sin-reporte')</span>

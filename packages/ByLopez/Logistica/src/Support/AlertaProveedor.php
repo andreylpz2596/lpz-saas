@@ -49,6 +49,48 @@ final class AlertaProveedor
         return ['nivel' => 'en_camino', 'dias' => $dias, 'accion' => null];
     }
 
+    /** Vias de un envio SIN reporte del proveedor (ver clasificarSinReporte). */
+    public const VIA_LOCAL = 'local';
+
+    public const VIA_99 = '99';
+
+    public const VIA_NACIONAL = 'nacional';
+
+    /** Un domicilio local se entrega el mismo dia: desde el dia siguiente sin entrega registrada ya pide seguimiento. */
+    public const DIAS_LOCAL = 1;
+
+    /**
+     * Envios que 99 Envios no reporta (domicilio local, plataforma, guia directa o guia 99 aun sin reporte): solo se sabe
+     * cuando se despacho y cuantas unidades siguen pendientes. Mismo formato que clasificar() + `via`; null si nada pendiente.
+     *
+     *   local    domiciliario / plataforma / reparto propio: ambar desde DIAS_LOCAL dia sin entrega registrada
+     *   99       guia de 99 Envios sin reporte aplicado: ambar desde DIAS_DEMORA dias
+     *   nacional otra guia nacional sin reporte: ambar desde DIAS_DEMORA dias
+     *
+     * @return array{nivel: string, dias: ?int, accion: ?string, via: string}|null
+     */
+    public static function clasificarSinReporte(string $via, ?string $despachadoEn, int $pendientes): ?array
+    {
+        if ($pendientes <= 0) {
+            return null;
+        }
+
+        $dias = $despachadoEn ? (int) Carbon::parse($despachadoEn)->startOfDay()->diffInDays(now()->startOfDay()) : null;
+        $umbral = $via === self::VIA_LOCAL ? self::DIAS_LOCAL : self::DIAS_DEMORA;
+
+        if ($dias !== null && $dias >= $umbral) {
+            $accion = match ($via) {
+                self::VIA_LOCAL => 'local',
+                self::VIA_99 => 'sin_reporte',
+                default => 'rastrear',
+            };
+
+            return ['nivel' => 'demorada', 'dias' => $dias, 'accion' => $accion, 'via' => $via];
+        }
+
+        return ['nivel' => 'en_camino', 'dias' => $dias, 'accion' => null, 'via' => $via];
+    }
+
     /** Color de la pastilla por nivel. */
     public static function clase(string $nivel): string
     {
