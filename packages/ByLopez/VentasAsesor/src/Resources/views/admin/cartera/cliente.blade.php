@@ -191,12 +191,12 @@
 
                 @if ($hayCobrables)
                     {{-- Un solo formulario para toda la lista: cada boton «Registrar pago» lo abre cargado con su pedido. --}}
-                    <v-registrar-pago
+                    <v-pago-pedido-cartera
                         escuchar
                         :medios='@json($mediosCobro)'
                         :plataformas='@json($plataformasTransferencia)'
                         :textos='@json(trans('ventasasesor::app.cartera'))'
-                    ></v-registrar-pago>
+                    ></v-pago-pedido-cartera>
                 @endif
 
                 {{-- Escritorio / portatil --}}

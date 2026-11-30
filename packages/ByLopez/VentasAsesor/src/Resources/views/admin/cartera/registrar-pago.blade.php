@@ -1,9 +1,11 @@
 {{--
-    Registrar pago de UN pedido (PAG-C). Componente compartido por el detalle del pedido y por Cartera del cliente.
+    Registrar pago de UN pedido (PAG-C) desde Cartera del cliente. Mismo formulario y mismo endpoint que <v-registrar-pago>
+    del detalle del pedido (pedidos/detalle.blade.php); se dejo copia aparte para no chocar con la rama de lectura de comprobantes,
+    que modifica el del detalle. Al aprobarse esa rama, unificar ambos en este parcial.
 
     Dos formas de uso:
-      - Con boton propio (detalle del pedido): <v-registrar-pago :saldo saldo-formateado url ...>.
-      - Un solo formulario para muchos pedidos (Cartera del cliente): <v-registrar-pago escuchar ...> sin saldo/url; cada fila
+      - Con boton propio: <v-pago-pedido-cartera :saldo saldo-formateado url ...>.
+      - Un solo formulario para muchos pedidos (Cartera del cliente): <v-pago-pedido-cartera escuchar ...> sin saldo/url; cada fila
         emite `registrar-pago-pedido` con {saldo, saldoFormateado, url, numero} y se abre el mismo modal ya cargado con ese pedido.
 
     Solo ayuda de interfaz: la autoridad es RegistrarPagoService (alcance, saldo recalculado, idempotencia).
@@ -13,7 +15,7 @@
 @include('corteconfeccion::admin.partials.moneda')
 
 @pushOnce('scripts')
-    <script type="text/x-template" id="v-registrar-pago-template">
+    <script type="text/x-template" id="v-pago-pedido-cartera-template">
         <div>
             <button v-if="! escuchar" type="button" class="primary-button" @click="abrir()">
                 @{{ textos.bloque.registrar }}
@@ -164,8 +166,8 @@
     </script>
 
     <script type="module">
-        app.component('v-registrar-pago', {
-            template: '#v-registrar-pago-template',
+        app.component('v-pago-pedido-cartera', {
+            template: '#v-pago-pedido-cartera-template',
 
             props: {
                 saldo: { type: Number, default: 0 },
