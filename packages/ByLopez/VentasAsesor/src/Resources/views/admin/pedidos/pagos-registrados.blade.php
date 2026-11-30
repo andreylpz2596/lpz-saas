@@ -3,12 +3,13 @@
     Una fila compacta por pago: miniatura del comprobante (abre en otra pestaña), monto, medio y plataforma, estado,
     fecha, referencia y quien lo registro. Se adapta al ANCHO DEL BLOQUE (container query), no al de la pantalla:
     angosto = monto y estado arriba, medio debajo; ancho = monto y medio en la misma linea.
-    Estilos propios con prefijo .vpp- (Tailwind no escanea ByLopez); modo oscuro con .dark de Bagisto.
+    Estilos propios con prefijo .vpp- (Tailwind no escanea ByLopez), enviados al <head> con @pushOnce('styles'); modo oscuro con .dark de Bagisto.
 
     @param  list<array<string, mixed>>  $pagos  BandejaPagosService::delPedido()
 --}}
 @if (! empty($pagos))
-    @once
+    {{-- En el <head>: Vue (montado sobre todo el panel) descarta las etiquetas <style> dentro del contenido. --}}
+    @pushOnce('styles', 'vpp-pagos-registrados')
         <style>
             .vpp { margin-top: 16px; padding-top: 12px; border-top: 1px solid rgba(148, 163, 184, .28); container-type: inline-size; }
             .vpp__cab { display: flex; align-items: center; gap: 6px; margin-bottom: 2px; }
@@ -74,7 +75,7 @@
             .dark .vpp-pago--rechazado .vpp-pago__estado { color: #f87171; }
             .dark .vpp-pago--rechazado .vpp-pago__monto, .dark .vpp-pago--reversado .vpp-pago__monto { color: #6b7280; }
         </style>
-    @endonce
+    @endPushOnce
 
     <div class="vpp" data-pagos-pedido>
         <div class="vpp__cab">
