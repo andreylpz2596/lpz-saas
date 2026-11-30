@@ -727,6 +727,8 @@ return [
             'leyendo' => 'Leyendo el comprobante…',
             'lectura-ayuda' => 'Al adjuntar o pegar el comprobante se leen sus datos y se proponen en el formulario; tú los revisas y confirmas. La lectura es una ayuda: no verifica el dinero.',
             'lectura-completado' => 'Se completó desde el comprobante: :campos. Revísalo antes de registrar.',
+            'campo-leido' => '✓ Leído del comprobante',
+            'campo-no-leido' => '✗ No se tomó del comprobante: revísalo o complétalo mirando la imagen',
             'lectura-monto-mayor' => 'El comprobante indica $ :monto, que supera el saldo del pedido; no se llenó el monto.',
             'lectura-fecha-invalida' => 'La fecha leída (:fecha) no es válida o es futura; no se llenó.',
             'lectura-fecha-distinta' => 'La fecha del comprobante (:fecha) es distinta a la ya indicada; revísala.',

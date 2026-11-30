@@ -727,6 +727,8 @@ return [
             'leyendo' => 'Reading the receipt…',
             'lectura-ayuda' => 'When you attach or paste the receipt, its data is read and suggested in the form; you review and confirm it. Reading is only an aid: it does not verify the money.',
             'lectura-completado' => 'Filled in from the receipt: :campos. Review it before registering.',
+            'campo-leido' => '✓ Read from the receipt',
+            'campo-no-leido' => '✗ Not taken from the receipt: check it or fill it in from the image',
             'lectura-monto-mayor' => 'The receipt shows $ :monto, which exceeds the order balance; the amount was not filled in.',
             'lectura-fecha-invalida' => 'The date read (:fecha) is not valid or is in the future; it was not filled in.',
             'lectura-fecha-distinta' => 'The receipt date (:fecha) differs from the one already entered; please check it.',
