@@ -60,6 +60,14 @@ test('el detalle del pedido lista el pago con medio, plataforma, referencia, est
         ->toContain('M0012345')
         ->toContain('Nequi')
         ->toContain('target="_blank"');
+
+    // Los estilos van en el <head>: Vue monta el panel sobre el contenido y descarta las etiquetas <style> que hay dentro
+    // (en producción la lista salió sin estilos). Una sola vez aunque el parcial se incluya varias veces.
+    $head = substr($html, 0, (int) strpos($html, '</head>'));
+    $cuerpo = substr($html, (int) strpos($html, '</head>'));
+    expect($head)->toContain('.vpp-pago {')
+        ->and($cuerpo)->not->toContain('.vpp-pago {')
+        ->and(substr_count($html, '.vpp__cab {'))->toBe(1);
 });
 
 test('«Ver comprobante» lo muestra en el navegador (en línea); sin «ver» se descarga como antes', function () {
