@@ -894,14 +894,15 @@ class ParserTextoComprobante
 
     protected function hora(string $linea): ?string
     {
-        if (! preg_match('/\b(\d{1,2}):(\d{2})(?::(\d{2}))?\s*((?:[ap])\.?\s?m\.?)?/iu', $linea, $m)) {
+        if (! preg_match('/\b(\d{1,2}):(\d{2})(?::(\d{2}))?\s*((?:[ap])\.?\s?(?:m|rn|n)\.?(?![a-zñ]))?/iu', $linea, $m)) {
             return null;
         }
 
         $h = (int) $m[1];
         $min = (int) $m[2];
         $seg = isset($m[3]) && $m[3] !== '' ? (int) $m[3] : null;
-        $sufijo = isset($m[4]) && $m[4] !== '' ? strtolower(str_replace([' ', '.'], '', $m[4])) : null;
+        // v3: el OCR suele leer «p. m.» como «p.n» o «p.rn» (la m se parte o se confunde con n).
+        $sufijo = isset($m[4]) && $m[4] !== '' ? preg_replace('/(rn|n)$/', 'm', strtolower(str_replace([' ', '.'], '', $m[4]))) : null;
 
         if ($sufijo === 'pm' && $h < 12) {
             $h += 12;
