@@ -543,6 +543,16 @@ return [
             'fuera' => 'This order is not in Receivables (before the cutoff date or in a state that creates no balance).',
             'revision' => 'This order needs review before payments can be applied.',
             'sin-saldo' => 'No outstanding balance.',
+            'pagos-titulo' => 'Registered payments (:n)',
+            'pagos-fecha' => 'Paid on :fecha',
+            'pagos-referencia' => 'Ref. :referencia',
+            'pagos-sin-referencia' => 'No reference',
+            'pagos-parcial' => 'Payment of :monto; :aplicado applied to this order.',
+            'pagos-anulado' => 'This payment\'s application to this order was voided.',
+            'pagos-registrado' => 'Registered by :quien · :cuando',
+            'pagos-ver-comprobante' => 'View receipt',
+            'pagos-descargar' => 'Download receipt',
+            'pagos-ver-detalle' => 'Payment #:id details',
         ],
 
         'motivos' => [

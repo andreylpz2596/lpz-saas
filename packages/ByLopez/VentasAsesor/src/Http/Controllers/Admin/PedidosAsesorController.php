@@ -132,6 +132,8 @@ class PedidosAsesorController extends Controller
 
             return view('ventasasesor::admin.pedidos.detalle', $detalle + $this->permisosDeEnvio($admin) + [
                 'verCartera' => $verCartera,
+                // Pagos registrados de este pedido (medio, plataforma, referencia, estado y comprobantes); solo lectura y con el alcance de Cartera.
+                'pagosPedido' => $verCartera ? app(\ByLopez\VentasAsesor\Services\Cartera\BandejaPagosService::class)->delPedido($admin, (int) $detalle['pedido']->id) : [],
                 // C6: «¿donde esta el dinero?» (custodia / conciliado); solo lectura, por la misma regla de alcance que Cartera.
                 'caja' => $verCartera ? (app(\ByLopez\VentasAsesor\Services\Cartera\CajaPedidoService::class)->dePedidos([(int) $detalle['pedido']->id])[(int) $detalle['pedido']->id] ?? null) : null,
                 'puedeRegistrarPago' => $verCartera

@@ -28,14 +28,25 @@ class PagosController extends Controller
         protected AutoConfirmacionAdministrador $autoConfirmacion,
     ) {}
 
-    public function comprobante(int $pago, int $evento)
+    /** @param  bool  $enLinea  true = mostrarlo en el navegador (solo imagen o PDF, p. ej. en otra pestaña o como miniatura); false = descargar. */
+    public function comprobante(int $pago, int $evento, bool $enLinea = false)
     {
         abort_unless(app(AlcanceDePagos::class)->incluye(auth()->guard('admin')->user(), $pago), 404);
         $evidencia = PagoEvento::query()->where('pago_id', $pago)->where('tipo', TipoEventoPago::EVIDENCIA_AGREGADA->value)->findOrFail($evento);
         $ruta = $evidencia->datos['ruta'] ?? '';
         abort_unless(str_starts_with($ruta, 'ventas-asesor/pagos/') && ! str_contains($ruta, '..') && Storage::disk('private')->exists($ruta), 404);
 
-        return Storage::disk('private')->download($ruta, $evidencia->datos['nombre'] ?? 'comprobante', ['X-Content-Type-Options' => 'nosniff', 'Cache-Control' => 'private, no-store']);
+        $nombre = $evidencia->datos['nombre'] ?? 'comprobante';
+        $cabeceras = ['X-Content-Type-Options' => 'nosniff', 'Cache-Control' => 'private, no-store'];
+
+        // El tipo se toma del contenido guardado (se valido al subirlo): solo imagen o PDF se muestran; lo demas se descarga.
+        $mime = (string) Storage::disk('private')->mimeType($ruta);
+
+        if ($enLinea && in_array($mime, ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'], true)) {
+            return Storage::disk('private')->response($ruta, $nombre, $cabeceras + ['Content-Type' => $mime], 'inline');
+        }
+
+        return Storage::disk('private')->download($ruta, $nombre, $cabeceras);
     }
 
     /**
