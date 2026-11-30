@@ -382,3 +382,40 @@ Corte y Confección y Comisiones usan el mismo analizador: con `VERSION = '3'` s
 3. Pasada girada ±90° solo cuando falte la plataforma (+2–4 s): sí/no.
 4. Clasificar el pago QR de R1 como «Davivienda» (si la pasada girada lo confirma) o siempre «por verificar».
 5. Conservar o no las salidas privadas de esta evaluación (están solo en la carpeta temporal de la sesión; propongo borrarlas al terminar).
+
+---
+
+## 18. Analizador v3 implementado (2026-11-29)
+
+Aprobado por Camilo: v3, giro de 90° solo si falta la plataforma, Davivienda solo si se confirma como **entidad emisora**, instalación de Tesseract/español/poppler **solo en pruebas**, borrar las copias privadas al terminar.
+
+**Qué hace ahora** (`ParserTextoComprobante` VERSION 3, `BorradorOperacion`, `LectorTesseract`, `Config/comprobantes.php`):
+- Etiquetas tolerantes al OCR («1D», «Negui», «Valor deventa»), «Referencia No.» (incluye UUID), «RRN», «Aprob», «Usted envió».
+- Banco origen/destino con etiqueta y entidad en la **misma línea**; «Producto destino/origen» como secciones; «a la llave <entidad>», «Recarga/Depósito Nequi» como **destino**; el texto promocional del banco no cuenta para la plataforma.
+- **Candidatos** de identificador (`candidatos`: original intacto, propuesto, normalizado, tipo, etiqueta, fuente, confianza, avisos); exclusión de celulares, llaves, código de comercio, cuenta, C.UNICO e IP; dos valores con la misma etiqueta → no se elige ninguno.
+- Nequi `M…` sin etiqueta solo si el comprobante es Nequi (con aviso); corrección 0/O, 1/I, 5/S, 8/B **solo** en `M`+dígitos, con el original conservado; los IDs alfanuméricos no se corrigen (aviso de confianza).
+- `red = 'Bre-B'` (llaves); la plataforma sigue siendo la entidad emisora.
+- Fecha numérica ambigua (día y mes ≤ 12): con entidad colombiana reconocida se interpreta día/mes **y se pide verificar**; sin entidad se deja vacía. (Ajuste sobre §17.1.8: dejarla siempre vacía rompía comprobantes colombianos legítimos como `02/11/2026`.)
+- Giro ±90° solo si falta la plataforma; se acepta **únicamente** el nombre legal «Banco X S.A.» / «X S.A. Compañía de Financiamiento» y **nunca** si coincide con la entidad que recibe; si no, «por verificar».
+- Una lectura a la vez por servidor (`CC_COMPROBANTES_CONCURRENCIA=1`, espera 15 s, luego «lector ocupado»); tiempo máximo 45 s (`CC_COMPROBANTES_TIEMPO_MAX`); giro desactivable (`CC_COMPROBANTES_GIRAR`).
+
+**Resultados contra los mismos 6 comprobantes reales (modelo español):**
+
+| Campo | v2 | v3 |
+|---|---|---|
+| Plataforma | 5/6 | **6/6** (R1 por el texto vertical legal, con aviso) |
+| Valor / fecha / hora | 6/6 | 6/6 |
+| Referencia | 4/6 | 4/6 (R4: 8↔S en ID alfanumérico, **avisado**; R6: foto con la mano, la referencia no está en el texto del OCR → revisión humana) |
+| Destino | 2/2 | 2/2 |
+| Comprobante completo | 3/6 | **4/6** |
+
+Seis comprobantes bastan para mejorar el lector, **no** para afirmar una precisión bancaria general.
+
+**Segunda entrega de Camilo (5 capturas):** Davivienda «Transferir a una llave» (UUID), DaviPlata recortado, corresponsal Wompi/Bancolombia «Recarga Nequi» (recibo en papel), app con «Producto destino/origen» (dos). **No llegaron como archivos** a la sesión (solo visibles en la conversación): no se pasaron por el OCR real. Se usaron para el diseño y se reprodujeron como casos sintéticos (datos ficticios).
+
+**Pruebas (entorno `lpz-lector` con autoloader propio, base `lpz_cf_test`):**
+- `LectorFormatosSinteticosTest`: **19/19** formatos (6 reales + 5 de la segunda entrega + 4 brechas + 4 casos v3).
+- `LectorCaracterizacionTest` 5/5 · `LectorV3GiroYTurnoTest` 5/5 (giro con «Banco Davivienda S.A.», mención suelta no basta, entidad receptora rechazada, giro desactivado, turno ocupado).
+- Regresión Corte y Confección (`CarteraLecturaFormatos/LecturaLocal/Comprobantes/Http/Cuenta`): todo verde, 1 omitida; la falla previa `Mo009911` **ahora pasa** (corrección 0/O). Comisiones `Com07CuentaComprobantesTest` 7/7.
+
+**Pendiente / límites:** el aviso específico «foto de pantalla» (§17.1.10) no se implementó: queda «referencia ilegible»; «Aprob» a mitad de línea no se toma como autorización (la referencia RRN sí); con el modelo inglés la plataforma de Bold sale «Bod cr»: el modelo español es necesario en el servidor.
