@@ -216,6 +216,28 @@ test('RECOGIDA: el lugar es la bodega REAL (inventory_sources) y la persona, qui
         ->and($elegido->borrador->totales['shipping_amount'])->toBe(0.0);
 });
 
+test('facturacion en la BODEGA: lugar = bodega real, persona = el cliente; no se guarda en el cliente y la recogida sigue completa', function () {
+    $antes = CustomerAddress::query()->where('customer_id', $this->cliente->id)->count();
+
+    $vista = $this->entrega->establecerFacturacion($this->borrador->id, OrigenDireccion::bodega(), $this->asesor);
+
+    expect($vista->facturacion->lineas)->toBe([$this->bodega->street])
+        ->and($vista->facturacion->ciudad)->toBe($this->bodega->city)
+        ->and($vista->facturacion->empresa)->toBe($this->bodega->name)
+        ->and($vista->facturacion->customerAddressId)->toBeNull()
+        ->and($vista->facturacion->nombre)->not->toBe('')
+        ->and(CustomerAddress::query()->where('customer_id', $this->cliente->id)->count())->toBe($antes);
+
+    $recogida = $this->entrega->establecerEnvio($this->borrador->id, OrigenDireccion::puntoRecogida(), $this->asesor);
+
+    expect($recogida->envio->inventorySourceId)->toBe($this->bodega->id)
+        ->and($recogida->facturacion->lineas)->toBe([$this->bodega->street]);
+
+    // Una bodega inexistente no se adivina.
+    expect(f03d_codigo(fn () => $this->entrega->establecerFacturacion($this->borrador->id, OrigenDireccion::bodega(99_999_999), $this->asesor)))
+        ->toBe(EntregaInvalida::PUNTO_RECOGIDA_INEXISTENTE);
+});
+
 test('recogida: bodega inexistente o ambigua (varias activas) se rechaza; la recogida no se ofrece a un domicilio', function () {
     $this->entrega->establecerFacturacion($this->borrador->id, OrigenDireccion::puntual(f03d_direccion()), $this->asesor);
 

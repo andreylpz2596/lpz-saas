@@ -21,6 +21,9 @@ final class OrigenDireccion
 
     public const PUNTO_RECOGIDA = 'punto_recogida';
 
+    /** Solo facturacion: la direccion de la bodega real (lugar) con los datos del cliente (persona). */
+    public const BODEGA = 'bodega';
+
     private function __construct(
         public readonly string $tipo,
         public readonly ?int $addressId = null,
@@ -41,6 +44,11 @@ final class OrigenDireccion
     public static function igualFacturacion(): self
     {
         return new self(self::IGUAL_FACTURACION);
+    }
+
+    public static function bodega(?int $inventorySourceId = null): self
+    {
+        return new self(self::BODEGA, inventorySourceId: $inventorySourceId);
     }
 
     public static function puntoRecogida(?int $inventorySourceId = null): self
