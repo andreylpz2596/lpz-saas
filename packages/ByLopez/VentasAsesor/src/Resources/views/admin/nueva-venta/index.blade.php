@@ -1162,7 +1162,7 @@
                                             >
                                                 <tr
                                                     class="border-b dark:border-gray-800"
-                                                    :class="[precioCambia(matricesPorProducto[tarjeta.productId].celdas, indiceCelda) ? 'border-t-4 border-t-amber-300 dark:border-t-amber-700' : '', celda.variante.stockVendible === 0 ? 'bg-red-50 text-gray-400 dark:bg-red-950/40 dark:text-gray-500' : cantidadDe(tarjeta.productId, celda.variante.productId) > celda.variante.stockVendible ? 'bg-red-50 dark:bg-red-950' : '']"
+                                                    :class="[precioCambia(matricesPorProducto[tarjeta.productId].celdas, indiceCelda) ? 'border-t-4 border-t-amber-300 dark:border-t-amber-700' : '', celda.variante.stockVendible === 0 ? 'bg-red-50 text-gray-400 dark:bg-red-950/40 dark:text-gray-500' : excedeStockVisible(tarjeta.productId, celda.variante) ? 'bg-red-50 dark:bg-red-950' : '']"
                                                 >
                                                     <td class="py-2 text-base font-bold text-gray-900 dark:text-white">
                                                         @{{ tallaDe(celda.variante) }}
@@ -1177,7 +1177,7 @@
                                                             class="text-lg font-bold leading-none"
                                                             :class="celda.variante.stockVendible === 0 ? 'text-red-600 dark:text-red-400' : 'text-emerald-600 dark:text-emerald-400'"
                                                         >
-                                                            @{{ celda.variante.stockVendible }}
+                                                            @{{ celda.variante.disponibilidad && celda.variante.disponibilidad.nivel === 'mas_de_10' ? '+10' : celda.variante.stockVendible }}
                                                         </span>
                                                         {{-- Espacio real entre el numero y «disponible»: Vue quita el salto de linea entre etiquetas y
                                                              quedaba «149disponible» (una sola palabra para el lector de pantalla y para el ancho minimo). --}}
@@ -1259,7 +1259,7 @@
                                                         </div>
 
                                                         <p
-                                                            v-if="cantidadDe(tarjeta.productId, celda.variante.productId) > celda.variante.stockVendible"
+                                                            v-if="excedeStockVisible(tarjeta.productId, celda.variante)"
                                                             class="mt-0.5 text-xs font-medium text-red-600 dark:text-red-300"
                                                         >
                                                             ⚠ Stock insuficiente (disponible @{{ celda.variante.stockVendible }})
@@ -5310,6 +5310,19 @@
 
                     cantidadDe(productId, varianteId) {
                         return this.cantidadesPorProducto[productId]?.[varianteId] || 0;
+                    },
+
+                    /**
+                     * Aviso visual de stock insuficiente. Al cliente frecuente el servidor solo le muestra la cifra exacta hasta 10
+                     * («Más de 10» = tope de presentacion, NO el stock real): ahi no se compara en pantalla y el servidor valida la
+                     * cantidad exacta al agregar (avisa si no hay stock).
+                     */
+                    excedeStockVisible(productId, variante) {
+                        if (variante.disponibilidad && variante.disponibilidad.nivel === 'mas_de_10') {
+                            return false;
+                        }
+
+                        return this.cantidadDe(productId, variante.productId) > variante.stockVendible;
                     },
 
                     ajustarCantidad(productId, varianteId, delta) {
