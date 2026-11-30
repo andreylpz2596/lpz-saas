@@ -29,6 +29,24 @@ class ConsultaEntregaService
 {
     public const POR_PAGINA = 25;
 
+    /** Valor del filtro de transportadora para los despachos sin codigo de catalogo (texto libre historico). */
+    public const SIN_TRANSPORTADORA = '__sin__';
+
+    /**
+     * Transportadoras con al menos un despacho, para el filtro de la bandeja: codigo => envios con unidades pendientes.
+     * Los despachos sin codigo se agrupan en SIN_TRANSPORTADORA.
+     *
+     * @return array<string, int>
+     */
+    public function transportadorasConEnvios(): array
+    {
+        return DB::query()->fromSub($this->basePorEnvio(), 'x')
+            ->selectRaw("COALESCE(NULLIF(x.carrier_code, ''), ?) AS codigo", [self::SIN_TRANSPORTADORA])
+            ->selectRaw('COALESCE(SUM(x.despachadas - x.entregadas - x.retornadas > 0), 0) AS pendientes')
+            ->groupBy('codigo')->get()
+            ->mapWithKeys(fn ($f) => [(string) $f->codigo => (int) $f->pendientes])->all();
+    }
+
     /** Devoluciones vigentes de un envio que aun no tienen una recepcion vigente en bodega. */
     /** Entrega cerrada operativamente (nada pendiente, algo entregado, sin devolucion por recibir) y todavia sin validacion vigente. */
     private const SQL_LISTA_PARA_VALIDAR = 'x.despachadas - x.entregadas - x.retornadas <= 0 AND x.entregadas > 0 AND x.devoluciones_por_recibir = 0 AND x.validada = 0';
@@ -136,6 +154,12 @@ class ConsultaEntregaService
 
         if ($filtros['pedido'] ?? null) {
             $q->where('x.order_id', $filtros['pedido']);
+        }
+
+        if (($codigo = $filtros['transportadora'] ?? null) !== null) {
+            $codigo === self::SIN_TRANSPORTADORA
+                ? $q->where(fn (Builder $w) => $w->whereNull('x.carrier_code')->orWhere('x.carrier_code', ''))
+                : $q->where('x.carrier_code', $codigo);
         }
 
         if (($texto = $filtros['q'] ?? null) !== null) {

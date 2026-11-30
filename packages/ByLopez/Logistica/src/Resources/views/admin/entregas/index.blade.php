@@ -42,7 +42,7 @@
 
         <p class="lg-nota-fina mt-3" data-aviso-despacho>@lang('logistica::app.entregas.aviso-despacho')</p>
 
-        <form method="GET" action="{{ route('admin.logistica.entregas.index') }}" class="lg-panel lg-filters mt-3 p-4">
+        <form method="GET" action="{{ route('admin.logistica.entregas.index') }}" class="lg-panel lg-filters--4 mt-3 p-4">
             <div>
                 <label for="f-q" class="lg-caption">@lang('logistica::app.entregas.filtro-buscar')</label>
                 <input id="f-q" type="search" name="q" value="{{ $filtros['q'] }}" maxlength="100" placeholder="{{ trans('logistica::app.entregas.filtro-buscar-placeholder') }}" class="lg-input">
@@ -52,6 +52,18 @@
                 <select id="f-estado" name="estado" class="lg-input">
                     @foreach (['pendientes', 'sin_entrega', 'por_validar', 'entregados', 'retornados', 'todos'] as $e)
                         <option value="{{ $e }}" @selected($filtros['estado'] === $e)>@lang('logistica::app.entregas.estado-'.$e)</option>
+                    @endforeach
+                </select>
+            </div>
+            <div>
+                <label for="f-transportadora" class="lg-caption">@lang('logistica::app.entregas.filtro-transportadora')</label>
+                <select id="f-transportadora" name="transportadora" class="lg-input" data-filtro="transportadora">
+                    <option value="">@lang('logistica::app.entregas.transportadora-todas')</option>
+                    @foreach ($transportadorasFiltro as $codigo => $pendientes)
+                        @php($nombre = $codigo === $sinTransportadora ? trans('logistica::app.entregas.transportadora-sin') : ($nombres[$codigo] ?? $codigo))
+                        <option value="{{ $codigo }}" @selected($filtros['transportadora'] === $codigo)>
+                            {{ $pendientes > 0 ? trans('logistica::app.entregas.transportadora-pendientes', ['nombre' => $nombre, 'n' => $pendientes]) : $nombre }}
+                        </option>
                     @endforeach
                 </select>
             </div>
@@ -87,10 +99,7 @@
                     <tbody>
                         @foreach ($envios as $e)
                             <tr data-envio="{{ $e->shipment_id }}">
-                                <td>
-                                    <p class="font-bold text-gray-900 dark:text-white">#{{ $e->increment_id }} <span class="lg-sub">· @lang('logistica::app.entregas.col-envio') #{{ $e->shipment_id }}</span></p>
-                                    <p class="lg-sub">{{ $e->cliente }}</p>
-                                </td>
+                                <td>@include('logistica::admin.entregas.pedido-celda', ['e' => $e])</td>
                                 <td>@include('logistica::admin.entregas.tipo-producto', ['tipo' => $e->tipo_producto])</td>
                                 <td>
                                     @include('logistica::admin.entregas.transportadora', ['codigo' => $e->carrier_code, 'nombre' => $nombres[$e->carrier_code] ?? null, 'titulo' => $e->carrier_title])
@@ -120,8 +129,7 @@
             <div class="lg-mobile mt-4">
                 @foreach ($envios as $e)
                     <div class="lg-panel p-4" data-envio="{{ $e->shipment_id }}">
-                        <p class="font-bold text-gray-900 dark:text-white">#{{ $e->increment_id }} · @lang('logistica::app.entregas.col-envio') #{{ $e->shipment_id }}</p>
-                        <p class="lg-sub">{{ $e->cliente }}</p>
+                        @include('logistica::admin.entregas.pedido-celda', ['e' => $e])
 
                         <p class="mt-2 text-sm">
                             @include('logistica::admin.entregas.transportadora', ['codigo' => $e->carrier_code, 'nombre' => $nombres[$e->carrier_code] ?? null, 'titulo' => $e->carrier_title])
