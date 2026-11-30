@@ -29,7 +29,7 @@ return [
     'col_antiguedad' => 'Age',
     'col_ultimo_pago' => 'Last payment',
     'col_asesor' => 'Advisor',
-    'ver_cartera' => 'View receivables',
+    'ver_cartera' => 'View orders and collect',
     'dias' => ':n days',
     'dia' => '1 day',
     'hoy' => 'Today',

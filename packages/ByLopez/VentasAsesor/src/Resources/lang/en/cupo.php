@@ -19,7 +19,7 @@ return [
 
     'estados' => [
         'sin_cupo' => 'No limit',
-        'activo' => 'Active',
+        'activo' => 'Within limit',
         'cerca' => 'Near the limit',
         'agotado' => 'Exhausted',
         'excedido' => 'Exceeded',
@@ -39,7 +39,7 @@ return [
         'sin_cupo_aviso' => 'No limit assigned: this customer cannot receive new sales with a balance until an administrator assigns one.',
         'agotado_aviso' => 'Limit exhausted: nothing left for new sales.',
         'cerca_aviso' => 'Near the limit: already using :pct of it.',
-        'no_bloquea' => 'Limit control is not active: these figures are informative and do NOT block sales.',
+        'no_bloquea' => 'Informative mode: blocking sales by credit limit is off for all customers. These figures do not prevent selling.',
         'cartera_inactiva' => 'Portfolio is not active (no cut-off date): exposure cannot be computed.',
         'ultima_modificacion' => 'Last change',
         'por' => 'by :nombre',

@@ -20,7 +20,7 @@ return [
 
     'estados' => [
         'sin_cupo' => 'Sin cupo',
-        'activo' => 'Activo',
+        'activo' => 'Dentro del cupo',
         'cerca' => 'Cerca del límite',
         'agotado' => 'Agotado',
         'excedido' => 'Excedido',
@@ -41,7 +41,7 @@ return [
         'sin_cupo_aviso' => 'Sin cupo asignado: este cliente no puede recibir ventas nuevas con saldo hasta que un administrador le asigne uno.',
         'agotado_aviso' => 'Cupo agotado: no queda disponible para ventas nuevas.',
         'cerca_aviso' => 'Cerca del límite: ya usa :pct del cupo.',
-        'no_bloquea' => 'El control de cupo no está activo: estas cifras son informativas y NO bloquean ventas.',
+        'no_bloquea' => 'Modo informativo: el bloqueo de ventas por cupo está apagado para todos los clientes. Estas cifras no impiden vender.',
         'cartera_inactiva' => 'Cartera no está activa (sin fecha de corte): la exposición no se puede calcular.',
         'ultima_modificacion' => 'Última modificación',
         'por' => 'por :nombre',

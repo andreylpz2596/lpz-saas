@@ -663,7 +663,9 @@ return [
             'sin-revisar' => 'Sin revisar',
             'verificado' => 'Verificado',
             'pedidos-con-saldo' => 'Pedidos con saldo',
-            'registrar-abono' => '+ Registrar abono',
+            'registrar-abono' => '+ Abono a varios pedidos',
+            'registrar-pago' => 'Registrar pago',
+            'ayuda-cobro' => '«Registrar pago» cobra un pedido. «Abono a varios pedidos» reparte un mismo pago entre varios.',
             'pedidos' => 'Pedidos con saldo',
             'pedido-fecha' => 'Pedido / Fecha',
             'total' => 'Total',
@@ -701,6 +703,7 @@ return [
 
         'modal' => [
             'titulo' => 'Registrar pago',
+            'pedido' => 'Pedido',
             'saldo-actual' => 'Saldo actual',
             'monto' => 'Monto',
             'medio' => 'Medio de cobro',
