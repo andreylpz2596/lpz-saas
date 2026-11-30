@@ -311,6 +311,7 @@ return [
         'route' => [
             $inicio,
             'admin.ventas_asesor.pedidos.pagos.store',
+            'admin.ventas_asesor.pedidos.pagos.leer',
         ],
         'sort' => 3,
     ], [
