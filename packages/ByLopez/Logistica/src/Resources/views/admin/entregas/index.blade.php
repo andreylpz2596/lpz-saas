@@ -42,7 +42,7 @@
 
         <p class="lg-nota-fina mt-3" data-aviso-despacho>@lang('logistica::app.entregas.aviso-despacho')</p>
 
-        <form method="GET" action="{{ route('admin.logistica.entregas.index') }}" class="lg-panel lg-filters--4 mt-3 p-4">
+        <form method="GET" action="{{ route('admin.logistica.entregas.index') }}" class="lg-panel lg-filters--4 lg-filters--5 mt-3 p-4">
             <div>
                 <label for="f-q" class="lg-caption">@lang('logistica::app.entregas.filtro-buscar')</label>
                 <input id="f-q" type="search" name="q" value="{{ $filtros['q'] }}" maxlength="100" placeholder="{{ trans('logistica::app.entregas.filtro-buscar-placeholder') }}" class="lg-input">
@@ -64,6 +64,15 @@
                         <option value="{{ $codigo }}" @selected($filtros['transportadora'] === $codigo)>
                             {{ $pendientes > 0 ? trans('logistica::app.entregas.transportadora-pendientes', ['nombre' => $nombre, 'n' => $pendientes]) : $nombre }}
                         </option>
+                    @endforeach
+                </select>
+            </div>
+            <div>
+                <label for="f-alerta99" class="lg-caption">@lang('logistica::app.entregas.filtro-alerta99')</label>
+                <select id="f-alerta99" name="alerta99" class="lg-input" data-filtro="alerta99">
+                    <option value="">@lang('logistica::app.entregas.alerta99-todas')</option>
+                    @foreach ($alertas99 as $clave => $n)
+                        <option value="{{ $clave }}" @selected($filtros['alerta99'] === $clave)>@lang('logistica::app.entregas.alerta99-filtro-'.$clave, ['n' => $n])</option>
                     @endforeach
                 </select>
             </div>
@@ -98,7 +107,7 @@
                     </thead>
                     <tbody>
                         @foreach ($envios as $e)
-                            <tr data-envio="{{ $e->shipment_id }}">
+                            <tr data-envio="{{ $e->shipment_id }}" @class(['lg-fila--accion' => ($e->alerta99['nivel'] ?? null) === 'accion' && $e->pendientes > 0])>
                                 <td>@include('logistica::admin.entregas.pedido-celda', ['e' => $e])</td>
                                 <td>@include('logistica::admin.entregas.tipo-producto', ['tipo' => $e->tipo_producto])</td>
                                 <td>
@@ -112,7 +121,7 @@
                                         @if ($e->devolucion)
                                             <div class="lg-estado">@include('logistica::admin.entregas.estado-devolucion', ['estado' => $e->devolucion])</div>
                                         @endif
-                                        @include('logistica::admin.entregas.reporte-proveedor', ['r' => $e->reporte_proveedor ?? null])
+                                        @include('logistica::admin.entregas.reporte-proveedor', ['r' => $e->reporte_proveedor ?? null, 'alerta' => $e->alerta99 ?? null])
                                     </div>
                                 </td>
                                 <td>@include('logistica::admin.entregas.cifras', ['despachadas' => $e->despachadas, 'entregadas' => $e->entregadas, 'retornadas' => $e->retornadas, 'pendientes' => $e->pendientes])</td>
@@ -128,7 +137,7 @@
             {{-- Movil: una tarjeta por envio, en el orden pedido → cliente → transportadora → producto → estados → cifras → acciones. --}}
             <div class="lg-mobile mt-4">
                 @foreach ($envios as $e)
-                    <div class="lg-panel p-4" data-envio="{{ $e->shipment_id }}">
+                    <div data-envio="{{ $e->shipment_id }}" @class(['lg-panel p-4', 'lg-fila--accion' => ($e->alerta99['nivel'] ?? null) === 'accion' && $e->pendientes > 0])>
                         @include('logistica::admin.entregas.pedido-celda', ['e' => $e])
 
                         <p class="mt-2 text-sm">
@@ -143,7 +152,7 @@
                             @if ($e->devolucion)
                                 <div class="lg-estado"><span class="lg-estado-tit">@lang('logistica::app.entregas.lbl-devolucion')</span>@include('logistica::admin.entregas.estado-devolucion', ['estado' => $e->devolucion])</div>
                             @endif
-                            @include('logistica::admin.entregas.reporte-proveedor', ['r' => $e->reporte_proveedor ?? null])
+                            @include('logistica::admin.entregas.reporte-proveedor', ['r' => $e->reporte_proveedor ?? null, 'alerta' => $e->alerta99 ?? null])
                         </div>
 
                         <div class="mt-3 rounded-lg bg-slate-50 p-3 dark:bg-gray-950">

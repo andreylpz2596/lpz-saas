@@ -7,6 +7,7 @@ use ByLopez\Logistica\Models\Entrega;
 use ByLopez\Logistica\Models\RecepcionDevolucion;
 use ByLopez\Logistica\Models\Retorno;
 use ByLopez\Logistica\Models\ValidacionEntrega;
+use ByLopez\Logistica\Support\AlertaProveedor;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
@@ -45,6 +46,57 @@ class ConsultaEntregaService
             ->selectRaw('COALESCE(SUM(x.despachadas - x.entregadas - x.retornadas > 0), 0) AS pendientes')
             ->groupBy('codigo')->get()
             ->mapWithKeys(fn ($f) => [(string) $f->codigo => (int) $f->pendientes])->all();
+    }
+
+    /** Filtros de seguimiento segun el reporte del proveedor (99 Envios); ver AlertaProveedor. */
+    public const ALERTAS_PROVEEDOR = ['accion', 'demorada', 'registrar'];
+
+    /**
+     * Envios CON UNIDADES PENDIENTES agrupados por la alerta del reporte del proveedor (misma regla que la pastilla de la
+     * bandeja: AlertaProveedor). Solo lectura; un envio cerrado (nada pendiente) no pide seguimiento y no aparece.
+     *
+     * @return array{accion: list<int>, demorada: list<int>, registrar: list<int>}
+     */
+    public function alertasProveedor(): array
+    {
+        $salida = array_fill_keys(self::ALERTAS_PROVEEDOR, []);
+
+        if (! Schema::hasTable('bylopez_lg_guia_estados_proveedor')) {
+            return $salida;
+        }
+
+        // Ultimo estado reportado por envio (un envio puede tener mas de una guia o reporte: gana el mas reciente).
+        $estados = [];
+        foreach (DB::table('bylopez_lg_guias as g')
+            ->join('bylopez_lg_guia_estados_proveedor as e', fn ($j) => $j->on('e.guia_id', '=', 'g.id')->where('e.proveedor', ReporteProveedorService::PROVEEDOR))
+            ->whereNotNull('g.shipment_id')->orderBy('e.fecha_estado_proveedor')
+            ->get(['g.shipment_id', 'e.estado_proveedor', 'e.fecha_estado_proveedor']) as $f) {
+            $estados[(int) $f->shipment_id] = $f;
+        }
+
+        if ($estados === []) {
+            return $salida;
+        }
+
+        $pendientes = DB::query()->fromSub($this->basePorEnvio(), 'x')->whereIn('x.shipment_id', array_keys($estados))
+            ->whereRaw('x.despachadas - x.entregadas - x.retornadas > 0')
+            ->selectRaw('x.shipment_id, x.despachadas - x.entregadas - x.retornadas AS pendientes')
+            ->pluck('pendientes', 'shipment_id');
+
+        foreach ($pendientes as $id => $n) {
+            $a = AlertaProveedor::clasificar($estados[(int) $id]->estado_proveedor, $estados[(int) $id]->fecha_estado_proveedor, (int) $n);
+            $clave = match (true) {
+                $a['nivel'] === 'accion' => 'accion',
+                $a['nivel'] === 'demorada' => 'demorada',
+                $a['accion'] === 'registrar' => 'registrar',
+                default => null,
+            };
+            if ($clave !== null) {
+                $salida[$clave][] = (int) $id;
+            }
+        }
+
+        return $salida;
     }
 
     /** Devoluciones vigentes de un envio que aun no tienen una recepcion vigente en bodega. */
@@ -162,6 +214,11 @@ class ConsultaEntregaService
                 : $q->where('x.carrier_code', $codigo);
         }
 
+        // Seguimiento 99 Envios: los ids salen de alertasProveedor() (el controlador los pasa ya calculados).
+        if (array_key_exists('alerta_ids', $filtros) && $filtros['alerta_ids'] !== null) {
+            $q->whereIn('x.shipment_id', $filtros['alerta_ids'] ?: [0]);
+        }
+
         if (($texto = $filtros['q'] ?? null) !== null) {
             $like = '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $texto).'%';
             $q->where(fn (Builder $w) => $w->where('x.increment_id', 'like', $like)
@@ -191,6 +248,9 @@ class ConsultaEntregaService
         return $pagina->through(function ($f) use ($tipos, $reportes) {
             $f->reporte_proveedor = $reportes[(int) $f->shipment_id] ?? null;
             $f->pendientes = max(0, (int) $f->despachadas - (int) $f->entregadas - (int) $f->retornadas);
+            // Semaforo de seguimiento segun 99 Envios (solo presentacion); null si la guia no tiene reporte aplicado.
+            $rp = $f->reporte_proveedor;
+            $f->alerta99 = $rp && $rp['cruzada'] ? AlertaProveedor::clasificar($rp['estado'], $rp['fecha_estado'], $f->pendientes) : null;
             $f->estado_entrega = self::estadoEntrega((int) $f->despachadas, (int) $f->entregadas, (int) $f->retornadas);
             $lista = $f->pendientes === 0 && (int) $f->entregadas > 0 && (int) $f->devoluciones_por_recibir === 0;
             $f->validacion = self::validacion((int) $f->eventos_vigentes, (int) $f->eventos_anulados, (int) $f->validada > 0, $lista);
