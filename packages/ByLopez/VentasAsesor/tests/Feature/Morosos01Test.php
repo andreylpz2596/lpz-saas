@@ -101,7 +101,7 @@ test('MOR-07 Cartera del cliente: «Registrar pago» por pedido solo en pedidos 
         ->assertSee('data-cupo-cobrar="'.$conSaldo->id.'"', false)
         ->assertDontSee('data-cupo-cobrar="'.$pagado->id.'"', false)
         ->assertDontSee('data-cobrar-pedido="'.$pagado->id.'"', false)
-        ->assertSee('v-pago-pedido-cartera', false)
+        ->assertSee('v-registrar-pago', false)
         ->assertSee(route('admin.ventas_asesor.pedidos.pagos.store', ['pedido' => $conSaldo->id]), false);
 
     $sinRegistrar = f03b_admin('custom', [AutorizacionVentasAsesor::PERMISO_MODULO, 'ventas_asesor.cartera', AutorizacionVentasAsesor::PERMISO_CARTERA_VER_TODA]);
