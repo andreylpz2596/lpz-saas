@@ -293,3 +293,92 @@ Fixtures sintéticos (imágenes dibujadas, como `CarteraLecturaLocalTest`; nunca
 7. **Commit y despliegue en pruebas** de lo ya hecho (pegado ya desplegado; lectura en Registrar pago sin commit).
 8. **Logística/recaudos:** decidir si algún día admitirán adjunto (cambio de regla; no se toca ahora).
 9. **Pegar imagen en computador:** botón «Presiona Ctrl+V» (recomendado) o conservar el botón con el cuadro del navegador.
+
+---
+
+## 16. Validación con comprobantes reales (2026-11-29) — diagnóstico
+
+**Archivos efectivamente analizados: 6** imágenes entregadas por Camilo en la conversación (carpeta temporal privada de la sesión; **no se copiaron** a `tests`, `docs` ni a ninguna carpeta versionada). OCR real con Tesseract 5.5.3 de este equipo, analizador **v2 sin cambios**, con dos modelos: español `tessdata_best` (el recomendado) e inglés (lo que habría en pruebas si no se copia el modelo). Todos los valores de abajo están **anonimizados** (referencias enmascaradas, sin nombres, teléfonos ni cuentas).
+
+### 16.1 Formatos encontrados
+
+| # | Formato | Plataforma | Red | Etiqueta del monto | Etiqueta de fecha | Identificador | Candidatos que confunden | Origen / destino visibles |
+|---|---|---|---|---|---|---|---|---|
+| R1 | Compra por QR, «Compra exitosa» | Davivienda (**solo** en texto vertical del margen) | Redeban (pago QR a comercio) | «Valor» | «Fecha y hora de la transacción» (mes en letras) | «Número de aprobación», **35 dígitos** | código del comercio (10 díg., ceros iniciales), IP del dispositivo, IVA/impoconsumo/propina $0 | destino = comercio (nombre), origen no |
+| R2 | Envío entre cuentas, «Envío Realizado» | Nequi | — | «¿Cuánto?» | «Fecha» (… a las …) | «Referencia» `M` + 8 díg. | «Número Nequi» (celular con espacios) | no |
+| R3 | «Pasaste Plata a otro DaviPlata» | DaviPlata | — | «Valor» | «Fecha y hora de la transacción» | **solo** «Número de aprobación», 6 díg. | celular del destinatario y de «Desde» | origen DaviPlata («Desde») |
+| R4 | «Transferencia enviada», **«Transferencia por llaves»** | Bold | **Bre-B (llaves)** | importe grande sin etiqueta + «Se debitará…» | fecha numérica con segundos bajo el importe | «ID de transacción», **alfanumérico** 10 | número de cuenta (12 díg.), llave = celular | **Origen** Banco Bold · **Destino** Entidad DaviPlata (etiqueta y valor en la misma línea) |
+| R5 | Recibo impreso de corresponsal (Puntored), foto de pantalla de PC | Punto Nequi | — | «Valor» **con coma de miles** (`$250,000`) | «Fecha» ISO + «Hora» | «ID Transacción» 10 díg. + «Cód. Autorización» `M`+8 | «N°. Cuenta» (= celular), «C.UNICO» (código del punto), línea de atención | no |
+| R6 | Envío **por llave** a otro banco, **foto del celular con la mano** | Nequi | **Bre-B (llave)** | «Valor de venta» (OCR: «Valor deventa») | «Fecha» (OCR: «alas») | «Referencia» `M` + 8 díg. | **la llave** (= código de comercio de ByLopez), celular de «¿Desde dónde…?» | destino «Banco destino» Bancolombia |
+
+Observaciones de formato: (a) **Bre-B nunca aparece escrito**: se reconoce por «llave», «Tipo de llave», «Transferencia por llaves»; la entidad que emite (Bold, Nequi) es distinta de la red. (b) La **llave/código de comercio de ByLopez se repite** en R1 y R6: es el dato del receptor, **no** un identificador de la operación (nunca debe servir para duplicados). (c) Una misma plataforma tiene **varios formatos** (Nequi: R2, R5, R6).
+
+### 16.2 Precisión del analizador v2 (real, por campo)
+
+| Campo | Modelo español | Modelo inglés |
+|---|---|---|
+| Plataforma | **5/6** (R1 sin plataforma: solo está en texto vertical) | 4/6 (R4 lee «Bod cr») |
+| Valor | **6/6** (incluye la coma de miles de R5) | 6/6 |
+| Fecha | **6/6** | 6/6 |
+| Hora | **6/6** | 6/6 |
+| **Referencia** | **4/6** | 4/6 |
+| Destino (cuando aparece) | 2/2 | 2/2 |
+| **Comprobante completo** (todos los campos, referencia incluida) | **3/6** | 2/6 |
+| Tiempo por imagen | 1,3–7,5 s | 0,6–6,9 s |
+
+Errores y causa:
+- **R4** (español): ID alfanumérico leído con `8→S` en la 3.ª posición (OCR). El lector **sí lo marcó** «verifica la referencia» (confianza < 85). Con inglés salió bien, pero la plataforma salió «Bod cr». Además, en texto sintético equivalente la referencia **se pierde** si el OCR lee la etiqueta como «1D de transacción» (v2 solo acepta «ID»).
+- **R6**: la referencia **no aparece en el texto del OCR** de la imagen completa (dedos y borde del teléfono desordenan la segmentación). Recortando la zona inferior de la pantalla se lee **correcta**; un recorte genérico por franjas **no** la rescató. Conclusión: con fotos de pantalla tomadas con la mano no se puede prometer la referencia → **revisión humana**.
+- **R1**: plataforma vacía (correcto no inventarla). Girando la imagen −90° el OCR **sí** encuentra «Davivienda»: una pasada extra opcional lo resolvería (+2–4 s), solo cuando la plataforma falte.
+- **R5** (inglés): la referencia sale con un carácter basura al final (`…4a`). Con español, correcta.
+
+### 16.3 Pruebas sintéticas creadas
+
+`packages/ByLopez/CorteConfeccion/tests/Fixtures/ComprobantesSinteticos.php`: los 6 formatos con **datos ficticios** y el texto tal como lo entrega el OCR (con sus errores típicos), más los 4 casos de brecha de la Fase A. `tests/Feature/LectorFormatosSinteticosTest.php` fija lo que v2 resuelve y deja como `todo` lo que debe resolver v3.
+Matriz v2 sobre los sintéticos: **6/6 formatos correctos en los campos esperados salvo** R4-referencia («1D»), y las 4 brechas (celular como referencia, origen/destino en la misma línea, código `M` sin etiqueta, fecha ambigua). Ejecución en el entorno correcto (`lpz-leer`, autoload propio): **23 aprobadas, 10 `todo`**, y `CarteraLecturaFormatosTest` (Corte y Confección) sigue verde.
+
+---
+
+## 17. Propuesta concreta del analizador v3
+
+Todo dentro de `ParserTextoComprobante` (y piezas pequeñas que él usa), **misma API** `parsear(string): BorradorOperacion`, `VERSION = '3'`. Sin tablas nuevas, sin tocar reglas de dinero ni módulos.
+
+### 17.1 Cambios de extracción
+1. **Etiquetas tolerantes al OCR**: comparar etiquetas con variantes conocidas (`1D/lD/ID`, `Negui→Nequi`, `Valor deventa/Valordeventa`, `alas→a las`, `N”./N°./No.`), sin fuzzy global.
+2. **Etiqueta y valor en la misma línea** («Banco origen Davivienda», «Entidad Daviplata», «Banco S Bold», «ID de transacción X», «Llave X»): partir la línea en etiqueta conocida + resto.
+3. **Candidatos de referencia** (nuevo campo aditivo `candidatos` en el borrador): `{original, normalizado, tipo (referencia|id_transaccion|aprobacion|autorizacion|cus|comprobante), etiqueta, fuente (etiqueta|patron), confianza 0–1, advertencias}`. Se propone **uno** solo si destaca (≥ 0,8 y 0,2 sobre el siguiente); si no, `referencia = null` + lista para que la persona elija.
+4. **Exclusiones por tipo** (bajan a 0 o se descartan): celular (10 díg. que empiezan por 3, con o sin espacios, o igual a un número con etiqueta de celular/«Número Nequi»/«Desde»/«¿Desde dónde…»), **llave** (cualquier valor bajo «Llave»), **código del comercio**, **N° de cuenta**, **C.UNICO**, IP, importes, fechas, líneas de atención.
+5. **Nequi `M`**: patrón `M\d{7,9}` con **bonificación solo si el documento ya se reconoció como Nequi**; sin etiqueta se acepta con confianza media y aviso. Un `M…` en otro banco no se promueve.
+6. **0/O y 8/S contextual**: solo en formatos de **dígitos fijos** (Nequi `M`+dígitos, aprobaciones e ID numéricos): si el OCR trae `MO7…` se propone `M07…` **como candidato alternativo**, se conserva el original y se avisa «posible confusión 0/O». En IDs **alfanuméricos** (Bold) **no** se corrige: se avisa por confianza (como hoy).
+7. **Bre-B**: campo aditivo `red = 'Bre-B'` cuando aparezcan «llave», «Tipo de llave», «Transferencia por llaves» o «Bre-B»; la plataforma sigue siendo la entidad emisora y el destino la entidad receptora.
+8. **Fecha ambigua**: numérica con día y mes ≤ 12 y sin otra pista → `fecha = null` + «fecha ambigua: revisa»; ISO (`2026-10-30`) y meses en letras no son ambiguos. Nunca se completa un año ausente.
+9. **Plataforma por verificar**: si ningún proveedor supera el umbral → `medio = null` + aviso; pista «pago QR (Redeban)» cuando aplique. Pasada **opcional** con la imagen girada ±90° **solo** si falta la plataforma (R1).
+10. **Fotos de pantalla**: si falta la referencia y la imagen parece foto (bordes oscuros, perspectiva), aviso específico «foto de pantalla: copia la referencia a mano o envía una captura».
+
+### 17.2 Cuándo pedir revisión humana (siempre visible, nunca bloqueante)
+Referencia con confianza < 0,8 o con candidatos empatados · posible confusión 0/O, 8/S, 1/I · plataforma por verificar · fecha ambigua, futura o imposible · varios importes distintos · monto distinto del saldo · foto de pantalla sin referencia · código corto (DaviPlata, 6 díg.) usado para duplicados · PDF con varias páginas.
+
+### 17.3 Duplicados (clasificación)
+| Clase | Regla |
+|---|---|
+| **Coincidencia exacta** | mismo sha256 **o** misma huella completa (plataforma + referencia normalizada + fecha + valor + dirección) |
+| **Posible misma transacción** | misma plataforma + misma referencia (o su variante 0/O) con fecha o valor distintos; u otra imagen con la misma huella (recorte, otro formato) |
+| **Coincidencia parcial** | sin referencia legible: misma plataforma + valor + fecha; o referencia igual con plataforma desconocida |
+| **Sin coincidencia conocida** | nada de lo anterior (no garantiza que la operación exista) |
+Reglas: códigos **cortos** (DaviPlata, 6 díg.) nunca bastan solos: exigen valor y fecha · la **llave o código de comercio** del receptor nunca entra en la huella · referencias iguales en plataformas distintas no se avisan · lo que el usuario no puede ver se avisa sin datos · solo avisos; la idempotencia de cada módulo no cambia.
+
+### 17.4 Rendimiento propuesto (pruebas: 3 núcleos, ~2 GB libres, FPM 90 s)
+Imagen ≤ 10 MB y ≤ 12 MP (ya existe) · PDF de pagos ≤ 5 páginas · **1 lectura simultánea** por servidor (bloqueo con espera ≤ 15 s; si no, «lector ocupado») · tiempo total ≤ 45 s por petición · pasadas: 2 base (segmentación 4 y 6) + extras **solo si faltan campos** (ampliada ×2, girada) · sin procesamiento masivo · el modelo **español** debe estar en `storage/app/tessdata` (con inglés la plataforma bajó de 5/6 a 4/6).
+
+### 17.5 Impacto en módulos existentes
+Corte y Confección y Comisiones usan el mismo analizador: con `VERSION = '3'` sus lecturas guardadas **no cambian** hasta «Volver a leer» (la reutilización compara la versión). Los campos nuevos (`candidatos`, `red`) son **aditivos** en `BorradorOperacion::aArray()`; `desdeArray()` los ignora si faltan. Regresión obligatoria: `CarteraLecturaFormatosTest`, `CarteraLecturaLocalTest`, `CarteraComprobantesTest`, `CarteraHttpTest`, `Com07CuentaComprobantesTest`, `PagI/PagH` y los sintéticos. Ninguna regla de saldo, aplicación, comisión ni pago cambia.
+
+### 17.6 Código a modificar (cuando se apruebe)
+`ParserTextoComprobante.php` (etiquetas, misma línea, candidatos, exclusiones, Nequi M, 0/O, Bre-B, fecha ambigua, VERSION 3) · `BorradorOperacion.php` (campos aditivos `candidatos`, `red`) · `LectorTesseract.php` (pasada girada opcional, límite de concurrencia y de tiempo) · pruebas: quitar los `todo` a medida que se resuelven. Adaptadores (Registrar pago, comisiones, CC) se tocan **después**, en la Fase E.
+
+### 17.7 Decisiones pendientes
+1. Aprobar la implementación del v3 tal como §17.1–17.6.
+2. Copiar el modelo español `tessdata_best` a pruebas (además de instalar Tesseract/poppler, §11).
+3. Pasada girada ±90° solo cuando falte la plataforma (+2–4 s): sí/no.
+4. Clasificar el pago QR de R1 como «Davivienda» (si la pasada girada lo confirma) o siempre «por verificar».
+5. Conservar o no las salidas privadas de esta evaluación (están solo en la carpeta temporal de la sesión; propongo borrarlas al terminar).
