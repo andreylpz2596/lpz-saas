@@ -15,7 +15,13 @@ return [
     'poppler' => env('CC_POPPLER_DIR'),
     'max_paginas' => (int) env('CC_COMPROBANTES_MAX_PAGINAS', 10),
     // Tiempo maximo por archivo (segundos) y por proceso externo.
-    'tiempo_max' => (int) env('CC_COMPROBANTES_TIEMPO_MAX', 120),
+    // v3: 45 s, por debajo del corte de PHP-FPM (90 s en pruebas); las pasadas extra se saltan si se agota.
+    'tiempo_max' => (int) env('CC_COMPROBANTES_TIEMPO_MAX', 45),
+    // v3: lecturas OCR simultaneas por servidor y espera maxima por un turno (segundos).
+    'concurrencia' => (int) env('CC_COMPROBANTES_CONCURRENCIA', 1),
+    'espera_ocupado' => (int) env('CC_COMPROBANTES_ESPERA_OCUPADO', 15),
+    // v3: girar la imagen 90 grados cuando falte la plataforma (busca el nombre legal de la entidad emisora).
+    'girar' => (bool) env('CC_COMPROBANTES_GIRAR', true),
 
     // Servicio externo (opcional).
     'activo' => (bool) env('CC_COMPROBANTES_ACTIVO', false),

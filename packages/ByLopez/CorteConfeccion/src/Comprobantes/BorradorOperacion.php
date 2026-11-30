@@ -18,6 +18,10 @@ class BorradorOperacion
 
     /**
      * @param  list<string>  $advertencias
+     * @param  list<array{original: string, normalizado: string, tipo: string, etiqueta: ?string, fuente: string, confianza: float, advertencias: list<string>}>  $candidatos
+     *         Analizador v3: posibles identificadores de la operacion con su contexto (el elegido queda en referencia/autorizacion).
+     *         El `original` es lo que leyo el OCR, sin tocar; nunca se convierte a entero.
+     * @param  ?string  $red  Red de la transferencia cuando se distingue de la entidad (p. ej. «Bre-B», transferencias por llave).
      */
     public function __construct(
         public ?string $valor = null,
@@ -35,6 +39,8 @@ class BorradorOperacion
         public ?int $soporteId = null,
         public ?int $pagina = null,
         public array $advertencias = [],
+        public array $candidatos = [],
+        public ?string $red = null,
     ) {}
 
     /** @param  array<string, mixed>  $datos */
@@ -58,6 +64,9 @@ class BorradorOperacion
             soporteId: isset($datos['soporte_id']) ? (int) $datos['soporte_id'] : null,
             pagina: isset($datos['pagina']) ? (int) $datos['pagina'] : null,
             advertencias: array_values(array_filter((array) ($datos['advertencias'] ?? []), 'is_string')),
+            // Campos aditivos del v3: una lectura guardada por el v2 no los trae y queda vacia.
+            candidatos: array_values(array_filter((array) ($datos['candidatos'] ?? []), fn ($c) => is_array($c) && isset($c['original']) && is_string($c['original']))),
+            red: self::texto($datos['red'] ?? null, 40),
         );
     }
 
@@ -69,6 +78,7 @@ class BorradorOperacion
             'banco_origen' => $this->bancoOrigen, 'banco_destino' => $this->bancoDestino, 'medio' => $this->medio,
             'referencia' => $this->referencia, 'autorizacion' => $this->autorizacion, 'contraparte' => $this->contraparte, 'remitente' => $this->remitente, 'direccion' => $this->direccion,
             'soporte_id' => $this->soporteId, 'pagina' => $this->pagina, 'advertencias' => $this->advertencias,
+            'candidatos' => $this->candidatos, 'red' => $this->red,
             'huella' => $this->huella(),
         ];
     }
