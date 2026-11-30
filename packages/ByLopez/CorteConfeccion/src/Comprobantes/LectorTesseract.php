@@ -60,16 +60,35 @@ class LectorTesseract implements ComprobanteLector
             return $mime === 'application/pdf' ? $this->leerPdf($temporal, $limite) : $this->leerImagen($temporal, $limite, null);
         } finally {
             @unlink($temporal);
-            flock($turno, LOCK_UN);
-            fclose($turno);
+
+            if ($turno !== null) {
+                flock($turno, LOCK_UN);
+                fclose($turno);
+            }
         }
     }
 
     /**
-     * Turno de lectura: «concurrencia» lecturas simultaneas como maximo en este servidor (el OCR usa CPU y memoria). Espera hasta
+     * Archivo de un turno. Va dentro del sitio (storage/framework), NO en /tmp: en un VPS con varios sitios /tmp es comun y el
+     * archivo creado por el usuario de un sitio no lo puede abrir el de otro (producción quedaba «ocupada» para siempre).
+     */
+    public function rutaTurno(int $plaza): string
+    {
+        $carpeta = (string) ($this->config['turnos'] ?? storage_path('framework/lector-comprobantes'));
+
+        if (! is_dir($carpeta)) {
+            @mkdir($carpeta, 0775, true);
+        }
+
+        return $carpeta.DIRECTORY_SEPARATOR."turno-{$plaza}.lock";
+    }
+
+    /**
+     * Turno de lectura: «concurrencia» lecturas simultaneas como maximo en este sitio (el OCR usa CPU y memoria). Espera hasta
      * «espera_ocupado» segundos; despues avisa que el lector esta ocupado (el usuario completa a mano o reintenta).
+     * Si ningun archivo de turno se puede abrir (permisos), lee sin turno: un problema de la carpeta no debe bloquear la lectura.
      *
-     * @return resource
+     * @return resource|null
      */
     protected function ocuparTurno()
     {
@@ -77,16 +96,26 @@ class LectorTesseract implements ComprobanteLector
         $hasta = microtime(true) + max(0, (int) ($this->config['espera_ocupado'] ?? 15));
 
         do {
-            for ($i = 1; $i <= $plazas; $i++) {
-                $f = @fopen(sys_get_temp_dir().DIRECTORY_SEPARATOR."bylopez-lector-comprobantes-{$i}.lock", 'c');
+            $abiertos = 0;
 
-                if ($f !== false && flock($f, LOCK_EX | LOCK_NB)) {
+            for ($i = 1; $i <= $plazas; $i++) {
+                $f = @fopen($this->rutaTurno($i), 'c');
+
+                if ($f === false) {
+                    continue;
+                }
+
+                $abiertos++;
+
+                if (flock($f, LOCK_EX | LOCK_NB)) {
                     return $f;
                 }
 
-                if ($f !== false) {
-                    fclose($f);
-                }
+                fclose($f);
+            }
+
+            if ($abiertos === 0) {
+                return null;
             }
 
             usleep(250_000);
