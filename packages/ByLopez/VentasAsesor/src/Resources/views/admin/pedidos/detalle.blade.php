@@ -386,9 +386,11 @@
                                     {{-- Solo visual: se muestra «$ 51.000» y form.monto sigue siendo el texto crudo de siempre ("51000"). --}}
                                     <v-moneda
                                         class="mt-1 w-full rounded-lg border px-3 py-2 dark:border-gray-800 dark:bg-gray-900"
+                                        :style="estiloMarca('unico', 'monto')"
                                         v-model="form.monto"
                                         :max-enteros="10"
                                     ></v-moneda>
+                                    <p v-if="marca('unico', 'monto')" class="mt-1 text-xs font-semibold" :style="marca('unico', 'monto') === 'ok' ? 'color:#15803d' : 'color:#b91c1c'" data-marca-monto>@{{ marca('unico', 'monto') === 'ok' ? textos.modal['campo-leido'] : textos.modal['campo-no-leido'] }}</p>
                                 </div>
 
                                 <div>
@@ -406,11 +408,13 @@
                                     <label class="text-gray-600 dark:text-gray-300">@{{ textos.modal.plataforma }} *</label>
                                     <select
                                         class="mt-1 w-full rounded-lg border px-3 py-2 dark:border-gray-800 dark:bg-gray-900"
+                                        :style="estiloMarca('unico', 'plataforma')"
                                         v-model="form.plataforma"
                                     >
                                         <option value="">@{{ textos.modal['plataforma-elegir'] }}</option>
                                         <option v-for="p in plataformas" :key="p.codigo" :value="p.codigo">@{{ p.etiqueta }}</option>
                                     </select>
+                                    <p v-if="marca('unico', 'plataforma')" class="mt-1 text-xs font-semibold" :style="marca('unico', 'plataforma') === 'ok' ? 'color:#15803d' : 'color:#b91c1c'" data-marca-plataforma>@{{ marca('unico', 'plataforma') === 'ok' ? textos.modal['campo-leido'] : textos.modal['campo-no-leido'] }}</p>
                                 </div>
 
                                 <div v-if="esCombinado" class="grid gap-3">
@@ -427,12 +431,12 @@
                                             <p class="text-xs font-semibold uppercase text-gray-500">@{{ textos.modal.parte.replace(':n', i + 1) }}</p>
                                             <button v-if="partes.length > 2" type="button" class="text-xs font-semibold text-red-600" @click="quitarParte(i)">@{{ textos.modal['quitar-parte'] }}</button>
                                         </div>
-                                        <select class="w-full rounded-lg border px-3 py-2 dark:border-gray-800 dark:bg-gray-900" v-model="parte.plataforma">
+                                        <select class="w-full rounded-lg border px-3 py-2 dark:border-gray-800 dark:bg-gray-900" :style="estiloMarca(i, 'plataforma')" v-model="parte.plataforma">
                                             <option value="">@{{ textos.modal['plataforma-elegir'] }}</option>
                                             <option v-for="p in plataformas" :key="p.codigo" :value="p.codigo">@{{ p.etiqueta }}</option>
                                         </select>
-                                        <v-moneda :placeholder="textos.modal.monto" class="w-full rounded-lg border px-3 py-2 dark:border-gray-800 dark:bg-gray-900" v-model="parte.monto" :max-enteros="10"></v-moneda>
-                                        <input type="text" maxlength="100" :placeholder="textos.modal.referencia" class="w-full rounded-lg border px-3 py-2 dark:border-gray-800 dark:bg-gray-900" v-model="parte.referencia" />
+                                        <v-moneda :placeholder="textos.modal.monto" class="w-full rounded-lg border px-3 py-2 dark:border-gray-800 dark:bg-gray-900" :style="estiloMarca(i, 'monto')" v-model="parte.monto" :max-enteros="10"></v-moneda>
+                                        <input type="text" maxlength="100" :placeholder="textos.modal.referencia" class="w-full rounded-lg border px-3 py-2 dark:border-gray-800 dark:bg-gray-900" :style="estiloMarca(i, 'referencia')" v-model="parte.referencia" />
                                         <label class="text-gray-600 dark:text-gray-300">@{{ textos.modal.comprobante }}</label>
                                         <div class="flex flex-wrap items-center gap-2" style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">
                                             <label class="secondary-button relative cursor-pointer">
@@ -477,8 +481,10 @@
                                         type="date"
                                         :max="hoy"
                                         class="mt-1 w-full rounded-lg border px-3 py-2 dark:border-gray-800 dark:bg-gray-900"
+                                        :style="estiloMarca('unico', 'fecha_pago')"
                                         v-model="form.fecha_pago"
                                     />
+                                    <p v-if="marca('unico', 'fecha_pago')" class="mt-1 text-xs font-semibold" :style="marca('unico', 'fecha_pago') === 'ok' ? 'color:#15803d' : 'color:#b91c1c'" data-marca-fecha-pago>@{{ marca('unico', 'fecha_pago') === 'ok' ? textos.modal['campo-leido'] : textos.modal['campo-no-leido'] }}</p>
                                 </div>
 
                                 <div v-if="! esCombinado && politica !== 'no_aplica'">
@@ -491,8 +497,10 @@
                                         type="text"
                                         maxlength="100"
                                         class="mt-1 w-full rounded-lg border px-3 py-2 dark:border-gray-800 dark:bg-gray-900"
+                                        :style="estiloMarca('unico', 'referencia')"
                                         v-model="form.referencia"
                                     />
+                                    <p v-if="marca('unico', 'referencia')" class="mt-1 text-xs font-semibold" :style="marca('unico', 'referencia') === 'ok' ? 'color:#15803d' : 'color:#b91c1c'" data-marca-referencia>@{{ marca('unico', 'referencia') === 'ok' ? textos.modal['campo-leido'] : textos.modal['campo-no-leido'] }}</p>
                                 </div>
 
                                 <div v-if="esTransferencia" class="grid gap-2">
@@ -715,7 +723,7 @@
                                 return;
                             }
 
-                            this.lecturas = { ...this.lecturas, [destino]: { cargando: true, mensaje: null, completados: [], advertencias: [], duplicados: [] } };
+                            this.lecturas = { ...this.lecturas, [destino]: { cargando: true, mensaje: null, completados: [], advertencias: [], duplicados: [], campos: {} } };
 
                             const datos = new FormData();
                             datos.append('comprobante', archivo);
@@ -739,11 +747,17 @@
 
                         aplicarLectura(destino, respuesta, fallo) {
                             const t = this.textos.modal;
-                            const estado = { cargando: false, mensaje: fallo || (respuesta && respuesta.mensaje) || null, completados: [], advertencias: [], duplicados: [] };
+                            const estado = { cargando: false, mensaje: fallo || (respuesta && respuesta.mensaje) || null, completados: [], advertencias: [], duplicados: [], campos: {} };
+                            const objetivo = destino === 'unico' ? this.form : this.partes[destino];
+                            // Semaforo por campo: 'ok' = se lleno desde el comprobante (verde); 'falla' = no se leyo o no coincide (rojo).
+                            // Se guarda el valor del campo en ese momento: si la persona lo cambia, la marca desaparece (ya lo reviso).
+                            const marcar = (campo, resultado) => {
+                                const valor = campo === 'fecha_pago' ? this.form.fecha_pago : objetivo[campo];
+                                estado.campos[campo] = { estado: resultado, valor: String(valor ?? '') };
+                            };
 
                             if (respuesta && respuesta.estado === 'leida' && respuesta.lectura) {
                                 const l = respuesta.lectura;
-                                const objetivo = destino === 'unico' ? this.form : this.partes[destino];
                                 estado.advertencias = [...(l.advertencias || [])];
                                 estado.duplicados = respuesta.posibles_duplicados || [];
 
@@ -757,6 +771,7 @@
                                         estado.completados.push(t.monto);
                                     }
                                 }
+                                marcar('monto', estado.completados.includes(t.monto) ? 'ok' : 'falla');
 
                                 if (l.fecha) {
                                     if (! /^\d{4}-\d{2}-\d{2}$/.test(l.fecha) || l.fecha > this.hoy) {
@@ -768,23 +783,59 @@
                                         estado.advertencias.push(t['lectura-fecha-distinta'].replace(':fecha', l.fecha));
                                     }
                                 }
+                                marcar('fecha_pago', estado.completados.includes(t.fecha) ? 'ok' : 'falla');
 
                                 if (l.plataforma && this.plataformas.some(p => p.codigo === l.plataforma)) {
                                     objetivo.plataforma = l.plataforma;
                                     estado.completados.push(t.plataforma);
                                 }
+                                marcar('plataforma', estado.completados.includes(t.plataforma) ? 'ok' : 'falla');
 
-                                if (l.referencia && ! String(objetivo.referencia || '').trim()) {
-                                    objetivo.referencia = String(l.referencia).slice(0, 100);
+                                const refLeida = l.referencia ? String(l.referencia).slice(0, 100) : '';
+
+                                if (refLeida && ! String(objetivo.referencia || '').trim()) {
+                                    objetivo.referencia = refLeida;
                                     estado.completados.push(t.referencia);
                                 }
+                                // Verde si quedo la del comprobante (o ya estaba escrita igual); rojo si no se leyo o la escrita no coincide.
+                                marcar('referencia', refLeida && String(objetivo.referencia || '').trim() === refLeida ? 'ok' : 'falla');
 
                                 if (! estado.completados.length && ! estado.mensaje) {
                                     estado.mensaje = t['lectura-sin-campos'];
                                 }
+                            } else if (respuesta && ['sin_datos', 'error'].includes(respuesta.estado)) {
+                                // Se intento leer y no salio nada: todo en rojo para que se complete mirando la imagen.
+                                // (Sin lector disponible o archivo no legible no se pinta nada: no hubo lectura.)
+                                ['monto', 'fecha_pago', 'plataforma', 'referencia'].forEach(c => marcar(c, 'falla'));
                             }
 
                             this.lecturas = { ...this.lecturas, [destino]: estado };
+                        },
+
+                        // 'ok' | 'falla' | null para un campo. La fecha es una sola para todo el pago: vale la marca de cualquier lectura.
+                        marca(destino, campo) {
+                            const fuentes = campo === 'fecha_pago' ? Object.values(this.lecturas) : [this.lecturas[destino]];
+                            const actual = String((campo === 'fecha_pago' ? this.form.fecha_pago : ((destino === 'unico' ? this.form : this.partes[destino]) || {})[campo]) ?? '');
+                            const iguales = (a, b) => campo === 'monto' ? (parseFloat(a) || 0) === (parseFloat(b) || 0) : a.trim() === b.trim();
+                            let resultado = null;
+
+                            fuentes.forEach(l => {
+                                const c = l && ! l.cargando && l.campos ? l.campos[campo] : null;
+
+                                if (c && iguales(actual, c.valor) && resultado !== 'ok') {
+                                    resultado = c.estado;
+                                }
+                            });
+
+                            return resultado;
+                        },
+
+                        // Borde y fondo suaves (funcionan en claro y oscuro); estilos en linea porque el CSS del panel no trae estas utilidades.
+                        estiloMarca(destino, campo) {
+                            const m = this.marca(destino, campo);
+
+                            return m === 'ok' ? 'border-color:#16a34a;background-color:rgba(22,163,74,.12);box-shadow:0 0 0 1px #16a34a'
+                                : (m === 'falla' ? 'border-color:#dc2626;background-color:rgba(220,38,38,.10);box-shadow:0 0 0 1px #dc2626' : '');
                         },
 
                         quitarComprobante(destino) {
