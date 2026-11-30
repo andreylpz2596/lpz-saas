@@ -7,10 +7,12 @@ use ByLopez\VentasAsesor\Exceptions\RegistroPagoInvalidoException;
 use ByLopez\VentasAsesor\Http\Requests\Cartera\RegistrarPagoRequest;
 use ByLopez\VentasAsesor\Models\PagoEvento;
 use ByLopez\VentasAsesor\Services\Cartera\AutoConfirmacionAdministrador;
+use ByLopez\VentasAsesor\Services\Cartera\LecturaComprobantePagoService;
 use ByLopez\VentasAsesor\Services\Cartera\RegistrarPagoService;
 use ByLopez\VentasAsesor\Support\Cartera\AlcanceDePagos;
 use ByLopez\VentasAsesor\Support\Cartera\RespuestaErrorNoControlado;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Storage;
 use Throwable;
@@ -34,6 +36,28 @@ class PagosController extends Controller
         abort_unless(str_starts_with($ruta, 'ventas-asesor/pagos/') && ! str_contains($ruta, '..') && Storage::disk('private')->exists($ruta), 404);
 
         return Storage::disk('private')->download($ruta, $evidencia->datos['nombre'] ?? 'comprobante', ['X-Content-Type-Options' => 'nosniff', 'Cache-Control' => 'private, no-store']);
+    }
+
+    /**
+     * Lectura asistida del comprobante (borrador para autocompletar). NO guarda el archivo ni registra nada: el adjunto viaja despues
+     * con el pago, por el mismo campo de siempre. Ver LecturaComprobantePagoService.
+     */
+    public function leerComprobante(int $pedido, Request $request, LecturaComprobantePagoService $lectura): JsonResponse
+    {
+        $request->validate(['comprobante' => ['required', 'file', 'max:10240']]);
+
+        try {
+            return response()->json($lectura->leer(auth()->guard('admin')->user(), $pedido, $request->file('comprobante')))
+                ->header('Cache-Control', 'private, no-store');
+        } catch (RegistroPagoInvalidoException $e) {
+            return response()->json(['codigo' => $e->codigo, 'mensaje' => $e->getMessage()], $e->estadoHttp());
+        } catch (Throwable $e) {
+            if (RespuestaErrorNoControlado::esDelFramework($e)) {
+                throw $e;
+            }
+
+            return RespuestaErrorNoControlado::json($e);
+        }
     }
 
     public function store(int $pedido, RegistrarPagoRequest $request): JsonResponse
