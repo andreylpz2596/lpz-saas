@@ -32,7 +32,8 @@ class EntregaNuevaVentaRequest extends FormRequest
             ...$this->reglasDireccion('envio.direccion'),
 
             'facturacion' => ['nullable', 'array'],
-            'facturacion.tipo' => ['required_with:facturacion', 'string', Rule::in([OrigenDireccion::GUARDADA, OrigenDireccion::PUNTUAL])],
+            'facturacion.tipo' => ['required_with:facturacion', 'string', Rule::in([OrigenDireccion::GUARDADA, OrigenDireccion::PUNTUAL, OrigenDireccion::BODEGA])],
+            'facturacion.inventory_source_id' => ['nullable', 'integer', 'min:1'],
             'facturacion.address_id' => ['required_if:facturacion.tipo,'.OrigenDireccion::GUARDADA, 'integer', 'min:1'],
             'facturacion.direccion' => ['required_if:facturacion.tipo,'.OrigenDireccion::PUNTUAL, 'array'],
             ...$this->reglasDireccion('facturacion.direccion'),
@@ -89,6 +90,7 @@ class EntregaNuevaVentaRequest extends FormRequest
             OrigenDireccion::GUARDADA => OrigenDireccion::guardada((int) $datos['address_id']),
             OrigenDireccion::PUNTUAL => OrigenDireccion::puntual($this->aDireccion((array) $datos['direccion'])),
             OrigenDireccion::IGUAL_FACTURACION => OrigenDireccion::igualFacturacion(),
+            OrigenDireccion::BODEGA => OrigenDireccion::bodega(isset($datos['inventory_source_id']) ? (int) $datos['inventory_source_id'] : null),
             OrigenDireccion::PUNTO_RECOGIDA => OrigenDireccion::puntoRecogida(isset($datos['inventory_source_id']) ? (int) $datos['inventory_source_id'] : null),
             default => OrigenDireccion::puntoRecogida(),
         };
