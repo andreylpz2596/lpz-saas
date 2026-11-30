@@ -15,16 +15,25 @@ use ByLopez\CorteConfeccion\Support\Dinero;
  */
 class ParserTextoComprobante
 {
-    public const VERSION = '2';
+    public const VERSION = '3';
 
     /** Etiquetas del importe transferido (se prueban en este orden). */
-    protected const ETIQUETAS_VALOR = ['valor de venta', 'valor enviado', 'valor transferido', 'valor pagado', 'valor de la transferencia', 'cuanto', 'valor', 'monto', 'importe', 'total'];
+    protected const ETIQUETAS_VALOR = ['usted envio', 'valor de venta', 'valor enviado', 'valor transferido', 'valor pagado', 'valor de la transferencia', 'cuanto', 'valor', 'monto', 'importe', 'total'];
 
     /** Identificador de la operacion. */
-    protected const ETIQUETAS_REFERENCIA = ['referencia', 'numero de referencia', 'id de la transaccion', 'id de transaccion', 'id transaccion', 'numero de transaccion', 'no de transaccion', 'numero de comprobante', 'comprobante no', 'comprobante n', 'numero de operacion', 'codigo de transaccion', 'cus'];
+    protected const ETIQUETAS_REFERENCIA = ['referencia no', 'referencia nro', 'referencia', 'rrn', 'numero de referencia', 'id de la transaccion', 'id de transaccion', 'id transaccion', 'numero de transaccion', 'no de transaccion', 'numero de comprobante', 'comprobante no', 'comprobante n', 'numero de operacion', 'codigo de transaccion', 'codigo de la transaccion', 'codigo de operacion', 'id de la operacion', 'numero de movimiento', 'id de movimiento', 'cus'];
+
+    /**
+     * v3: lo que va bajo estas etiquetas NUNCA es el identificador de la operacion (celulares, llaves Bre-B, cuentas, codigo del
+     * comercio que recibe, codigo del punto corresponsal, IP). Se usan para descartar candidatos.
+     */
+    protected const ETIQUETAS_NO_REFERENCIA = ['llave', 'tipo de llave', 'codigo del comercio', 'numero de cuenta', 'n cuenta', 'no cuenta', 'cuenta', 'c unico', 'ip del dispositivo', 'numero nequi', 'numero daviplata', 'numero de celular', 'celular', 'telefono', 'desde donde se hizo el envio', 'linea de atencion personalizada', 'linea de atencion'];
+
+    /** v3: tipo de identificador segun la etiqueta que lo acompana. */
+    protected const TIPO_POR_ETIQUETA = ['rrn' => 'rrn', 'cus' => 'cus', 'comprobante' => 'comprobante', 'operacion' => 'operacion', 'movimiento' => 'movimiento', 'transaccion' => 'id_transaccion', 'referencia' => 'referencia'];
 
     /** Codigo de autorizacion o aprobacion (puede venir ademas del ID). */
-    protected const ETIQUETAS_AUTORIZACION = ['numero de aprobacion', 'no de aprobacion', 'codigo de aprobacion', 'cod autorizacion', 'codigo de autorizacion', 'numero de autorizacion', 'autorizacion', 'aprobacion'];
+    protected const ETIQUETAS_AUTORIZACION = ['numero de aprobacion', 'no de aprobacion', 'codigo de aprobacion', 'cod autorizacion', 'codigo de autorizacion', 'numero de autorizacion', 'autorizacion', 'aprobacion', 'aprob'];
 
     protected const ETIQUETAS_DESTINATARIO = ['para', 'destinatario', 'beneficiario', 'nombre del destinatario', 'nombre del beneficiario', 'a nombre de'];
 
@@ -37,12 +46,19 @@ class ParserTextoComprobante
     /** Cualquier linea cuya etiqueta contenga una de estas palabras NUNCA es el importe transferido. */
     protected const NO_VALOR = ['saldo', 'comision', 'costo', 'cupo', 'limite', 'disponible', 'gmf', 'iva', 'cuenta', 'celular', 'telefono', 'llave'];
 
+    /** v3: palabras de OTRAS etiquetas que cortan un valor cuando un recibo pone varios campos en la misma linea. */
+    protected const CORTE_DE_CAMPO = ['aprob', 'aprobacion', 'autorizacion', 'unico', 'ter', 'recibo', 'rrn', 'fecha', 'hora', 'valor', 'monto', 'titular', 'cuenta'];
+
+    /** v3: texto promocional del banco (no describe la operacion: no sirve para saber la plataforma). */
+    protected const PROMOCIONAL = ['no tienen costo', 'te cuesta', 'descubre tu plan', 'plan oro', 'plan pension', 'sin costo'];
+
     /** Medios/entidades conocidos: texto a buscar (sin tildes, minusculas) => nombre mostrado. */
     protected const MEDIOS = [
         'nequi' => 'Nequi', 'daviplata' => 'DaviPlata', 'bancolombia' => 'Bancolombia', 'davivienda' => 'Davivienda',
         'bbva' => 'BBVA', 'banco de bogota' => 'Banco de Bogotá', 'banco popular' => 'Banco Popular', 'av villas' => 'AV Villas',
         'scotiabank' => 'Scotiabank Colpatria', 'colpatria' => 'Scotiabank Colpatria', 'banco agrario' => 'Banco Agrario',
         'bancoomeva' => 'Bancoomeva', 'itau' => 'Itaú', 'lulo bank' => 'Lulo Bank', 'nubank' => 'Nu', 'movii' => 'Movii',
+        'bold' => 'Bold',
     ];
 
     protected const MESES = [
@@ -59,25 +75,33 @@ class ParserTextoComprobante
         $secciones = $this->secciones($lineas);
 
         [$valor, $monedaVista, $variosImportes] = $this->valor($lineas);
-        [$fecha, $hora] = $this->fechaHora($lineas);
-        $autorizacion = $this->codigo($lineas, self::ETIQUETAS_AUTORIZACION);
-        $referencia = $this->codigo($lineas, self::ETIQUETAS_REFERENCIA);
-        $telefono = $this->telefono($lineas);
+        [$fecha, $hora, $fechaAmbigua] = $this->fechaHora($lineas);
 
-        // Un telefono o el mismo codigo de autorizacion nunca se toma como un ID distinto.
-        if ($referencia !== null && $telefono !== null && preg_replace('/\D/', '', $referencia) === $telefono) {
-            $referencia = null;
-        }
-
-        if ($referencia !== null && $autorizacion !== null && $this->alfanum($referencia) === $this->alfanum($autorizacion)) {
-            $autorizacion = null;
-        }
-
-        $bancoOrigen = $this->banco($secciones['origen'], ['banco', 'entidad']) ?? $this->bancoDeDesde($lineas) ?? $this->bancoPorEtiqueta($lineas, self::ETIQUETAS_BANCO_ORIGEN);
-        $bancoDestino = $this->banco($secciones['destino'], ['entidad', 'banco']) ?? $this->bancoPorEtiqueta($lineas, self::ETIQUETAS_BANCO_DESTINO);
+        $bancoOrigen = $this->banco($secciones['origen'], ['banco', 'entidad']) ?? $this->bancoDeDesde($lineas) ?? $this->bancoPorEtiqueta($lineas, self::ETIQUETAS_BANCO_ORIGEN)
+            ?? $this->bancoMismaLinea($lineas, ['banco origen', 'entidad origen']);
+        $bancoDestino = $this->banco($secciones['destino'], ['entidad', 'banco']) ?? $this->bancoPorEtiqueta($lineas, self::ETIQUETAS_BANCO_DESTINO)
+            ?? $this->bancoMismaLinea($lineas, ['banco destino', 'entidad destino', 'banco del destinatario'])
+            ?? $this->entidadSolaEn($secciones['destino']) ?? $this->destinoPorFrase($lineas);
+        $bancoOrigen ??= $this->entidadSolaEn($secciones['origen']);
         $remitente = $this->nombre($secciones['origen'], ['dueno', 'titular', 'nombre'], false) ?? $this->nombrePorEtiqueta($lineas, self::ETIQUETAS_REMITENTE);
         $destinatario = $this->nombre($secciones['destino'], ['dueno', 'titular', 'nombre'], false) ?? $this->nombrePorEtiqueta($lineas, self::ETIQUETAS_DESTINATARIO, true) ?? $this->destinatarioDaviplata($lineas);
         $medio = $bancoOrigen && $secciones['origen'] ? $bancoOrigen : $this->medio($this->sinEntidadDestino($lineas, $secciones));
+
+        // v3: identificadores por candidatos (con exclusiones), en vez de «la primera cadena con etiqueta».
+        [$referencia, $autorizacion, $candidatos, $advRef] = $this->identificadores($lineas, $medio);
+        array_push($adv, ...$advRef);
+
+        // v3: fecha numerica con dia y mes intercambiables. Con una entidad colombiana reconocida rige el formato dia/mes y se
+        // pide verificar; sin contexto no se adivina.
+        if ($fecha !== null && $fechaAmbigua) {
+            if ($medio !== null) {
+                $adv[] = 'fecha numérica ambigua: se interpretó día/mes (formato colombiano); verifícala';
+            } else {
+                $fecha = null;
+                $hora = null;
+                $adv[] = 'fecha ambigua: no se puede saber cuál es el día y cuál el mes; revísala';
+            }
+        }
 
         $valor === null && $adv[] = 'valor no legible';
         $fecha === null && $adv[] = 'fecha no legible';
@@ -89,6 +113,7 @@ class ParserTextoComprobante
         return new BorradorOperacion(
             valor: $valor, fecha: $fecha, hora: $hora, bancoOrigen: $bancoOrigen, bancoDestino: $bancoDestino, medio: $medio,
             referencia: $referencia, autorizacion: $autorizacion, contraparte: $destinatario, remitente: $remitente, advertencias: $adv,
+            candidatos: $candidatos, red: $this->red($lineas),
         );
     }
 
@@ -101,7 +126,7 @@ class ParserTextoComprobante
         $lineas = [];
 
         foreach (explode("\n", $texto) as $l) {
-            $l = trim(preg_replace('/\s+/u', ' ', $l) ?? '');
+            $l = $this->corregirEtiquetasOcr(trim(preg_replace('/\s+/u', ' ', $l) ?? ''));
 
             if ($l !== '') {
                 $lineas[] = $l;
@@ -109,6 +134,18 @@ class ParserTextoComprobante
         }
 
         return $lineas;
+    }
+
+    /**
+     * v3: errores de OCR conocidos EN ETIQUETAS (nunca en los datos): «1D de transaccion» → «ID…», «Negui» → «Nequi»,
+     * «Valor deventa»/«Valordeventa» → «Valor de venta». No es una correccion global de caracteres.
+     */
+    protected function corregirEtiquetasOcr(string $l): string
+    {
+        $l = preg_replace('/^[1lI|]D(?=\s+de\s+(?:la\s+)?transacc)/u', 'ID', $l) ?? $l;
+        $l = preg_replace('/\bNEGUI\b/u', 'NEQUI', preg_replace('/\bNegui\b/u', 'Nequi', $l) ?? $l) ?? $l;
+
+        return preg_replace('/\bValor\s?de\s?venta\b|\bValordeventa\b/iu', 'Valor de venta', $l) ?? $l;
     }
 
     protected function plano(string $s): string
@@ -250,22 +287,212 @@ class ParserTextoComprobante
     // ------------------------------------------------------------------ codigos
 
     /**
+     * v3: identificadores de la operacion por candidatos.
+     *  - Con etiqueta (referencia, ID de transaccion, CUS, comprobante...): confianza alta; prioridad por el orden de etiquetas.
+     *  - Sin etiqueta: solo el patron Nequi «M» + digitos y solo si el documento ya se reconocio como Nequi (confianza media).
+     *  - Se descartan celulares, llaves, cuentas, codigo del comercio, C.UNICO e IP (ETIQUETAS_NO_REFERENCIA).
+     *  - 0/O, 1/I, 5/S, 8/B: solo en codigos Nequi «M»+digitos; se propone la forma corregida, el original queda en candidatos.
+     *  - Dos valores distintos con la MISMA etiqueta: no se elige ninguno (se pide elegir).
+     *
      * @param  list<string>  $lineas
-     * @param  list<string>  $etiquetas
+     * @return array{0: ?string, 1: ?string, 2: list<array<string, mixed>>, 3: list<string>}
      */
-    protected function codigo(array $lineas, array $etiquetas): ?string
+    protected function identificadores(array $lineas, ?string $medio): array
     {
-        foreach ($this->candidatos($lineas, $etiquetas) as $c) {
-            // Un codigo alfanumerico (puede traer ceros iniciales y espacios que el OCR parte). Debe tener al menos un digito.
-            $c = trim($c, " \t.:;,'\"|[]()");
-            $compacto = preg_replace('/\s+/', '', $c) ?? '';
+        $esNequi = $medio !== null && str_contains(strtolower($medio), 'nequi');
+        $excluidos = $this->valoresExcluidos($lineas);
+        $candidatos = [];
+        $adv = [];
 
-            if (preg_match('/^[A-Za-z0-9][A-Za-z0-9\-_.\/]{3,39}$/', $compacto) && preg_match('/\d/', $compacto) && ! preg_match('/^\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{4}$/', $compacto)) {
-                return $compacto;
+        $agregar = function (string $valor, string $tipo, ?string $etiqueta, string $fuente, float $confianza) use (&$candidatos, &$adv, $excluidos, $esNequi): void {
+            $alfa = $this->alfanum($valor);
+
+            if (isset($excluidos[$alfa])) {
+                return;
+            }
+
+            if ($this->esCelular($valor)) {
+                $adv[] = 'se descartó un número de celular como referencia';
+
+                return;
+            }
+
+            $propuesto = $valor;
+            $avisos = [];
+
+            if ($esNequi && ($corregido = $this->corregirCodigoNequi($valor)) !== null && $corregido !== $valor) {
+                $propuesto = $corregido;
+                $avisos[] = "posible confusión del lector: se leyó «{$valor}» y se propone «{$corregido}»; verifica";
+            }
+
+            foreach ($candidatos as $c) {
+                if ($c['normalizado'] === $this->alfanum($propuesto)) {
+                    return;
+                }
+            }
+
+            $candidatos[] = ['original' => $valor, 'propuesto' => $propuesto, 'normalizado' => $this->alfanum($propuesto), 'tipo' => $tipo,
+                'etiqueta' => $etiqueta, 'fuente' => $fuente, 'confianza' => $confianza, 'advertencias' => $avisos];
+        };
+
+        foreach (self::ETIQUETAS_REFERENCIA as $etiqueta) {
+            foreach ($this->candidatos($lineas, [$etiqueta]) as $c) {
+                if (($codigo = $this->formaDeCodigo($c)) !== null) {
+                    $agregar($codigo, $this->tipoDeEtiqueta($etiqueta), $etiqueta, 'etiqueta', 0.9);
+                }
             }
         }
 
+        $refs = array_values(array_filter($candidatos, fn ($c) => $c['fuente'] === 'etiqueta'));
+
+        foreach (self::ETIQUETAS_AUTORIZACION as $etiqueta) {
+            foreach ($this->candidatos($lineas, [$etiqueta]) as $c) {
+                if (($codigo = $this->formaDeCodigo($c)) !== null) {
+                    $agregar($codigo, 'autorizacion', $etiqueta, 'etiqueta', 0.85);
+                }
+            }
+        }
+
+        $auts = array_values(array_filter($candidatos, fn ($c) => $c['tipo'] === 'autorizacion'));
+
+        // Sin etiqueta: el codigo Nequi «M»+digitos (el OCR puede haber perdido la palabra «Referencia»).
+        if ($esNequi && $refs === []) {
+            foreach ($lineas as $l) {
+                $t = trim($l, " \t.:;,'\"|[]()");
+
+                if (preg_match('/^M[0-9OoIlSB]{7,9}$/', $t) && preg_match_all('/\d/', $t) >= 5) {
+                    $antes = count($candidatos);
+                    $agregar($t, 'referencia', null, 'patron', 0.7);
+
+                    if (count($candidatos) > $antes) {
+                        $candidatos[count($candidatos) - 1]['advertencias'][] = 'referencia tomada sin etiqueta: verifica';
+                        $refs[] = $candidatos[count($candidatos) - 1];
+                    }
+                }
+            }
+        }
+
+        $referencia = null;
+
+        if ($refs !== []) {
+            $primera = $refs[0];
+            $rivales = array_filter($refs, fn ($c) => $c['etiqueta'] === $primera['etiqueta'] && $c['normalizado'] !== $primera['normalizado']);
+
+            if ($rivales) {
+                $adv[] = 'hay varias referencias posibles: elige la correcta';
+            } else {
+                $referencia = $primera['propuesto'];
+                array_push($adv, ...$primera['advertencias']);
+            }
+        }
+
+        $autorizacion = $auts[0]['propuesto'] ?? null;
+
+        if ($autorizacion !== null) {
+            array_push($adv, ...$auts[0]['advertencias']);
+        }
+
+        // El mismo codigo con dos etiquetas no es un ID distinto.
+        if ($referencia !== null && $autorizacion !== null && $this->alfanum($referencia) === $this->alfanum($autorizacion)) {
+            $autorizacion = null;
+        }
+
+        return [$referencia, $autorizacion, $candidatos, array_values(array_unique($adv))];
+    }
+
+    /** Valor de un candidato con forma de codigo (letras/digitos, al menos un digito, no una fecha), sin espacios. */
+    protected function formaDeCodigo(string $c): ?string
+    {
+        $c = trim($c, " \t.:;,'\"|[]()");
+
+        // «No. 1a2b…», «N° 123»: el prefijo de numero no es parte del codigo.
+        $c = preg_replace('/^(?:no|nro|n°|n)\.?\s+(?=\S*\d)/iu', '', $c) ?? $c;
+
+        // Recibos con varios campos en la misma linea («382… Aprob 172159 C Unico 60482»): se corta en la siguiente etiqueta.
+        $tokens = preg_split('/\s+/', $c) ?: [];
+        $hasta = count($tokens);
+
+        foreach ($tokens as $i => $t) {
+            if ($i > 0 && in_array($this->plano($t), self::CORTE_DE_CAMPO, true)) {
+                $hasta = $i;
+                break;
+            }
+        }
+
+        $c = implode(' ', array_slice($tokens, 0, $hasta));
+        $compacto = preg_replace('/\s+/', '', $c) ?? '';
+
+        if (preg_match('/^[A-Za-z0-9][A-Za-z0-9\-_.\/]{3,39}$/', $compacto) && preg_match('/\d/', $compacto) && ! preg_match('/^\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{4}$/', $compacto)) {
+            return $compacto;
+        }
+
         return null;
+    }
+
+    protected function tipoDeEtiqueta(string $etiqueta): string
+    {
+        foreach (self::TIPO_POR_ETIQUETA as $clave => $tipo) {
+            if (str_contains($etiqueta, $clave)) {
+                return $tipo;
+            }
+        }
+
+        return 'referencia';
+    }
+
+    /** @return array<string, true> valores (alfanumericos) que aparecen bajo etiquetas que nunca son la referencia */
+    protected function valoresExcluidos(array $lineas): array
+    {
+        $fuera = [];
+
+        foreach (self::ETIQUETAS_NO_REFERENCIA as $etiqueta) {
+            foreach ($this->candidatos($lineas, [$etiqueta], true) as $c) {
+                foreach ([$c, preg_replace('/^.*?-\s*/', '', $c) ?? $c] as $v) {
+                    $a = $this->alfanum($v);
+
+                    if (strlen($a) >= 5) {
+                        $fuera[$a] = true;
+                    }
+                }
+            }
+        }
+
+        foreach ($lineas as $l) {
+            // «Llave 3000000004», «Número de cuenta 1000…»: misma linea.
+            if (preg_match('/^(?:llave|numero de cuenta|n cuenta|no cuenta|codigo del comercio|c unico|ip del dispositivo)\s+(.+)$/', $this->plano($l), $m)) {
+                $fuera[$this->alfanum($m[1])] = true;
+            }
+        }
+
+        return $fuera;
+    }
+
+    /** Celular colombiano: 10 digitos que empiezan por 3 (con o sin espacios). Nunca es un identificador de operacion. */
+    protected function esCelular(string $valor): bool
+    {
+        $sinEspacios = preg_replace('/[\s\-]/', '', $valor) ?? '';
+
+        return preg_match('/^3\d{9}$/', $sinEspacios) === 1;
+    }
+
+    /** Nequi «M»+digitos: corrige letras que el OCR confunde con digitos (O/o→0, I/l→1, S→5, B→8) SOLO en esa forma. */
+    protected function corregirCodigoNequi(string $valor): ?string
+    {
+        if (! preg_match('/^M([0-9OoIlSB]{7,9})$/', $valor, $m) || preg_match_all('/\d/', $m[1]) < 5) {
+            return null;
+        }
+
+        return 'M'.strtr($m[1], ['O' => '0', 'o' => '0', 'I' => '1', 'l' => '1', 'S' => '5', 'B' => '8']);
+    }
+
+    /** v3: red de la transferencia cuando es distinta de la entidad. Bre-B se reconoce por las llaves (rara vez dice «Bre-B»). */
+    protected function red(array $lineas): ?string
+    {
+        $plano = ' '.$this->plano(implode(' ', $lineas)).' ';
+
+        return preg_match('/ bre b | breb | tipo de llave | transferencia por llaves? | transferencias? con llave | a la llave | transferir a una llave /', $plano)
+            || (bool) array_filter($lineas, fn ($l) => preg_match('/^llave(\s|$)/', $this->plano($l)))
+            ? 'Bre-B' : null;
     }
 
     /** @param  list<string>  $lineas */
@@ -298,8 +525,15 @@ class ParserTextoComprobante
         foreach ($lineas as $l) {
             $p = $this->plano($l);
 
-            if ($p === 'origen' || $p === 'destino') {
-                $actual = $p;
+            if ($p === 'origen' || $p === 'destino' || $p === 'producto origen' || $p === 'producto destino') {
+                $actual = str_replace('producto ', '', $p);
+
+                continue;
+            }
+
+            // v3: un encabezado de otro bloque cierra la seccion («Datos de la transferencia»).
+            if ($p === 'datos de la transferencia') {
+                $actual = null;
 
                 continue;
             }
@@ -337,6 +571,77 @@ class ParserTextoComprobante
 
             if ($b !== null) {
                 return $b;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * v3: «Banco origen Davivienda» / «Entidad destino Bancolombia» en la MISMA linea (sin dos puntos). Solo se acepta si lo que
+     * sigue es una entidad conocida: asi una frase cualquiera nunca se toma por banco.
+     *
+     * @param  list<string>  $lineas
+     * @param  list<string>  $etiquetas
+     */
+    protected function bancoMismaLinea(array $lineas, array $etiquetas): ?string
+    {
+        foreach ($lineas as $l) {
+            $p = $this->plano($l);
+
+            foreach ($etiquetas as $e) {
+                if (str_starts_with($p, $e.' ') && ($entidad = $this->entidadConocida(substr($p, strlen($e) + 1))) !== null) {
+                    return $entidad;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /** Nombre mostrado de una entidad conocida que aparece en el texto (o null). Publico: lo usa el lector para el texto girado. */
+    public function entidad(string $texto): ?string
+    {
+        return $this->entidadConocida($texto);
+    }
+
+    /** v3: una linea que es SOLO el nombre de una entidad dentro de una seccion («Producto destino» › «Nequi»). */
+    protected function entidadSolaEn(array $seccion): ?string
+    {
+        foreach ($seccion as $l) {
+            $p = $this->plano($l);
+
+            if (isset(self::MEDIOS[$p])) {
+                return self::MEDIOS[$p];
+            }
+        }
+
+        return null;
+    }
+
+    /** v3: frases que nombran a quien RECIBE: «a la llave Bancolombia …», «Recarga Nequi», «Deposito Nequi». */
+    protected function destinoPorFrase(array $lineas): ?string
+    {
+        foreach ($lineas as $l) {
+            if (preg_match('/\ba la llave ([a-z ]+?)(?: \d|$)/', $this->plano($l), $m) && ($e = $this->entidadConocida($m[1])) !== null) {
+                return $e;
+            }
+
+            if (preg_match('/\b(?:recarga|deposito) (nequi|daviplata)\b/', $this->plano($l), $m)) {
+                return self::MEDIOS[$m[1]];
+            }
+        }
+
+        return null;
+    }
+
+    protected function entidadConocida(string $texto): ?string
+    {
+        $p = ' '.$this->plano($texto).' ';
+
+        foreach (self::MEDIOS as $clave => $nombre) {
+            if (str_contains($p, ' '.$clave.' ')) {
+                return $nombre;
             }
         }
 
@@ -432,6 +737,28 @@ class ParserTextoComprobante
             $excluir[] = $c;
         }
 
+        // v3: tambien la linea «Banco destino Bancolombia» (etiqueta y entidad juntas), las frases que nombran al receptor
+        // («a la llave Bancolombia», «Recarga Nequi») y el texto promocional del banco.
+        foreach ($lineas as $l) {
+            $p = $this->plano($l);
+
+            foreach (self::ETIQUETAS_BANCO_DESTINO as $e) {
+                if (str_starts_with($p, $e.' ')) {
+                    $excluir[] = $l;
+                }
+            }
+
+            if (preg_match('/\ba la llave\b|\b(?:recarga|deposito) (?:nequi|daviplata)\b/', $p)) {
+                $excluir[] = $l;
+            }
+
+            foreach (self::PROMOCIONAL as $promo) {
+                if (str_contains($p, $promo)) {
+                    $excluir[] = $l;
+                }
+            }
+        }
+
         return array_values(array_filter($lineas, fn ($l) => ! in_array($l, $excluir, true)));
     }
 
@@ -473,12 +800,13 @@ class ParserTextoComprobante
 
     /**
      * @param  list<string>  $lineas
-     * @return array{0: ?string, 1: ?string} [fecha AAAA-MM-DD, hora HH:MM(:SS)]
+     * @return array{0: ?string, 1: ?string, 2: bool} [fecha AAAA-MM-DD, hora HH:MM(:SS), fecha numerica ambigua (dia y mes <= 12)]
      */
     protected function fechaHora(array $lineas): array
     {
         $fecha = null;
         $hora = null;
+        $origen = null;
 
         foreach ($this->candidatos($lineas, ['fecha y hora de la transaccion', 'fecha y hora', 'fecha de la transaccion', 'fecha de pago', 'fecha']) as $c) {
             $f = $this->fecha($c);
@@ -486,6 +814,7 @@ class ParserTextoComprobante
             if ($f !== null) {
                 $fecha = $f;
                 $hora = $this->hora($c);
+                $origen = $c;
                 break;
             }
         }
@@ -498,6 +827,7 @@ class ParserTextoComprobante
                 if ($f !== null) {
                     $fecha = $f;
                     $hora = $this->hora($l);
+                    $origen = $l;
                     break;
                 }
             }
@@ -513,7 +843,22 @@ class ParserTextoComprobante
             }
         }
 
-        return [$fecha, $fecha === null ? null : $hora];
+        return [$fecha, $fecha === null ? null : $hora, $origen !== null && $this->fechaNumericaAmbigua($origen)];
+    }
+
+    /** «03/04/2026»: numerica, sin mes en letras, con dia y mes <= 12 y distintos. «2026-10-30» (ISO) no es ambigua. */
+    protected function fechaNumericaAmbigua(string $linea): bool
+    {
+        $plano = $this->plano($linea);
+
+        foreach (array_keys(self::MESES) as $mes) {
+            if (preg_match('/\b'.$mes.'\b/', $plano)) {
+                return false;
+            }
+        }
+
+        return preg_match('/\b(\d{1,2})[\/\-.](\d{1,2})[\/\-.]\d{4}\b/', $linea, $m) === 1
+            && (int) $m[1] <= 12 && (int) $m[2] <= 12 && (int) $m[1] !== (int) $m[2];
     }
 
     protected function fecha(string $linea): ?string
