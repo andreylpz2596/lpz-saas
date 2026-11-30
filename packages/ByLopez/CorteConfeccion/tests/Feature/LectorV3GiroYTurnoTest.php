@@ -92,7 +92,7 @@ test('turno ocupado: con otra lectura en curso responde «ocupado» sin leer (el
         $this->markTestSkipped('Tesseract no esta instalado.');
     }
 
-    $ocupado = fopen(sys_get_temp_dir().DIRECTORY_SEPARATOR.'bylopez-lector-comprobantes-1.lock', 'c');
+    $ocupado = fopen(v3_lector()->rutaTurno(1), 'c');
     flock($ocupado, LOCK_EX);
 
     try {
@@ -101,5 +101,23 @@ test('turno ocupado: con otra lectura en curso responde «ocupado» sin leer (el
     } finally {
         flock($ocupado, LOCK_UN);
         fclose($ocupado);
+    }
+});
+
+test('el turno vive dentro del sitio, no en /tmp; si su carpeta no se puede usar, lee sin turno', function () {
+    expect(v3_lector()->rutaTurno(1))->toStartWith(storage_path('framework'))
+        ->and(v3_lector()->rutaTurno(1))->not->toContain(sys_get_temp_dir().DIRECTORY_SEPARATOR.'bylopez-lector');
+
+    // Un archivo (no carpeta) en la ruta de turnos: fopen falla y no debe quedar «ocupado» para siempre.
+    $bloqueo = tempnam(sys_get_temp_dir(), 'turnos');
+    $lector = v3_lector(['turnos' => $bloqueo.DIRECTORY_SEPARATOR.'no-es-carpeta', 'espera_ocupado' => 2]);
+    $metodo = new ReflectionMethod($lector, 'ocuparTurno');
+    $metodo->setAccessible(true);
+
+    try {
+        $inicio = microtime(true);
+        expect($metodo->invoke($lector))->toBeNull()->and(microtime(true) - $inicio)->toBeLessThan(1.0);
+    } finally {
+        @unlink($bloqueo);
     }
 });
