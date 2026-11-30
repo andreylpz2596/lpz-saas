@@ -543,6 +543,16 @@ return [
             'fuera' => 'Este pedido no está en Cartera (anterior a la fecha de corte o en un estado que no genera saldo).',
             'revision' => 'Este pedido requiere revisión antes de aplicarle pagos.',
             'sin-saldo' => 'Sin saldo pendiente.',
+            'pagos-titulo' => 'Pagos registrados (:n)',
+            'pagos-fecha' => 'Pagado el :fecha',
+            'pagos-referencia' => 'Ref. :referencia',
+            'pagos-sin-referencia' => 'Sin referencia',
+            'pagos-parcial' => 'Pago de :monto; a este pedido se aplicaron :aplicado.',
+            'pagos-anulado' => 'La aplicación de este pago a este pedido fue anulada.',
+            'pagos-registrado' => 'Registrado por :quien · :cuando',
+            'pagos-ver-comprobante' => 'Ver comprobante',
+            'pagos-descargar' => 'Descargar comprobante',
+            'pagos-ver-detalle' => 'Detalle del pago #:id',
         ],
 
         'motivos' => [

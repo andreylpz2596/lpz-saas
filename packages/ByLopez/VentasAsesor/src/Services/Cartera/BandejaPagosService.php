@@ -4,6 +4,7 @@ namespace ByLopez\VentasAsesor\Services\Cartera;
 
 use ByLopez\VentasAsesor\Enums\AlcanceVisibilidad;
 use ByLopez\VentasAsesor\Enums\EstadoPago;
+use ByLopez\VentasAsesor\Enums\TipoEventoPago;
 use ByLopez\VentasAsesor\Support\Cartera\AlcanceDePagos;
 use ByLopez\VentasAsesor\Support\Cartera\MediosCobro;
 use Illuminate\Database\Query\Builder;
@@ -157,6 +158,65 @@ class BandejaPagosService
             'aplicaciones' => $aplicaciones,
             'eventos' => $eventos,
         ];
+    }
+
+    /**
+     * Pagos registrados para UN pedido (detalle del pedido, bloque Pago / Cartera): solo lectura y acotado al alcance del actor.
+     * Incluye cuanto de cada pago se aplico a este pedido y sus comprobantes (URL de ver en linea y de descargar).
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function delPedido(AdminContract $actor, int $orderId): array
+    {
+        $pagos = $this->base($actor)
+            ->join('bylopez_va_aplicaciones_pago as a', 'a.pago_id', '=', 'p.id')
+            ->leftJoin('admins as ad', 'ad.id', '=', 'p.registrado_por_admin_id')
+            ->where('a.order_id', $orderId)
+            ->groupBy('p.id', 'p.monto', 'p.medio_cobro', 'p.plataforma', 'p.fecha_pago', 'p.referencia', 'p.estado', 'p.created_at', 'ad.name')
+            ->orderByDesc('p.created_at')->orderByDesc('p.id')
+            ->get([
+                'p.id', 'p.monto', 'p.medio_cobro', 'p.plataforma', 'p.fecha_pago', 'p.referencia', 'p.estado', 'p.created_at', 'ad.name as registrado_por',
+                DB::raw('SUM(CASE WHEN a.anulada_en IS NULL THEN a.monto ELSE 0 END) as aplicado'),
+                DB::raw('MIN(a.anulada_en) as anulada_en'),
+            ]);
+
+        if ($pagos->isEmpty()) {
+            return [];
+        }
+
+        $comprobantes = DB::table('bylopez_va_pagos_eventos')
+            ->whereIn('pago_id', $pagos->pluck('id')->all())
+            ->where('tipo', TipoEventoPago::EVIDENCIA_AGREGADA->value)
+            ->orderBy('id')
+            ->get(['id', 'pago_id', 'datos'])
+            ->map(function ($e) {
+                $datos = json_decode((string) $e->datos, true) ?: [];
+
+                return isset($datos['ruta']) ? [
+                    'pago_id' => (int) $e->pago_id,
+                    'nombre' => (string) ($datos['nombre'] ?? 'comprobante'),
+                    'es_imagen' => str_starts_with((string) ($datos['mime'] ?? ''), 'image/'),
+                    'es_pdf' => ($datos['mime'] ?? '') === 'application/pdf',
+                    'url_ver' => route('admin.ventas_asesor.cartera.index', ['pago' => $e->pago_id, 'comprobante' => $e->id, 'ver' => 1]),
+                    'url_descargar' => route('admin.ventas_asesor.cartera.index', ['pago' => $e->pago_id, 'comprobante' => $e->id]),
+                ] : null;
+            })
+            ->filter()
+            ->groupBy('pago_id');
+
+        return $pagos->map(fn ($p) => [
+            'id' => (int) $p->id,
+            'monto' => (float) $p->monto,
+            'aplicado' => (float) $p->aplicado,
+            'medio' => $this->etiquetaMedio((string) $p->medio_cobro, $p->plataforma),
+            'fecha_pago' => $p->fecha_pago,
+            'referencia' => $p->referencia ?: null,
+            'estado' => (string) $p->estado,
+            'registrado_por' => $p->registrado_por,
+            'registrado_en' => $p->created_at,
+            'comprobantes' => array_values(($comprobantes[(int) $p->id] ?? collect())->all()),
+            'url_detalle' => route('admin.ventas_asesor.cartera.index', ['pago' => $p->id]),
+        ])->values()->all();
     }
 
     /** Consulta base acotada al alcance del actor. */

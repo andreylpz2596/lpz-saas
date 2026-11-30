@@ -241,6 +241,77 @@
                             <p class="mt-2 text-sm text-gray-600 dark:text-gray-300">@lang('ventasasesor::app.cartera.bloque.sin-saldo')</p>
                         @endif
                     @endif
+
+                    {{-- Pagos registrados de este pedido: como se pago (medio y plataforma), referencia, estado y comprobante.
+                         La miniatura y «Ver comprobante» abren el archivo en otra pestaña. Solo lectura. --}}
+                    @if (! empty($pagosPedido))
+                        @php
+                            $tonosPago = [
+                                'sin_revisar' => 'background:rgba(234,179,8,.15);color:#a16207',
+                                'confirmado' => 'background:rgba(34,197,94,.15);color:#15803d',
+                                'rechazado' => 'background:rgba(239,68,68,.15);color:#b91c1c',
+                                'reversado' => 'background:rgba(148,163,184,.2);color:#475569',
+                            ];
+                        @endphp
+                        <div class="mt-4 border-t pt-3 dark:border-gray-800" data-pagos-pedido>
+                            <p class="mb-2 text-sm font-semibold text-gray-800 dark:text-white">@lang('ventasasesor::app.cartera.bloque.pagos-titulo', ['n' => count($pagosPedido)])</p>
+
+                            <ul style="display:flex;flex-direction:column;gap:10px;list-style:none;margin:0;padding:0">
+                                @foreach ($pagosPedido as $pagoPedido)
+                                    @php
+                                        $imagenPago = collect($pagoPedido['comprobantes'])->firstWhere('es_imagen', true);
+                                    @endphp
+                                    <li style="display:flex;gap:12px;align-items:flex-start;padding:10px;border:1px solid rgba(148,163,184,.35);border-radius:8px" data-pago-pedido="{{ $pagoPedido['id'] }}">
+                                        @if ($imagenPago)
+                                            <a href="{{ $imagenPago['url_ver'] }}" target="_blank" rel="noopener" style="flex:0 0 auto" title="@lang('ventasasesor::app.cartera.bloque.pagos-ver-comprobante')" data-pago-miniatura>
+                                                <img src="{{ $imagenPago['url_ver'] }}" alt="@lang('ventasasesor::app.cartera.bloque.pagos-ver-comprobante')" loading="lazy" style="display:block;width:56px;height:72px;object-fit:cover;border-radius:6px;border:1px solid rgba(148,163,184,.5);background:#f8fafc">
+                                            </a>
+                                        @endif
+
+                                        <div style="flex:1 1 auto;min-width:0">
+                                            <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 8px">
+                                                <span class="text-base font-semibold text-gray-900 dark:text-white">{{ \ByLopez\Logistica\Support\Moneda::formatear($pagoPedido['aplicado'] > 0 ? $pagoPedido['aplicado'] : $pagoPedido['monto']) }}</span>
+                                                <span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600;{{ $tonosPago[$pagoPedido['estado']] ?? $tonosPago['reversado'] }}" data-pago-estado="{{ $pagoPedido['estado'] }}">@lang('ventasasesor::app.cartera.pagos.estado-'.$pagoPedido['estado'])</span>
+                                            </div>
+
+                                            <p class="text-sm font-medium text-gray-700 dark:text-gray-200" data-pago-medio>{{ $pagoPedido['medio'] }}</p>
+
+                                            <p class="text-xs text-gray-600 dark:text-gray-300" style="overflow-wrap:anywhere">
+                                                @lang('ventasasesor::app.cartera.bloque.pagos-fecha', ['fecha' => core()->formatDate($pagoPedido['fecha_pago'], 'd/m/Y')])
+                                                &middot;
+                                                @if ($pagoPedido['referencia'])
+                                                    @lang('ventasasesor::app.cartera.bloque.pagos-referencia', ['referencia' => $pagoPedido['referencia']])
+                                                @else
+                                                    @lang('ventasasesor::app.cartera.bloque.pagos-sin-referencia')
+                                                @endif
+                                            </p>
+
+                                            @if ($pagoPedido['aplicado'] <= 0)
+                                                <p class="text-xs font-medium text-gray-500 dark:text-gray-400">@lang('ventasasesor::app.cartera.bloque.pagos-anulado')</p>
+                                            @elseif (abs($pagoPedido['monto'] - $pagoPedido['aplicado']) >= 0.01)
+                                                <p class="text-xs text-gray-500 dark:text-gray-400">@lang('ventasasesor::app.cartera.bloque.pagos-parcial', ['monto' => \ByLopez\Logistica\Support\Moneda::formatear($pagoPedido['monto']), 'aplicado' => \ByLopez\Logistica\Support\Moneda::formatear($pagoPedido['aplicado'])])</p>
+                                            @endif
+
+                                            <p class="text-xs text-gray-500 dark:text-gray-400">
+                                                @lang('ventasasesor::app.cartera.bloque.pagos-registrado', ['quien' => $pagoPedido['registrado_por'] ?: '—', 'cuando' => core()->formatDate($pagoPedido['registrado_en'], 'd/m/Y h:i A')])
+                                            </p>
+
+                                            <div style="display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:4px">
+                                                @foreach ($pagoPedido['comprobantes'] as $comprobantePago)
+                                                    @if ($comprobantePago['es_imagen'] || $comprobantePago['es_pdf'])
+                                                        <a href="{{ $comprobantePago['url_ver'] }}" target="_blank" rel="noopener" class="text-xs font-semibold text-blue-600 hover:underline" data-pago-comprobante>@lang('ventasasesor::app.cartera.bloque.pagos-ver-comprobante')@if (count($pagoPedido['comprobantes']) > 1) {{ $loop->iteration }}@endif</a>
+                                                    @else
+                                                        <a href="{{ $comprobantePago['url_descargar'] }}" class="text-xs font-semibold text-blue-600 hover:underline" data-pago-comprobante>@lang('ventasasesor::app.cartera.bloque.pagos-descargar')</a>
+                                                    @endif
+                                                @endforeach
+                                                <a href="{{ $pagoPedido['url_detalle'] }}" class="text-xs font-semibold text-blue-600 hover:underline" data-pago-detalle>@lang('ventasasesor::app.cartera.bloque.pagos-ver-detalle', ['id' => $pagoPedido['id']])</a>
+                                            </div>
+                                        </div>
+                                    </li>
+                                @endforeach
+                            </ul>
+                        </div>
+                    @endif
                 </div>
             @endif
 
