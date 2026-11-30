@@ -5,7 +5,7 @@ use ByLopez\CorteConfeccion\Comprobantes\ParserTextoComprobante;
 /*
 | Fase B1 del lector centralizado (docs/LECTOR_COMPROBANTES_CENTRALIZADO.md §2 y §13). Caracteriza lo que el parser YA hace bien,
 | como red de seguridad antes de cualquier cambio (analizadores por proveedor, candidatos de referencia). Textos sinteticos.
-| Las brechas conocidas quedan como `todo`: NO se fijan como comportamiento esperado.
+| Las brechas de la Fase A se resolvieron en el analizador v3 y se prueban en LectorFormatosSinteticosTest.
 */
 
 function lc_parsear(string $texto)
@@ -26,10 +26,11 @@ test('Bancolombia: comprobante con ceros iniciales se conserva como texto', func
     expect($b->referencia)->toBe('0000123456')->and($b->valor)->toBe('1250000.50')->and($b->medio)->toBe('Bancolombia');
 });
 
-test('interbancaria: CUS como referencia; el medio sale de la primera entidad mencionada', function () {
+test('interbancaria: CUS como referencia; origen y destino en la misma linea (v3)', function () {
     $b = lc_parsear("Transferencia interbancaria\nBanco origen Davivienda\nBanco destino Bancolombia\nValor \$ 300.000\nCUS 2026112901234\nFecha 29/11/2026");
 
-    expect($b->referencia)->toBe('2026112901234')->and($b->medio)->toBe('Davivienda');
+    expect($b->referencia)->toBe('2026112901234')->and($b->medio)->toBe('Davivienda')
+        ->and($b->bancoOrigen)->toBe('Davivienda')->and($b->bancoDestino)->toBe('Bancolombia');
 });
 
 test('varios importes: saldo y costo no son el valor; el importe repetido cuenta una vez', function () {
@@ -38,13 +39,9 @@ test('varios importes: saldo y costo no son el valor; el importe repetido cuenta
     expect($b->valor)->toBe('181100.00')->and($b->referencia)->toBe('M00112233');
 });
 
-test('codigo M sin etiqueta: hoy no se propone (se marca ilegible en vez de inventar)', function () {
+test('v3 · codigo M sin etiqueta en un comprobante Nequi: se propone con aviso', function () {
     $b = lc_parsear("Nequi\nComprobante de pago\n\$ 50.000\nM98765432\n29 de noviembre de 2026");
 
-    expect($b->referencia)->toBeNull()->and($b->advertencias)->toContain('referencia ilegible');
+    expect($b->referencia)->toBe('M98765432')->and($b->advertencias)->toContain('referencia tomada sin etiqueta: verifica');
 });
 
-test('brecha: un celular sin etiqueta tras «Referencia» no debe tomarse como referencia')->todo();
-test('brecha: Bre-B y «Código de la transacción» deben reconocerse (requiere formato real)')->todo();
-test('brecha: «Banco origen X» / «Banco destino Y» en la misma linea deben llenar origen y destino (hoy quedan vacios)')->todo();
-test('brecha: una fecha ambigua (ambos campos <= 12) debe advertirse')->todo();
