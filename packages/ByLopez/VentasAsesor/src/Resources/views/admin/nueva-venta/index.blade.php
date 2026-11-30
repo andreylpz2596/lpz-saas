@@ -1512,7 +1512,7 @@
                                 >
                                     <p class="text-sm font-semibold text-amber-800 dark:text-amber-200">Dirección de facturación del cliente</p>
                                     <p class="mb-2 text-xs text-amber-700 dark:text-amber-300">
-                                        Para registrar el pedido se necesita una dirección real del cliente (no se usa la bodega). No se usa como destino.
+                                        Para facturar se necesita una dirección. Elige la de la vivienda del cliente o usa la de la bodega (sin pedirle nada al cliente). No se usa como destino.
                                     </p>
 
                                     <div v-if="direccionesCliente.length" class="grid gap-2">
@@ -1538,6 +1538,17 @@
                                             </button>
                                         </label>
                                     </div>
+
+                                    <button
+                                        type="button"
+                                        class="primary-button mt-2 mr-2"
+                                        v-if="! modoCliente"
+                                        :disabled="ocupado || ! ventaEditable"
+                                        data-usar-bodega-facturacion
+                                        @click="usarBodegaFacturacion"
+                                    >
+                                        Usar dirección de la bodega
+                                    </button>
 
                                     <button
                                         type="button"
@@ -2196,6 +2207,20 @@
 
                     <x-slot:content>
                         <div class="grid max-h-[60vh] grid-cols-1 gap-3 overflow-y-auto pb-1 sm:grid-cols-2">
+                            <!-- Facturacion en la bodega: la factura sale con la direccion de la bodega y los datos del cliente;
+                                 no se le pide direccion. Por defecto apagado (se pide la direccion de la vivienda). -->
+                            <label
+                                v-if="formDireccion.para === 'facturacion' && ! formDireccion.editarId && ! modoCliente"
+                                class="flex cursor-pointer items-start gap-2 rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-gray-800 sm:col-span-2 dark:border-blue-900 dark:bg-blue-950 dark:text-gray-100"
+                            >
+                                <input type="checkbox" class="mt-0.5 h-4 w-4 accent-blue-600" v-model="formDireccion.bodega" data-facturacion-bodega />
+                                <span>
+                                    <span class="font-semibold">Usar la dirección de la bodega</span>
+                                    <span class="block text-xs text-gray-600 dark:text-gray-300">No hace falta pedirle una dirección al cliente: la factura sale con la dirección de la bodega y los datos del cliente.</span>
+                                </span>
+                            </label>
+
+                            <template v-if="! formDireccion.bodega">
                             <div>
                                 <label class="text-sm text-gray-600 dark:text-gray-300">Nombre *</label>
                                 <input class="mt-1 w-full rounded-lg border px-3 py-2 text-sm dark:border-gray-800 dark:bg-gray-900" autocomplete="given-name" v-model="formDireccion.datos.nombre" />
@@ -2299,6 +2324,7 @@
                                     <span class="block text-xs text-gray-500 dark:text-gray-400">Si no la guardas, se usa solo en esta venta. El correo no es obligatorio.</span>
                                 </span>
                             </label>
+                            </template>
                         </div>
 
                         <p v-if="formDireccion.error" class="mt-2 text-sm text-red-600 dark:text-red-300">@{{ formDireccion.error }}</p>
@@ -2308,7 +2334,7 @@
                         <div class="flex w-full flex-wrap justify-end gap-2">
                             <button type="button" class="transparent-button" @click="cerrarFormDireccion">Cancelar</button>
                             <button type="button" class="primary-button" :disabled="cargando.guardarDireccion" @click="guardarDireccionNueva">
-                                @{{ cargando.guardarDireccion ? 'Guardando…' : (formDireccion.editarId ? 'Guardar cambios' : 'Guardar dirección') }}
+                                @{{ cargando.guardarDireccion ? 'Guardando…' : (formDireccion.editarId ? 'Guardar cambios' : (formDireccion.bodega ? 'Usar dirección de la bodega' : 'Guardar dirección')) }}
                             </button>
                         </div>
                     </x-slot:footer>
@@ -2865,6 +2891,8 @@
                             abierto: false,
                             para: 'envio',
                             guardar: true,
+                            // Solo facturacion: usar la direccion de la bodega en vez de pedir una al cliente.
+                            bodega: false,
                             error: null,
                             // id de la direccion guardada que se esta corrigiendo (null = agregar una nueva).
                             editarId: null,
@@ -4421,6 +4449,7 @@
                             abierto: true,
                             para,
                             guardar: true,
+                            bodega: false,
                             error: null,
                             editarId: dir ? dir.id : null,
                             datos: dir ? {
@@ -4565,6 +4594,14 @@
                         const d = this.formDireccion.datos;
                         const para = this.formDireccion.para;
                         this.formDireccion.error = null;
+
+                        // Facturacion en la bodega: no hay direccion que validar ni guardar en el cliente.
+                        if (para === 'facturacion' && this.formDireccion.bodega) {
+                            this.cerrarFormDireccion();
+                            this.usarBodegaFacturacion();
+
+                            return;
+                        }
 
                         // Texto parcial («Pes» sin elegir) no es una ubicacion: no se guarda ni se usa en la venta.
                         if (! d.municipio_codigo) {
@@ -5620,6 +5657,11 @@
                         }
 
                         this.enviarEntrega({ envio: { tipo: 'punto_recogida' }, facturacion, metodo: this.metodoRecogida });
+                    },
+
+                    /** Facturacion = direccion de la bodega + datos del cliente (sin pedirle direccion). Aplica la recogida. */
+                    usarBodegaFacturacion() {
+                        this.enviarEntrega({ envio: { tipo: 'punto_recogida' }, facturacion: { tipo: 'bodega' }, metodo: this.metodoRecogida });
                     },
 
                     /**

@@ -159,12 +159,16 @@ class EntregaBorradorService
     /** Misma operacion sin reconstruir la vista (uso por lotes, 03G-B). */
     public function establecerFacturacionSinVista(int $borradorId, OrigenDireccion $origen, Admin $actor): void
     {
-        if (! in_array($origen->tipo, [OrigenDireccion::GUARDADA, OrigenDireccion::PUNTUAL], true)) {
+        if (! in_array($origen->tipo, [OrigenDireccion::GUARDADA, OrigenDireccion::PUNTUAL, OrigenDireccion::BODEGA], true)) {
             throw new EntregaInvalida(EntregaInvalida::ORIGEN_NO_VALIDO);
         }
 
         $this->enBorrador($borradorId, $actor, function (CartContract $carrito) use ($origen) {
-            $datos = $this->datosDeCliente($carrito, $origen);
+            // Bodega como facturacion (decision de negocio): la factura sale con la direccion de la bodega y los datos
+            // del cliente, sin pedirle una direccion. El LUGAR es la bodega real; la PERSONA es el cliente del carrito.
+            $datos = $origen->tipo === OrigenDireccion::BODEGA
+                ? $this->facturacionEnBodega($carrito, $origen->inventorySourceId)
+                : $this->datosDeCliente($carrito, $origen);
             $datos['use_for_shipping'] = (bool) $carrito->billing_address?->use_for_shipping;
 
             Cart::saveAddresses(['billing' => $datos]);
@@ -330,6 +334,29 @@ class EntregaBorradorService
      */
     protected function puntoRecogida(?int $inventorySourceId, CartAddress $facturacion): array
     {
+        return $this->puntosRecogida->lugarParaCarrito($this->fuenteDeRecogida($inventorySourceId)) + [
+            'first_name' => $facturacion->first_name,
+            'last_name' => $facturacion->last_name,
+            'phone' => $facturacion->phone,
+            'email' => $facturacion->email,
+        ];
+    }
+
+    /** Facturacion = bodega real (lugar) + datos del cliente del carrito (persona). Sin bodega unica → se rechaza, no se adivina. */
+    protected function facturacionEnBodega(CartContract $carrito, ?int $inventorySourceId): array
+    {
+        $cliente = $carrito->customer;
+
+        return $this->puntosRecogida->lugarParaCarrito($this->fuenteDeRecogida($inventorySourceId)) + [
+            'first_name' => (string) ($carrito->customer_first_name ?: $cliente?->first_name),
+            'last_name' => (string) ($carrito->customer_last_name ?: $cliente?->last_name),
+            'phone' => (string) ($cliente?->phone ?? ''),
+            'email' => $carrito->customer_email ?: $cliente?->email,
+        ];
+    }
+
+    protected function fuenteDeRecogida(?int $inventorySourceId): \Webkul\Inventory\Contracts\InventorySource
+    {
         if ($inventorySourceId !== null) {
             $fuente = $this->puntosRecogida->porId($inventorySourceId)
                 ?? throw new EntregaInvalida(EntregaInvalida::PUNTO_RECOGIDA_INEXISTENTE);
@@ -347,12 +374,7 @@ class EntregaBorradorService
             $fuente = $disponibles->first();
         }
 
-        return $this->puntosRecogida->lugarParaCarrito($fuente) + [
-            'first_name' => $facturacion->first_name,
-            'last_name' => $facturacion->last_name,
-            'phone' => $facturacion->phone,
-            'email' => $facturacion->email,
-        ];
+        return $fuente;
     }
 
     /** La facturacion actual como parametros, conservando su vinculo con la guardada. */
