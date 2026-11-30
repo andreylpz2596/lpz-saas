@@ -87,10 +87,16 @@ class EntregasController extends Controller
         $codigo = (string) $request->query('transportadora', '');
         $filtros['transportadora'] = array_key_exists($codigo, $transportadoras) ? $codigo : null;
 
+        // Seguimiento segun 99 Envios (rojo: requiere accion; ambar: sin movimiento; verde: entregada sin registrar).
+        $alertas = $this->consulta->alertasProveedor();
+        $filtros['alerta99'] = in_array($request->query('alerta99'), ConsultaEntregaService::ALERTAS_PROVEEDOR, true) ? $request->query('alerta99') : null;
+        $filtros['alerta_ids'] = $filtros['alerta99'] ? $alertas[$filtros['alerta99']] : null;
+
         return view('logistica::admin.entregas.index', [
             'envios' => $this->consulta->listar($filtros, (int) $request->query('page', 1))->withQueryString(),
             'filtros' => $filtros,
             'transportadorasFiltro' => $transportadoras,
+            'alertas99' => array_map('count', $alertas),
             'sinTransportadora' => ConsultaEntregaService::SIN_TRANSPORTADORA,
             'indicadores' => $this->consulta->indicadores(),
             'nombres' => $this->transportadoras->todas()->pluck('nombre', 'codigo'),

@@ -45,7 +45,7 @@ class ReporteProveedorService
                 $j->on('e.guia_id', '=', 'g.id')->where('e.proveedor', '=', self::PROVEEDOR);
             })
             ->whereIn('g.shipment_id', $shipmentIds)->orderBy('e.fecha_estado_proveedor')
-            ->get(['g.shipment_id', 'e.estado_proveedor', 'e.fecha_estado_proveedor', 'e.conciliacion_recaudo']);
+            ->get(['g.shipment_id', 'e.estado_proveedor', 'e.fecha_estado_proveedor', 'e.conciliacion_recaudo', 'e.recaudo_reportado', 'e.recaudo_interno', 'e.recaudo_diferencia']);
 
         foreach (DB::table('bylopez_lg_guias')->whereIn('shipment_id', $shipmentIds)->where('origen_guia', self::PROVEEDOR)->pluck('shipment_id') as $id) {
             $salida[(int) $id]['esperada'] = true;
@@ -55,6 +55,7 @@ class ReporteProveedorService
             $salida[(int) $f->shipment_id] = [
                 'cruzada' => true, 'esperada' => true, 'estado' => $f->estado_proveedor, 'fecha_estado' => $f->fecha_estado_proveedor,
                 'discrepancia' => $f->conciliacion_recaudo === 'difiere',
+                'recaudo_reportado' => $f->recaudo_reportado, 'recaudo_interno' => $f->recaudo_interno, 'recaudo_diferencia' => $f->recaudo_diferencia,
             ];
         }
 
