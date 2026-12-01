@@ -239,7 +239,8 @@ test('F1V-4 destino NO local para el origen: sin Domicilio local (ni con el valo
     expect(f1v_envio_pedido($pedido)[1])->toBe(0.0)
         ->and(DB::table('bylopez_lg_preferencias_entrega')->where('order_id', $pedido)->exists())->toBeFalse();
 
-    $nacional = f1v_venta($this, '11001', 'envio_nacional');
+    // Envio nacional FUERA de las zonas locales (Medellin): se ofrece y se confirma, sin selector ni costo de domicilio.
+    $nacional = f1v_venta($this, '05001', 'envio_nacional');
     expect(f1v_domiciliario($this, $nacional))->toBeNull()
         ->and(f1v_estado($this, $nacional)['motivos_no_confirmable'])->not->toContain('domiciliario_requerido');
 
@@ -247,6 +248,24 @@ test('F1V-4 destino NO local para el origen: sin Domicilio local (ni con el valo
 
     expect(f1v_envio_pedido($pedidoNacional)[0])->toBe('envio_nacional')
         ->and(DB::table('bylopez_lg_preferencias_entrega')->where('order_id', $pedidoNacional)->exists())->toBeFalse();
+});
+
+test('F1V-4b destino con domicilio local (Bogota): solo envio gratuito y domicilio local; el envio nacional no se ofrece, no se elige ni se confirma', function () {
+    $bogota = f1v_venta($this, '11001', null);
+    $this->ventas->elegirDomiciliario($bogota->id, $this->c['jeison']->id, $this->asesor);
+
+    expect(f1v_metodos($this, $bogota))->toHaveKey('domicilio_local')->not->toHaveKey('envio_nacional')
+        ->and(fn () => app(EntregaBorradorService::class)->seleccionarMetodo($bogota->id, 'envio_nacional', $this->asesor))->toThrow(EntregaBorradorInvalidaException::class);
+
+    // Venta que ya traia envio nacional (elegido antes de la regla): llevarla a Bogota impide confirmarla.
+    $previa = f1v_venta($this, '05001', 'envio_nacional');
+    $cartBogota = DB::table('bylopez_va_borradores_venta')->where('id', $bogota->id)->value('cart_id');
+    $dirBogota = DB::table('addresses')->where('cart_id', $cartBogota)->where('address_type', 'cart_shipping')->first(['city', 'state', 'country', 'postcode']);
+    $cartPrevia = DB::table('bylopez_va_borradores_venta')->where('id', $previa->id)->value('cart_id');
+    DB::table('addresses')->where('cart_id', $cartPrevia)->where('address_type', 'cart_shipping')->update((array) $dirBogota);
+
+    expect(f1v_rechazo_entrega($this, $previa))->toBe('metodo_entrega_no_disponible')
+        ->and(DB::table('orders')->where('cart_id', $cartPrevia)->exists())->toBeFalse();
 });
 
 test('F1V-5 sin tarifa resoluble no se confirma: PICAP se elige a mano solo si tiene tarifa en la zona; desactivada o generico no', function () {

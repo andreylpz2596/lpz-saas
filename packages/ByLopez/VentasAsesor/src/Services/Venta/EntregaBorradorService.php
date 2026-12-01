@@ -74,8 +74,11 @@ class EntregaBorradorService
         $requiereEnvio = (bool) $carrito?->haveStockableItems();
 
         // D-41: la recogida (`pickup` de bagisto-eu/pickup) solo se ofrece si el envio es una bodega.
+        // Destino con domicilio local (zona local de Logistica, p. ej. Bogota): el envio nacional no se ofrece.
+        $local = $requiereEnvio && $this->esDestinoLocal($envio);
         $metodos = $carrito ? $carrito->shipping_rates->sortBy('id')
             ->filter(fn ($t) => $this->puntosRecogida->metodoPermitido((string) $t->method, $envio))
+            ->reject(fn ($t) => $local && (string) $t->carrier === self::CARRIER_NACIONAL)
             ->values()->map(fn ($t) => $this->aMetodo($t))->all() : [];
         $seleccionado = null;
 
@@ -116,6 +119,26 @@ class EntregaBorradorService
      *
      * @return array<string, mixed>|null
      */
+    /** Carrier del envio nacional (transportadora con flete al recibir). */
+    private const CARRIER_NACIONAL = 'envio_nacional';
+
+    /**
+     * El envio cae en una zona de domicilio local (y no es una bodega de recogida). Se pregunta SIN metodo: con el
+     * envio nacional elegido Logistica responde «no local», y justamente ese es el caso que hay que detectar.
+     */
+    protected function esDestinoLocal(?object $envio): bool
+    {
+        if (! $envio || $this->puntosRecogida->correspondiente($envio)) {
+            return false;
+        }
+
+        return $this->domiciliarios->opcionesParaVenta(
+            $this->municipios->municipioDeDireccion($envio->city, $envio->state, $envio->country),
+            null,
+            null,
+        ) !== null;
+    }
+
     protected function domiciliario(int $borradorId, ?object $carrito, bool $requiereEnvio): ?array
     {
         $envio = $carrito?->shipping_address;
@@ -240,9 +263,11 @@ class EntregaBorradorService
 
             // saveShippingMethod recalcula las tarifas y exige que el metodo este entre ellas.
             // La recogida ademas exige que el envio sea una bodega (D-41, PuntosRecogida).
+            // Destino con domicilio local: el envio nacional tampoco se acepta (la pantalla ya no lo ofrece).
             if (
                 trim($metodo) === ''
                 || ! $this->puntosRecogida->metodoPermitido($metodo, $carrito->shipping_address)
+                || (str_starts_with($metodo, self::CARRIER_NACIONAL) && $this->esDestinoLocal($carrito->shipping_address))
                 || ! Cart::saveShippingMethod($metodo)
             ) {
                 throw new EntregaInvalida(EntregaInvalida::METODO_NO_DISPONIBLE);
