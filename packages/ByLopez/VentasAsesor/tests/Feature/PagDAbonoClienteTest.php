@@ -166,7 +166,7 @@ test('ACL y alcance: exige abono_general; view_own solo opera sus pedidos; la pa
 
     // Pantalla: view_own ve su cartera (solo su pedido) con el resumen del abono; sin alcance → 403; cliente sin pedidos propios → 404.
     $pantalla = $this->actingAs($asesor, 'admin')->get(route('admin.ventas_asesor.cartera.index', ['cliente' => $cliente->id, 'abono' => $pagoId]))
-        ->assertOk()->assertSee('data-abono-registrado', false)->assertSee('v-registrar-abono', false)->assertViewHas('deuda_elegible', 50000.0);
+        ->assertOk()->assertSee('data-abono-registrado', false)->assertSee(':abono=', false)->assertViewHas('deuda_elegible', 50000.0);
 
     expect($pantalla->viewData('cartera')->pedidos)->toHaveCount(1);
 
