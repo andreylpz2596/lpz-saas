@@ -708,6 +708,7 @@ return [
             'monto-mayor' => 'The amount exceeds the eligible debt: no credit balances are created.',
             'linea-mayor' => 'An order receives more than its balance.',
             'no-cuadra' => 'The sum of the orders must equal the amount.',
+            'ayuda-combinado' => 'With several transfers the SUM of all of them is distributed. Each transfer is saved as a payment with its receipt; they are applied to the orders in list order.',
             'exito' => 'Payment registered. It is unreviewed and the balances already dropped.',
         ],
 

@@ -708,6 +708,7 @@ return [
             'monto-mayor' => 'El monto supera la deuda elegible: no se crean saldos a favor.',
             'linea-mayor' => 'Un pedido recibe más que su saldo.',
             'no-cuadra' => 'La suma de los pedidos debe ser igual al monto.',
+            'ayuda-combinado' => 'Con varias transferencias se reparte la SUMA de todas. Cada transferencia queda como un pago con su comprobante; se aplican a los pedidos en el orden de la lista.',
             'exito' => 'Abono registrado. Queda sin revisar y los saldos ya bajaron.',
         ],
 

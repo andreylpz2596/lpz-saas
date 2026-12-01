@@ -1,7 +1,9 @@
 {{--
     Registrar pago de UN pedido (PAG-C), con pegar/leer el comprobante. Un solo componente <v-registrar-pago> para el detalle
     del pedido (boton propio) y para Cartera del cliente («escuchar»: un modal para toda la lista, abierto por cada fila con
-    el evento «registrar-pago-pedido»). Solo ayuda de interfaz: la autoridad es RegistrarPagoService.
+    el evento «registrar-pago-pedido») y, en modo «abono», para el abono a varios pedidos del cliente (mismo comprobante, lectura,
+    semaforo y combinado, mas la distribucion entre pedidos). Solo ayuda de interfaz: la autoridad es RegistrarPagoService /
+    RegistrarAbonoClienteService.
 --}}
 {{-- Mascara monetaria visual compartida (<v-moneda>): el valor que se envia no cambia. --}}
 @include('corteconfeccion::admin.partials.moneda')
@@ -9,14 +11,14 @@
 @pushOnce('scripts')
     <script type="text/x-template" id="v-registrar-pago-template">
         <div>
-            <button v-if="! escuchar" type="button" class="primary-button" @click="abrir()">
-                @{{ textos.bloque.registrar }}
+            <button v-if="! escuchar" type="button" class="primary-button whitespace-nowrap" :data-abrir-abono="abono ? '' : null" @click="abrir()">
+                @{{ abono ? textos.cliente['registrar-abono'] : textos.bloque.registrar }}
             </button>
 
             <x-admin::modal ref="modalPago" @toggle="alCambiarModal" @close="alCambiarModal">
                 <x-slot:header>
                     <div>
-                        <p class="text-lg font-bold text-gray-800 dark:text-white">@{{ textos.modal.titulo }}</p>
+                        <p class="text-lg font-bold text-gray-800 dark:text-white">@{{ abono ? textos.abono.titulo : textos.modal.titulo }}</p>
                         <p v-if="actual.numero" class="text-sm text-gray-500 dark:text-gray-400" data-pago-pedido>@{{ textos.modal.pedido }} #@{{ actual.numero }}</p>
                     </div>
                 </x-slot>
@@ -24,12 +26,12 @@
                 <x-slot:content>
                     <div class="grid gap-3 text-sm">
                         <p class="rounded-lg bg-gray-100 px-3 py-2 dark:bg-gray-950">
-                            @{{ textos.modal['saldo-actual'] }}:
+                            @{{ abono ? textos.abono['deuda-elegible'] : textos.modal['saldo-actual'] }}:
                             <span class="font-bold">@{{ actual.saldoFormateado }}</span>
                         </p>
 
                         <div v-if="! esCombinado">
-                            <label class="text-gray-600 dark:text-gray-300">@{{ textos.modal.monto }} *</label>
+                            <label class="text-gray-600 dark:text-gray-300">@{{ abono ? textos.abono.monto : textos.modal.monto }} *</label>
                             {{-- Solo visual: se muestra «$ 51.000» y form.monto sigue siendo el texto crudo de siempre ("51000"). --}}
                             <v-moneda
                                 class="mt-1 w-full rounded-lg border px-3 py-2 dark:border-gray-800 dark:bg-gray-900"
@@ -194,6 +196,43 @@
                             ></textarea>
                         </div>
 
+                        {{-- Abono a varios pedidos: como se reparte el total (una transferencia o la suma de las del combinado). --}}
+                        <div v-if="abono" data-abono-distribucion>
+                            <div class="flex items-center justify-between gap-2" style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+                                <p class="font-semibold text-gray-800 dark:text-white">@{{ textos.abono.distribucion }}</p>
+                                <button type="button" class="transparent-button" @click="proponer(true)">@{{ textos.abono.proponer }}</button>
+                            </div>
+                            <p class="text-xs text-gray-500 dark:text-gray-400">@{{ textos.abono.ayuda }}</p>
+                            <p v-if="esCombinado" class="mt-1 text-xs text-gray-500 dark:text-gray-400">@{{ textos.abono['ayuda-combinado'] }}</p>
+
+                            <div class="mt-1" style="max-height:34vh;overflow-y:auto">
+                                <div
+                                    v-for="p in abono.elegibles"
+                                    :key="p.id"
+                                    style="display:grid;grid-template-columns:minmax(0,1fr) 9.5rem;gap:10px;align-items:center;padding:8px 0;border-top:1px solid rgba(148,163,184,.25)"
+                                >
+                                    <div class="min-w-0">
+                                        <p class="font-bold text-gray-900 dark:text-white">#@{{ p.increment_id }}</p>
+                                        <p class="text-xs text-gray-500 dark:text-gray-400">@{{ textos.abono.saldo }} @{{ dinero(centavos(p.saldo)) }}</p>
+                                    </div>
+                                    <input
+                                        type="text"
+                                        inputmode="decimal"
+                                        class="w-full rounded-lg border px-3 py-2 text-right dark:border-gray-800 dark:bg-gray-900"
+                                        :style="centavos(lineas[p.id]) > centavos(p.saldo) ? 'border-color:#dc2626;box-shadow:0 0 0 1px #dc2626' : ''"
+                                        v-model="lineas[p.id]"
+                                        @input="editado = true"
+                                    />
+                                </div>
+                            </div>
+
+                            <p class="mt-2 text-sm font-medium" :style="cuadra ? 'color:#15803d' : 'color:#b45309'" data-abono-asignado>
+                                @{{ textos.abono.asignado }}: @{{ dinero(asignadoCent) }}
+                                <span v-if="diferenciaCent > 0"> · @{{ textos.abono.falta }}: @{{ dinero(diferenciaCent) }}</span>
+                                <span v-else-if="diferenciaCent < 0"> · @{{ textos.abono.sobra }}: @{{ dinero(-diferenciaCent) }}</span>
+                            </p>
+                        </div>
+
                         <p v-if="error" class="text-sm font-medium text-red-600 dark:text-red-400">@{{ error }}</p>
                     </div>
                 </x-slot:content>
@@ -204,7 +243,7 @@
                     </button>
 
                     <button type="button" class="primary-button" :disabled="enviando" @click="registrar">
-                        @{{ enviando ? textos.modal.registrando : textos.modal.guardar }}
+                        @{{ enviando ? textos.modal.registrando : (abono ? textos.abono.titulo : textos.modal.guardar) }}
                     </button>
                 </x-slot:footer>
             </x-admin::modal>
@@ -226,6 +265,10 @@
                 // Sin boton propio (Cartera del cliente): un solo modal para toda la lista; cada fila emite
                 // «registrar-pago-pedido» con {saldo, saldoFormateado, url, numero} y se abre cargado con ese pedido.
                 escuchar: { type: Boolean, default: false },
+                // Modo ABONO a varios pedidos del cliente (Cartera del cliente, boton «Abono a varios pedidos»): mismo formulario
+                // (comprobante, lectura, semaforo y combinado) mas la distribucion entre pedidos.
+                // { elegibles: [{id, increment_id, saldo}], deuda, deudaFormateada, url, urlLectura (o vacio: sin lectura), urlCartera }
+                abono: { type: Object, default: null },
             },
 
             data() {
@@ -255,7 +298,19 @@
                     clave: null,
                     enviando: false,
                     error: null,
+                    // Abono: monto por pedido (texto crudo) y si la persona ya edito alguna linea (deja de re-proponer).
+                    lineas: {},
+                    editado: false,
                 };
+            },
+
+            watch: {
+                // Abono: al cambiar el total (monto o suma de transferencias) se re-propone FIFO, salvo que ya se haya editado una linea.
+                montoTotalCent() {
+                    if (this.abono && ! this.editado) {
+                        this.proponer(false);
+                    }
+                },
             },
 
             mounted() {
@@ -297,9 +352,61 @@
                 politica() {
                     return (this.medios.find(m => m.codigo === this.form.medio_cobro) || {}).referencia || 'opcional';
                 },
+
+                // ---- Abono: total a repartir y cuadre de la distribucion (centavos enteros) ----
+                montoTotalCent() {
+                    return this.esCombinado
+                        ? this.partes.reduce((t, p) => t + this.centavos(p.monto), 0)
+                        : this.centavos(this.form.monto);
+                },
+
+                asignadoCent() {
+                    return this.abono ? this.abono.elegibles.reduce((t, p) => t + this.centavos(this.lineas[p.id]), 0) : 0;
+                },
+
+                diferenciaCent() {
+                    return this.montoTotalCent - this.asignadoCent;
+                },
+
+                cuadra() {
+                    return this.montoTotalCent > 0 && this.diferenciaCent === 0;
+                },
             },
 
             methods: {
+                centavos(valor) {
+                    const numero = parseFloat(String(valor ?? '').trim().replace(',', '.'));
+
+                    return Number.isFinite(numero) ? Math.round(numero * 100) : 0;
+                },
+
+                dinero(centavos) {
+                    return '$ ' + (centavos / 100).toLocaleString('es-CO', { maximumFractionDigits: 2 });
+                },
+
+                // Propuesta FIFO (el pedido mas antiguo primero; `elegibles` llega ya ordenado). Es solo una propuesta editable.
+                proponer(forzar) {
+                    if (! this.abono) {
+                        return;
+                    }
+
+                    if (forzar) {
+                        this.editado = false;
+                    }
+
+                    let restante = this.montoTotalCent;
+                    const propuesta = {};
+
+                    this.abono.elegibles.forEach(p => {
+                        const aplicar = Math.max(0, Math.min(restante, this.centavos(p.saldo)));
+
+                        propuesta[p.id] = aplicar > 0 ? String(aplicar / 100) : '';
+                        restante -= aplicar;
+                    });
+
+                    this.lineas = propuesta;
+                },
+
                 sumaNumerica() {
                     return this.partes.reduce((t, p) => t + (parseFloat(String(p.monto || '').trim()) || 0), 0);
                 },
@@ -433,7 +540,8 @@
                 async leerComprobante(destino) {
                     const archivo = this.archivoDe(destino);
 
-                    if (! archivo) {
+                    // Sin ruta de lectura (abono de quien no tiene «registrar pago»): el comprobante se adjunta, pero no se lee.
+                    if (! archivo || ! this.actual.url) {
                         return;
                     }
 
@@ -687,9 +795,12 @@
                         return;
                     }
 
-                    this.actual = pedido
-                        ? { saldo: Number(pedido.saldo) || 0, saldoFormateado: pedido.saldoFormateado || '', url: pedido.url || '', numero: String(pedido.numero || '') }
-                        : { saldo: this.saldo, saldoFormateado: this.saldoFormateado, url: this.url, numero: this.numero };
+                    // Abono: el tope es la deuda elegible y la «url» solo sirve para leer el comprobante (se registra en abono.url).
+                    this.actual = this.abono
+                        ? { saldo: Number(this.abono.deuda) || 0, saldoFormateado: this.abono.deudaFormateada || '', url: this.abono.urlLectura || '', numero: '' }
+                        : (pedido
+                            ? { saldo: Number(pedido.saldo) || 0, saldoFormateado: pedido.saldoFormateado || '', url: pedido.url || '', numero: String(pedido.numero || '') }
+                            : { saldo: this.saldo, saldoFormateado: this.saldoFormateado, url: this.url, numero: this.numero });
                     this.liberarVistas();
                     this.lecturas = {};
                     this.destino = null;
@@ -708,11 +819,27 @@
                     };
                     this.clave = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : ('pago-' + Date.now() + '-' + Math.random().toString(36).slice(2, 12));
                     this.error = null;
+                    this.editado = false;
+                    this.proponer(true);
                     this.$refs.modalPago.open();
                 },
 
                 // Solo ayudas de interfaz: el servidor valida de nuevo todo con el saldo recalculado.
                 validar() {
+                    const base = this.validarPago();
+
+                    if (base || ! this.abono) {
+                        return base;
+                    }
+
+                    if (this.abono.elegibles.some(p => this.centavos(this.lineas[p.id]) > this.centavos(p.saldo))) {
+                        return this.textos.abono['linea-mayor'];
+                    }
+
+                    return this.cuadra ? null : this.textos.abono['no-cuadra'];
+                },
+
+                validarPago() {
                     if (this.esCombinado) {
                         if (this.partes.length < 2) {
                             return this.textos.modal['combinado-minimo'];
@@ -734,7 +861,7 @@
                             }
                         }
 
-                        return this.sumaNumerica() > this.actual.saldo + 0.000001 ? this.textos.modal['combinado-excede'] : null;
+                        return this.sumaNumerica() > this.actual.saldo + 0.000001 ? (this.abono ? this.textos.abono['monto-mayor'] : this.textos.modal['combinado-excede']) : null;
                     }
 
                     if (this.esTransferencia && ! this.form.plataforma) {
@@ -748,7 +875,7 @@
                     }
 
                     if (monto > this.actual.saldo) {
-                        return this.textos.modal['monto-mayor'];
+                        return this.abono ? this.textos.abono['monto-mayor'] : this.textos.modal['monto-mayor'];
                     }
 
                     if (this.esTransferencia && ! String(this.form.referencia || '').trim() && ! this.comprobante) {
@@ -799,7 +926,16 @@
                         } else if (valor !== null && valor !== undefined) datos.append(clave, valor);
                     });
                     if (this.esTransferencia && this.comprobante) datos.append('comprobante', this.comprobante);
-                    this.$axios.post(this.actual.url, datos)
+
+                    // Abono: la distribucion entre pedidos (solo las lineas con monto) y la ruta del abono del cliente.
+                    if (this.abono) {
+                        this.abono.elegibles.filter(p => this.centavos(this.lineas[p.id]) > 0).forEach((p, i) => {
+                            datos.append('distribucion[' + i + '][pedido_id]', p.id);
+                            datos.append('distribucion[' + i + '][monto]', (this.centavos(this.lineas[p.id]) / 100).toFixed(2));
+                        });
+                    }
+
+                    this.$axios.post(this.abono ? this.abono.url : this.actual.url, datos)
                         .then(respuesta => {
                             const r = respuesta.data;
                             const aviso = r.aviso_confirmacion;
@@ -808,12 +944,14 @@
                                 type: aviso ? 'warning' : 'success',
                                 message: r.duplicado ? this.textos.modal.duplicado
                                     : (aviso ? this.textos.modal['auto-no-confirmado'].replace(':motivo', aviso)
-                                    : (r.confirmado ? this.textos.modal['exito-confirmado']
+                                    : ((r.confirmado || r.estado === 'confirmado') ? this.textos.modal['exito-confirmado']
                                     : (r.combinado ? this.textos.modal['exito-combinado'] : this.textos.modal.exito))),
                             });
 
-                            // Las cifras del bloque salen del servidor: se recarga en vez de recalcular aqui (con aviso, se deja leer antes).
-                            setTimeout(() => window.location.reload(), aviso ? 4000 : 0);
+                            // Las cifras salen del servidor: se recarga en vez de recalcular aqui (con aviso, se deja leer antes).
+                            // Un abono de un solo pago vuelve a Cartera con su resumen («Abono registrado»).
+                            const destino = this.abono && ! r.combinado && r.pago_id ? this.abono.urlCartera + '&abono=' + r.pago_id : null;
+                            setTimeout(() => (destino ? window.location.assign(destino) : window.location.reload()), aviso ? 4000 : 0);
                         })
                         .catch(e => {
                             const datos = (e.response && e.response.data) || {};
