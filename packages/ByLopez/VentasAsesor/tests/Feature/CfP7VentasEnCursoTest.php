@@ -128,6 +128,49 @@ test('P7 «en curso» solo lista ventas con productos; las vacias heredadas no a
     expect($ids)->toContain($real)->not->toContain($vacia);
 });
 
+test('VEC-1 el administrador autorizado ve las ventas en curso de todos con quien la lleva; la asesora solo las suyas', function () {
+    $admin = f03b_admin('all');
+    config()->set('ventasasesor.credito.rol_administrador_id', (int) $admin->role_id);
+    $otroAll = f03b_admin('all'); // rol `all` que NO es el administrador designado
+
+    $deAsesor = $this->actingAs($this->asesor, 'admin')->postJson($this->ruta, ($this->cuerpo)())->assertOk()->json('borrador.id');
+    $deOtro = $this->actingAs($this->otro, 'admin')->postJson($this->ruta, ($this->cuerpo)())->assertOk()->json('borrador.id');
+    $propia = $this->actingAs($admin, 'admin')->postJson($this->ruta, ($this->cuerpo)())->assertOk()->json('borrador.id');
+
+    $lista = collect($this->actingAs($admin, 'admin')->getJson(route('admin.ventas_asesor.nueva_venta.en_curso'))->assertOk()->json())->keyBy('id');
+    expect($lista->keys()->all())->toContain($deAsesor)->toContain($deOtro)->toContain($propia)
+        ->and($lista[$deAsesor]['propia'])->toBeFalse()
+        ->and($lista[$deAsesor]['propietario_nombre'])->toBe($this->asesor->name)
+        ->and($lista[$propia]['propia'])->toBeTrue();
+
+    $ids = fn ($quien) => collect($this->actingAs($quien, 'admin')->getJson(route('admin.ventas_asesor.nueva_venta.en_curso'))->assertOk()->json())->pluck('id')->all();
+    expect($ids($this->asesor))->toContain($deAsesor)->not->toContain($deOtro)->not->toContain($propia)
+        ->and($ids($otroAll))->not->toContain($deAsesor)->not->toContain($propia);
+});
+
+test('VEC-2 el administrador toma la venta de la asesora (pasa a su nombre) y elimina una ajena; la asesora no puede ninguna de las dos', function () {
+    $admin = f03b_admin('all');
+    config()->set('ventasasesor.credito.rol_administrador_id', (int) $admin->role_id);
+
+    $a = $this->actingAs($this->asesor, 'admin')->postJson($this->ruta, ($this->cuerpo)())->assertOk()->json('borrador.id');
+    $b = $this->actingAs($this->otro, 'admin')->postJson($this->ruta, ($this->cuerpo)())->assertOk()->json('borrador.id');
+
+    // La asesora no toma ni elimina la venta de otra.
+    $this->actingAs($this->asesor, 'admin')->postJson(route('admin.ventas_asesor.nueva_venta.tomar', ['borrador' => $b]))->assertStatus(403);
+    $this->actingAs($this->asesor, 'admin')->postJson(route('admin.ventas_asesor.nueva_venta.eliminar', ['borrador' => $b]))->assertStatus(409)->assertJsonPath('codigo', 'no_es_propietario');
+    expect(BorradorVenta::query()->find($b)->propietario_admin_id)->toBe($this->otro->id);
+
+    // El administrador la toma: queda a su nombre, la abre, y la asesora ya no la opera.
+    $this->actingAs($admin, 'admin')->postJson(route('admin.ventas_asesor.nueva_venta.tomar', ['borrador' => $a]))->assertOk();
+    expect(BorradorVenta::query()->find($a)->propietario_admin_id)->toBe($admin->id);
+    $this->actingAs($admin, 'admin')->getJson(route('admin.ventas_asesor.nueva_venta.estado', ['borrador' => $a]))->assertOk();
+    $this->actingAs($this->asesor, 'admin')->getJson(route('admin.ventas_asesor.nueva_venta.estado', ['borrador' => $a]))->assertStatus(409)->assertJsonPath('codigo', 'no_es_propietario');
+
+    // Elimina la venta en curso de otro (descartada y sin carrito).
+    $this->actingAs($admin, 'admin')->postJson(route('admin.ventas_asesor.nueva_venta.eliminar', ['borrador' => $b]))->assertOk();
+    expect(BorradorVenta::query()->find($b)->estado->value)->toBe('descartado');
+});
+
 test('P7 quitar todas las prendas deja la venta oculta de «en curso» (sin borrarla)', function () {
     $r = $this->actingAs($this->asesor, 'admin')->postJson($this->ruta, ($this->cuerpo)())->assertOk()->json();
     $id = $r['borrador']['id'];

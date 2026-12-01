@@ -17,6 +17,7 @@ use ByLopez\VentasAsesor\Support\ContextoPrecioComercial;
 use ByLopez\VentasAsesor\Support\Venta\RegistroGrupoVenta;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Webkul\Checkout\Facades\Cart;
 use Webkul\Checkout\Models\CartAddressProxy;
 use Webkul\Checkout\Models\CartPaymentProxy;
@@ -179,6 +180,61 @@ class BorradorVentaService
             ->all();
     }
 
+    /**
+     * «Ventas en curso»: el administrador autorizado (rol administrador configurado, no cualquier rol `all`) ve las de TODOS
+     * (asesoras y administradores); cualquier otro usuario, solo las suyas. Solo activas y con al menos una prenda.
+     *
+     * @return list<Vista>
+     */
+    public function listarEnCurso(Admin $actor): array
+    {
+        if (! $this->autorizacion->esAdministradorAutorizado($actor)) {
+            return $this->listarDelPropietario((int) $actor->id, soloConLineas: true);
+        }
+
+        return BorradorVenta::query()
+            ->with('carrito.customer.group', 'carrito.customer.addresses')
+            ->whereExists(fn ($e) => $e->select(DB::raw(1))->from('cart_items')->whereColumn('cart_items.cart_id', 'bylopez_va_borradores_venta.cart_id'))
+            ->where('estado', Estado::ACTIVO->value)
+            ->orderByDesc('id')
+            ->get()
+            ->map(fn (BorradorVenta $b) => $this->vista($b))
+            ->all();
+    }
+
+    /**
+     * El administrador autorizado TOMA la venta en curso de otra persona para terminarla, sin esperar la ventana de asignacion.
+     * La venta pasa a su nombre (quien la tenia deja de poder operarla); al confirmar, la atribucion se decide como en cualquier
+     * venta del administrador (puede elegir expresamente a la asesora, D-27). No toca lineas, precios ni cliente.
+     */
+    public function tomarComoAdministrador(int $borradorId, Admin $actor): Vista
+    {
+        $this->exigirPermiso($actor);
+
+        if (! $this->autorizacion->esAdministradorAutorizado($actor)) {
+            throw new Invalido(Invalido::SIN_PERMISO);
+        }
+
+        DB::transaction(function () use ($borradorId, $actor) {
+            $borrador = $this->bloquearEditable($borradorId);
+
+            if ($borrador->propietario_admin_id === (int) $actor->id) {
+                return;
+            }
+
+            Log::info('ventas-asesor: venta en curso tomada por el administrador', [
+                'borrador_id' => (int) $borrador->id, 'de_admin_id' => $borrador->propietario_admin_id, 'a_admin_id' => (int) $actor->id,
+            ]);
+
+            $borrador->update([
+                'propietario_admin_id' => $actor->id,
+                'asignado_hasta' => $this->finDeAsignacion(),
+            ]);
+        });
+
+        return $this->obtener($borradorId);
+    }
+
     /** Otro asesor autorizado toma el borrador cuando vencio la ventana del propietario. */
     public function reclamar(int $borradorId, Admin $actor): Vista
     {
@@ -211,7 +267,15 @@ class BorradorVentaService
 
         DB::transaction(function () use ($borradorId, $actor) {
             $borrador = $this->bloquearEditable($borradorId);
-            $this->exigirPropietario($borrador, $actor);
+
+            // El administrador autorizado tambien elimina ventas en curso ajenas (p. ej. abandonadas); el resto, solo las suyas.
+            if (! $this->autorizacion->esAdministradorAutorizado($actor)) {
+                $this->exigirPropietario($borrador, $actor);
+            } elseif ($borrador->propietario_admin_id !== (int) $actor->id) {
+                Log::info('ventas-asesor: venta en curso ajena eliminada por el administrador', [
+                    'borrador_id' => (int) $borrador->id, 'de_admin_id' => $borrador->propietario_admin_id, 'por_admin_id' => (int) $actor->id,
+                ]);
+            }
 
             $cartId = $borrador->cart_id;
             $borrador->update(['estado' => Estado::DESCARTADO]);
