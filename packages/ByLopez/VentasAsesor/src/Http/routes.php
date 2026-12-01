@@ -227,6 +227,7 @@ Route::group(['middleware' => ['admin', NoCacheMiddleware::class], 'prefix' => c
             Route::post('{borrador}/pago', [NuevaVentaController::class, 'pago'])->name('pago');
             Route::post('{borrador}/confirmar', [NuevaVentaController::class, 'confirmar'])->name('confirmar');
             Route::post('{borrador}/eliminar', [NuevaVentaController::class, 'eliminar'])->name('eliminar');
+            Route::post('{borrador}/tomar', [NuevaVentaController::class, 'tomar'])->whereNumber('borrador')->name('tomar');
             Route::post('{borrador}/direcciones', [NuevaVentaController::class, 'agregarDireccion'])->name('direcciones.agregar');
             Route::post('{borrador}/direcciones/{direccion}', [NuevaVentaController::class, 'editarDireccion'])->whereNumber('direccion')->name('direcciones.editar');
             // GRP-01: grupo comercial TEMPORAL de la venta (nunca modifica al cliente).
