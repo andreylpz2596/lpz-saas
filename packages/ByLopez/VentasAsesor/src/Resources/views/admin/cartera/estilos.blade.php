@@ -121,6 +121,13 @@
     }
     .va-tabs { display: flex; gap: 4px; overflow-x: auto; white-space: nowrap; }
 
+    /* Encabezado de Cartera del cliente: nombre a la izquierda, acciones (WhatsApp, abono) a la derecha; en movil pasan debajo. */
+    .va-miga { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+    .va-cli-enc { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px 16px; }
+    .va-cli-enc > .min-w-0 { flex: 1 1 16rem; }
+    .va-cli-acciones { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+    @media (max-width: 524px) { .va-cli-acciones { width: 100%; justify-content: flex-start; } }
+
     /* Foco visible por teclado en toda la pantalla (el build de Tailwind del admin no trae las utilidades focus-visible de ByLopez). */
     .va-orders-page :is(a, button, input, select, textarea, summary):focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
     .dark .va-orders-page :is(a, button, input, select, textarea, summary):focus-visible { outline-color: #93c5fd; }

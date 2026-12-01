@@ -69,13 +69,15 @@
     </x-slot>
 
     <div class="va-orders-page bylopez-scope">
-        <div class="flex items-start justify-between gap-4 max-sm:flex-wrap">
-            <div class="min-w-0">
-                <a href="{{ route('admin.ventas_asesor.pedidos.index') }}" class="text-sm text-blue-600 hover:underline">
-                    ← @lang('ventasasesor::app.cartera.cliente.volver')
-                </a>
+        {{-- Encabezado al estilo de las vistas de detalle de Bagisto: miga, nombre, datos secundarios y acciones a la derecha. --}}
+        <nav class="va-miga text-sm" aria-label="breadcrumb">
+            <a href="{{ route('admin.ventas_asesor.pedidos.index') }}" class="text-blue-600 hover:underline dark:text-blue-400">← @lang('ventasasesor::app.cartera.cliente.volver')</a>
+            <span class="text-slate-400">/</span>
+            <span class="text-slate-500 dark:text-gray-400">@lang('ventasasesor::app.cartera.cliente.titulo')</span>
+        </nav>
 
-                <p class="mt-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-gray-400">@lang('ventasasesor::app.cartera.cliente.titulo')</p>
+        <div class="va-cli-enc mt-2">
+            <div class="min-w-0">
                 <h1 class="text-2xl font-bold leading-8 text-gray-900 dark:text-white" data-cliente>{{ $cliente['nombre'] ?: '#'.$cliente['id'] }}</h1>
 
                 <p class="mt-1 text-sm text-slate-500 dark:text-gray-400">
@@ -86,6 +88,7 @@
                 </p>
             </div>
 
+            <div class="va-cli-acciones">
             @if ($puedeMensaje ?? false)
                 <div class="flex items-center gap-2" data-estado-cuenta>
                     @include('logistica::admin.mensajes.boton', [
@@ -121,6 +124,7 @@
                     :textos='@json(trans('ventasasesor::app.cartera'))'
                 ></v-registrar-abono>
             @endif
+            </div>
         </div>
 
         @if ($abono)
