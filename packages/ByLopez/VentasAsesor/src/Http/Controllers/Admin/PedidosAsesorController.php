@@ -138,16 +138,8 @@ class PedidosAsesorController extends Controller
                 'caja' => $verCartera ? (app(\ByLopez\VentasAsesor\Services\Cartera\CajaPedidoService::class)->dePedidos([(int) $detalle['pedido']->id])[(int) $detalle['pedido']->id] ?? null) : null,
                 'puedeRegistrarPago' => $verCartera
                     && $this->autorizacion->tienePermiso($admin, AutorizacionVentasAsesor::PERMISO_CARTERA_REGISTRAR),
-                'mediosCobro' => collect($this->medios->activos())->map(fn (array $m) => [
-                    'codigo' => $m['codigo'],
-                    'etiqueta' => $this->medios->etiqueta($m['codigo']),
-                    'referencia' => $m['referencia'],
-                    'plataforma' => $m['plataforma'],
-                ])->values()->all(),
-                'plataformasTransferencia' => collect($this->medios->plataformasActivas())
-                    ->map(fn (string $etiqueta, string $codigo) => ['codigo' => $codigo, 'etiqueta' => $etiqueta])->values()->all(),
                 'verTodos' => $verTodos,
-            ] + $this->creditoDelPedido($admin, (int) $detalle['pedido']->id, $verCartera) + [
+            ] + $this->mediosDePago() + $this->creditoDelPedido($admin, (int) $detalle['pedido']->id, $verCartera) + [
                 'volver' => route('admin.ventas_asesor.pedidos.index', $request->except(['pedido'])),
             ]);
         }
@@ -169,6 +161,52 @@ class PedidosAsesorController extends Controller
             'metodosEntrega' => $this->consulta->metodosEntrega($alcance, $admin),
             'asesores' => $verTodos ? $this->consulta->asesoresConPedidos() : [],
             'verTodos' => $verTodos,
-        ]);
+        ] + $this->pagoDesdeListado($admin, $pedidos->items()));
+    }
+
+    /**
+     * Medios de cobro y plataformas activas para el modal «Registrar pago» (detalle y listado).
+     *
+     * @return array{mediosCobro: list<array<string, mixed>>, plataformasTransferencia: list<array{codigo: string, etiqueta: string}>}
+     */
+    private function mediosDePago(): array
+    {
+        return [
+            'mediosCobro' => collect($this->medios->activos())->map(fn (array $m) => [
+                'codigo' => $m['codigo'],
+                'etiqueta' => $this->medios->etiqueta($m['codigo']),
+                'referencia' => $m['referencia'],
+                'plataforma' => $m['plataforma'],
+            ])->values()->all(),
+            'plataformasTransferencia' => collect($this->medios->plataformasActivas())
+                ->map(fn (string $etiqueta, string $codigo) => ['codigo' => $codigo, 'etiqueta' => $etiqueta])->values()->all(),
+        ];
+    }
+
+    /**
+     * Boton «Registrar pago» en cada fila/tarjeta del listado: solo con `cartera.registrar`, alcance de Cartera sobre ESE pedido
+     * y un pedido cobrable (en Cartera, sin revision y con saldo). Solo decide que botones se ofrecen; la autoridad es
+     * RegistrarPagoService, que valida todo de nuevo.
+     *
+     * @param  list<object>  $filas
+     * @return array<string, mixed>
+     */
+    private function pagoDesdeListado(?Admin $admin, array $filas): array
+    {
+        if (! $this->autorizacion->tienePermiso($admin, AutorizacionVentasAsesor::PERMISO_CARTERA_REGISTRAR)) {
+            return ['cobrables' => []];
+        }
+
+        $cobrables = [];
+
+        foreach ($filas as $fila) {
+            $asesor = $fila->advisor_id === null ? null : (int) $fila->advisor_id;
+
+            if (($fila->cobrable ?? false) && $this->autorizacion->puedeVerCarteraDe($admin, $asesor)) {
+                $cobrables[(int) $fila->id] = true;
+            }
+        }
+
+        return ['cobrables' => $cobrables] + ($cobrables === [] ? [] : $this->mediosDePago());
     }
 }

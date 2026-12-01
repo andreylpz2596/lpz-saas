@@ -4,6 +4,9 @@
     $clasePago = ['devuelto' => 'label-closed', 'pagado' => 'label-completed', 'parcial' => 'label-processing', 'pendiente' => 'label-pending', 'revisar' => 'label-closed'][$estado_pago] ?? 'label-info';
     $claseDespacho = ['despachado' => 'label-completed', 'parcial' => 'label-processing', 'pendiente' => 'label-pending'][$estado_despacho] ?? 'label-info';
     $titulo = trans('ventasasesor::app.pedidos.detalle.title', ['numero' => $pedido->increment_id]);
+    // «Registrar pago» (cabecera y bloque Pago / Cartera): misma regla que siempre; la autoridad es RegistrarPagoService.
+    $puedeCobrar = ($verCartera ?? false) && ($puedeRegistrarPago ?? false) && ($cartera ?? null) !== null
+        && $cartera->enCartera && ! $cartera->requiereRevision && $cartera->saldo > 0;
 @endphp
 
 <x-admin::layouts>
@@ -21,9 +24,15 @@
             <span class="{{ $claseDespacho }}">@lang('ventasasesor::app.pedidos.despacho.'.$estado_despacho)</span>
         </div>
 
-        <a href="{{ $volver }}" class="transparent-button border-2 border-gray-200 dark:border-gray-800">
-            ← @lang('ventasasesor::app.pedidos.detalle.volver')
-        </a>
+        <div class="flex flex-wrap items-center gap-2">
+            @if ($puedeCobrar)
+                @include('ventasasesor::admin.pedidos.boton-registrar-pago', ['pedidoId' => $pedido->id, 'numero' => $pedido->increment_id, 'saldo' => $cartera->saldo, 'tamano' => 'md'])
+            @endif
+
+            <a href="{{ $volver }}" class="transparent-button border-2 border-gray-200 dark:border-gray-800">
+                ← @lang('ventasasesor::app.pedidos.detalle.volver')
+            </a>
+        </div>
     </div>
 
     <p class="mt-1 text-sm text-gray-600 dark:text-gray-300">{{ core()->formatDate($pedido->created_at, 'd/m/Y H:i') }}</p>
@@ -153,15 +162,8 @@
                     <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
                         <p class="text-base font-semibold text-gray-800 dark:text-white">@lang('ventasasesor::app.cartera.bloque.titulo')</p>
 
-                        @if ($puedeRegistrarPago && $cartera->enCartera && ! $cartera->requiereRevision && $cartera->saldo > 0)
-                            <v-registrar-pago
-                                :saldo="{{ $cartera->saldo }}"
-                                saldo-formateado="{{ \ByLopez\Logistica\Support\Moneda::formatear($cartera->saldo) }}"
-                                :medios='@json($mediosCobro)'
-                                :plataformas='@json($plataformasTransferencia)'
-                                url="{{ route('admin.ventas_asesor.pedidos.pagos.store', ['pedido' => $pedido->id]) }}"
-                                :textos='@json(trans('ventasasesor::app.cartera'))'
-                            ></v-registrar-pago>
+                        @if ($puedeCobrar)
+                            @include('ventasasesor::admin.pedidos.boton-registrar-pago', ['pedidoId' => $pedido->id, 'numero' => $pedido->increment_id, 'saldo' => $cartera->saldo, 'tamano' => 'md'])
                         @endif
                     </div>
 
@@ -362,7 +364,15 @@
         </div>
     </div>
 
-    @if ($verCartera && $puedeRegistrarPago)
+    @if ($puedeCobrar)
+        {{-- UN modal para la pagina, abierto por los botones «Registrar pago» de la cabecera y del bloque Pago / Cartera. --}}
+        <v-registrar-pago
+            escuchar
+            :medios='@json($mediosCobro)'
+            :plataformas='@json($plataformasTransferencia)'
+            :textos='@json(trans('ventasasesor::app.cartera'))'
+        ></v-registrar-pago>
+
         @include('ventasasesor::admin.cartera.registrar-pago')
     @endif
 </x-admin::layouts>
