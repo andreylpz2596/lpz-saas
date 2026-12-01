@@ -42,7 +42,7 @@ test('Cartera del cliente: el administrador ve el bloque con cifras, detalle por
         ->assertDontSee('data-cupo-no-bloquea', false);   // el bloqueo esta activo
 });
 
-test('Cartera del cliente: EXCEDIDO muestra «CUPO EXCEDIDO EN $X» con disponible $ 0; BLOQUEADO lo dice; SIN CUPO avisa', function () {
+test('Cartera del cliente: EXCEDIDO muestra «Cupo excedido en $X» con disponible $ 0; BLOQUEADO lo dice; SIN CUPO avisa', function () {
     $this->actingAs($this->admin, 'admin')->get($this->urlCliente)->assertOk()
         ->assertSee('data-cupo-estado="sin_cupo"', false)->assertSee('data-cupo-alerta="sin_cupo"', false);
 
@@ -50,13 +50,13 @@ test('Cartera del cliente: EXCEDIDO muestra «CUPO EXCEDIDO EN $X» con disponib
     cupo_pedido($this->cliente, 1250000);
 
     $this->actingAs($this->admin, 'admin')->get($this->urlCliente)->assertOk()
-        ->assertSee('data-cupo-estado="excedido"', false)->assertSee('CUPO EXCEDIDO EN $ 250.000', false)
+        ->assertSee('data-cupo-estado="excedido"', false)->assertSee('Cupo excedido en $ 250.000', false)
         ->assertSee('data-cupo-disponible>$ 0', false);
 
     cupo_fijar($this->admin, $this->cliente, 1000000, 'bloqueado', 'Cheque devuelto');
 
     $this->actingAs($this->admin, 'admin')->get($this->urlCliente)->assertOk()
-        ->assertSee('data-cupo-estado="bloqueado"', false)->assertSee('data-cupo-alerta="bloqueado"', false)->assertSee('CUPO BLOQUEADO', false);
+        ->assertSee('data-cupo-estado="bloqueado"', false)->assertSee('data-cupo-alerta="bloqueado"', false)->assertSee('Cupo bloqueado', false);
 });
 
 test('el bloqueo apagado se avisa en la pantalla (las cifras son informativas)', function () {
