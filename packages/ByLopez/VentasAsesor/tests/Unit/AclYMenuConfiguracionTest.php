@@ -249,6 +249,7 @@ test('03G-C: la API de "nueva venta rapida" la autoriza el mismo permiso que Bor
         'admin.ventas_asesor.nueva_venta.cupo',
         'admin.ventas_asesor.nueva_venta.clientes.direcciones',
         'admin.ventas_asesor.nueva_venta.eliminar',
+        'admin.ventas_asesor.nueva_venta.tomar',
         'admin.ventas_asesor.nueva_venta.direcciones.agregar',
         'admin.ventas_asesor.ubicaciones.buscar',
     ] as $nombre) {

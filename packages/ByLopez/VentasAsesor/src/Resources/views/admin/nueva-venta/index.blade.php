@@ -2782,12 +2782,21 @@
                                         </p>
 
                                         <p class="text-xs text-gray-500 dark:text-gray-300">
-                                            #@{{ borrador.id }} · @{{ borrador.estado }} · @{{ borrador.totales ? precio(borrador.totales.grand_total) : '—' }}
+                                            #@{{ borrador.id }} · @{{ borrador.totales ? (Number(borrador.totales.items_qty) + ' prendas · ' + precio(borrador.totales.grand_total)) : '—' }}
+                                        </p>
+
+                                        <p
+                                            v-if="borrador.propia === false"
+                                            class="mt-1 inline-block rounded bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-900 dark:text-amber-200"
+                                            data-venta-ajena
+                                        >
+                                            La lleva: @{{ borrador.propietario_nombre || ('usuario #' + borrador.propietarioAdminId) }}
                                         </p>
                                     </div>
 
                                     <div class="flex items-center gap-2">
                                         <button
+                                            v-if="borrador.propia !== false"
                                             type="button"
                                             class="secondary-button"
                                             @click="reanudar(borrador.id)"
@@ -2796,11 +2805,35 @@
                                         </button>
 
                                         <button
+                                            v-else
+                                            type="button"
+                                            class="secondary-button"
+                                            data-tomar-venta
+                                            @click="confirmarTomarId = borrador.id; confirmarEliminarId = null"
+                                        >
+                                            Tomar
+                                        </button>
+
+                                        <button
                                             type="button"
                                             title="Eliminar venta en curso"
                                             class="text-base text-gray-400 hover:text-red-600 dark:text-gray-500 dark:hover:text-red-400"
-                                            @click="confirmarEliminarId = borrador.id"
+                                            @click="confirmarEliminarId = borrador.id; confirmarTomarId = null"
                                         >🗑</button>
+                                    </div>
+                                </div>
+
+                                <div
+                                    v-if="confirmarTomarId === borrador.id"
+                                    class="mt-2 rounded-lg bg-amber-50 p-2 text-sm dark:bg-amber-950"
+                                >
+                                    <p class="mb-2 text-amber-800 dark:text-amber-200">
+                                        La venta pasa a tu nombre y @{{ borrador.propietario_nombre || 'quien la lleva' }} ya no podrá seguirla. Al confirmar, elige en «Vender para» a la asesora si la comisión debe ser de ella.
+                                    </p>
+
+                                    <div class="flex gap-2">
+                                        <button type="button" class="transparent-button" @click="confirmarTomarId = null">Cancelar</button>
+                                        <button type="button" class="primary-button" @click="tomarVentaEnCurso(borrador.id)">Tomar y abrir</button>
                                     </div>
                                 </div>
 
@@ -2905,6 +2938,7 @@
                         // Autocomplete de ubicaciones (D-58): texto escrito, resultados del backend y fila resaltada.
                         ubicacionBusqueda: { texto: '', resultados: [], abierta: false, buscando: false, resaltado: -1 },
                         confirmarEliminarId: null,
+                        confirmarTomarId: null,
 
                         canales: [],
                         accesosRapidos: [],
@@ -4334,7 +4368,18 @@
                         return ({ cashondelivery: '🚚', moneytransfer: '🏦', cashonpickup: '💵' })[codigo] || '💳';
                     },
 
-                    /** Eliminar venta en curso = BorradorVentaService::descartar() (ownership y lock ya existentes). */
+                    /** El administrador toma la venta en curso de otra persona y la abre (BorradorVentaService::tomarComoAdministrador). */
+                    tomarVentaEnCurso(borradorId) {
+                        this.$axios.post("{{ url($rutaNv('tomar', ['borrador' => '__ID__'])) }}".replace('__ID__', borradorId))
+                            .then(() => {
+                                this.confirmarTomarId = null;
+                                this.$emitter.emit('add-flash', { type: 'success', message: 'Venta tomada: ahora está a tu nombre.' });
+                                this.reanudar(borradorId);
+                            })
+                            .catch((error) => this.manejarError(error));
+                    },
+
+                    /** Eliminar venta en curso = BorradorVentaService::descartar() (propietario, o administrador autorizado). */
                     eliminarVentaEnCurso(borradorId) {
                         this.$axios.post("{{ url($rutaNv('eliminar', ['borrador' => '__ID__'])) }}".replace('__ID__', borradorId))
                             .then(() => {

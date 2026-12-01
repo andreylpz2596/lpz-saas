@@ -96,6 +96,8 @@ return [
             // (BorradorVentaService::descartar, ya existente y con ownership propio).
             'admin.ventas_asesor.nueva_venta.clientes.direcciones',
             'admin.ventas_asesor.nueva_venta.eliminar',
+            // Tomar la venta en curso de otra persona: la ruta comparte la clave, pero el servicio exige administrador autorizado.
+            'admin.ventas_asesor.nueva_venta.tomar',
             // 03G-D (entrega): agregar direccion reutilizable al cliente del borrador (RT-04).
             'admin.ventas_asesor.nueva_venta.direcciones.agregar',
             // Editar una direccion guardada del cliente del borrador (corrige errores de digitacion; mismas reglas que agregar).

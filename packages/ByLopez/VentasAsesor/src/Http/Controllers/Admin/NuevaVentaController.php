@@ -116,13 +116,26 @@ class NuevaVentaController extends Controller
         ]);
     }
 
-    /** 03G-D §23: borradores activos del asesor (BorradorVentaService::listarDelPropietario, sin logica nueva). */
+    /** 03G-D §23: ventas en curso; el administrador autorizado ve las de todos (BorradorVentaService::listarEnCurso). */
     public function enCurso(): JsonResponse
     {
-        return Respuesta::envolver(fn () => array_map(
-            fn ($v) => get_object_vars($v),
-            $this->borradores->listarDelPropietario((int) $this->actor()->id, soloConLineas: true),
-        ));
+        return Respuesta::envolver(function () {
+            $actor = $this->actor();
+            $ventas = $this->borradores->listarEnCurso($actor);
+            // Solo el nombre visible de quien lleva cada venta (para el administrador, que ve las de todos).
+            $nombres = DB::table('admins')->whereIn('id', array_unique(array_map(fn ($v) => (int) $v->propietarioAdminId, $ventas)))->pluck('name', 'id');
+
+            return array_map(fn ($v) => get_object_vars($v) + [
+                'propia' => (int) $v->propietarioAdminId === (int) $actor->id,
+                'propietario_nombre' => $nombres[(int) $v->propietarioAdminId] ?? null,
+            ], $ventas);
+        });
+    }
+
+    /** El administrador autorizado toma la venta en curso de otra persona para terminarla (BorradorVentaService). */
+    public function tomar(int $borrador): JsonResponse
+    {
+        return Respuesta::envolver(fn () => get_object_vars($this->borradores->tomarComoAdministrador($borrador, $this->actor())));
     }
 
     /**
