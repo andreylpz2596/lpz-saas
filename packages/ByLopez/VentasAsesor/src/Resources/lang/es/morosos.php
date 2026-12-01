@@ -1,0 +1,42 @@
+<?php
+
+return [
+    'titulo' => 'Clientes morosos',
+    'subtitulo' => 'Clientes con saldo por cobrar en Cartera, del más antiguo al más reciente. Se calcula al abrir la pantalla con los mismos datos de Cartera del cliente.',
+    'alcance_propios' => 'Ves solo la deuda de tus pedidos.',
+    'nota_plazo' => 'Todavía no hay plazo de pago por pedido: «antigüedad» son los días desde el pedido más antiguo que aún se debe.',
+    'inactiva' => 'Cartera no está activa (sin fecha de corte): no hay saldos que mostrar.',
+
+    'kpi_clientes' => 'Clientes con saldo',
+    'kpi_saldo' => 'Saldo por cobrar',
+    'kpi_mas_30' => 'Con más de 30 días',
+    'kpi_mas_30_detalle' => ':clientes clientes · :monto',
+
+    'buscar' => 'Buscar cliente',
+    'buscar_placeholder' => 'Nombre, teléfono o número…',
+    'antiguedad_minima' => 'Antigüedad mínima',
+    'todos' => 'Todos con saldo',
+    'mas_de' => 'Más de :dias días',
+    'ordenar' => 'Ordenar por',
+    'orden_antiguedad' => 'Más antiguo primero',
+    'orden_saldo' => 'Mayor saldo primero',
+    'filtrar' => 'Filtrar',
+    'limpiar' => 'Limpiar',
+
+    'col_cliente' => 'Cliente',
+    'col_saldo' => 'Saldo',
+    'col_pedidos' => 'Pedidos',
+    'col_antiguedad' => 'Antigüedad',
+    'col_ultimo_pago' => 'Último pago',
+    'col_asesor' => 'Asesor(a)',
+    'ver_cartera' => 'Ver pedidos y cobrar',
+    'dias' => ':n días',
+    'dia' => '1 día',
+    'hoy' => 'Hoy',
+    'desde' => 'desde :fecha',
+    'sin_pagos' => 'Sin pagos',
+    'pedidos_n' => ':n pedidos',
+    'pedido_1' => '1 pedido',
+    'vacio' => 'No hay clientes con saldo por cobrar con estos filtros.',
+    'enlace' => 'Clientes morosos',
+];

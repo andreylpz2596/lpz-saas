@@ -297,12 +297,23 @@ return [
         ],
         'sort' => 2,
     ], [
+        // Pantalla de control de clientes con saldo pendiente. Hoja propia (hay que asignarla en Roles); el ALCANCE (propios / todos)
+        // lo sigue dando view_own / view_all, asi que un asesor solo ve la deuda de sus pedidos.
+        'key' => 'ventas_asesor.cartera.morosos',
+        'name' => 'ventasasesor::app.acl.morosos',
+        'route' => [
+            $inicio,
+            'admin.ventas_asesor.cartera.morosos',
+        ],
+        'sort' => 20,
+    ], [
         'key' => 'ventas_asesor.cartera.registrar',
         'name' => 'ventasasesor::app.acl.registrar-pago',
         // PAG-C: $inicio va primero (regla 3); la ruta POST autoriza registrar un pago desde el pedido.
         'route' => [
             $inicio,
             'admin.ventas_asesor.pedidos.pagos.store',
+            'admin.ventas_asesor.pedidos.pagos.leer',
         ],
         'sort' => 3,
     ], [

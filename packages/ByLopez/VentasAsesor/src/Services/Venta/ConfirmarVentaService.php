@@ -465,6 +465,8 @@ class ConfirmarVentaService
             // Domicilio local (zona local de Logistica): exige domiciliario valido con tarifa resoluble; sin el, el metodo
             // ni siquiera se ofreceria (no hay valor generico).
             $this->domicilioLocalSinDomiciliario($cart, $borrador) => 'domiciliario_requerido',
+            // Destino con domicilio local (p. ej. Bogota): el envio nacional no se ofrece ni se acepta.
+            $this->nacionalEnDestinoLocal($cart) => 'metodo_entrega_no_disponible',
             ! Cart::saveShippingMethod((string) $cart->shipping_method) => 'metodo_entrega_no_disponible',
             default => null,
         };
@@ -492,6 +494,22 @@ class ConfirmarVentaService
         );
 
         return $opciones !== null && ! $opciones['listo'];
+    }
+
+    /** true si el metodo es el envio nacional y el envio cae en una zona de domicilio local (consultada SIN metodo). */
+    protected function nacionalEnDestinoLocal(CartContract $cart): bool
+    {
+        $envio = $cart->shipping_address;
+
+        if (! str_starts_with((string) $cart->shipping_method, 'envio_nacional') || $this->puntosRecogida->correspondiente($envio)) {
+            return false;
+        }
+
+        return app(DomiciliarioDeVenta::class)->opcionesParaVenta(
+            app(MunicipioDesdeCatalogo::class)->municipioDeDireccion($envio->city, $envio->state, $envio->country),
+            null,
+            null,
+        ) !== null;
     }
 
     /** 03E: el metodo guardado sigue en allowlist ∩ Payment::getPaymentMethods(). */

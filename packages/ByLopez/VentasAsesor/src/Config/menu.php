@@ -63,6 +63,13 @@ return [
         'sort' => 3,
         'icon' => '',
     ], [
+        // Control de clientes con saldo pendiente. Visible solo con la hoja cartera.morosos (asignarla en Roles).
+        'key' => 'ventas_asesor.cartera.morosos',
+        'name' => 'ventasasesor::app.menu.morosos',
+        'route' => 'admin.ventas_asesor.cartera.morosos',
+        'sort' => 5,
+        'icon' => '',
+    ], [
         // ASESOR-01: listado de asesores (view_all) o la ficha propia (view_own).
         'key' => 'ventas_asesor.asesores',
         'name' => 'ventasasesor::app.menu.asesores',

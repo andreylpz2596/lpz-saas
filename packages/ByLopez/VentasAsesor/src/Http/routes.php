@@ -12,6 +12,7 @@ use ByLopez\VentasAsesor\Http\Controllers\Admin\CotizacionController;
 use ByLopez\VentasAsesor\Http\Controllers\Admin\CreditoClienteController;
 use ByLopez\VentasAsesor\Http\Controllers\Admin\CupoCarteraController;
 use ByLopez\VentasAsesor\Http\Controllers\Admin\FacturaPedidoController;
+use ByLopez\VentasAsesor\Http\Controllers\Admin\MorososController;
 use ByLopez\VentasAsesor\Http\Controllers\Admin\GuiaPedidoController;
 use ByLopez\VentasAsesor\Http\Controllers\Admin\InicioController;
 use ByLopez\VentasAsesor\Http\Controllers\Admin\MensajesCarteraController;
@@ -91,6 +92,10 @@ Route::group(['middleware' => ['admin', NoCacheMiddleware::class], 'prefix' => c
         Route::post('pedidos/{pedido}/pagos', [PagosController::class, 'store'])
             ->whereNumber('pedido')
             ->name('admin.ventas_asesor.pedidos.pagos.store');
+        // Lectura asistida del comprobante: solo propone datos (no guarda ni registra); misma clave ACL que registrar.
+        Route::post('pedidos/{pedido}/pagos/leer-comprobante', [PagosController::class, 'leerComprobante'])
+            ->whereNumber('pedido')
+            ->name('admin.ventas_asesor.pedidos.pagos.leer');
 
         // 03G-C: API de "Nueva venta rapida". Controller delgado sobre NuevaVentaService
         // (03G-B/03G-B2); cada ruta esta autorizada en Config/acl.php bajo la MISMA clave
@@ -100,6 +105,8 @@ Route::group(['middleware' => ['admin', NoCacheMiddleware::class], 'prefix' => c
         // PAG-E: la MISMA ruta es la bandeja Cartera / Pagos (sin parametros), el detalle de un pago (`?pago=ID`) y la
         // cartera de un cliente (`?cliente=ID`). Confirmar y rechazar exigen la hoja ventas_asesor.cartera.revisar.
         Route::get('cartera', [CarteraController::class, 'index'])->name('admin.ventas_asesor.cartera.index');
+        // Control de clientes con saldo pendiente (morosos): hoja ventas_asesor.cartera.morosos; el alcance lo da view_own / view_all.
+        Route::get('cartera/morosos', [MorososController::class, 'index'])->name('admin.ventas_asesor.cartera.morosos');
         Route::post('cartera/pagos/{pago}/confirmar', [CarteraController::class, 'confirmar'])
             ->whereNumber('pago')
             ->name('admin.ventas_asesor.cartera.pagos.confirmar');

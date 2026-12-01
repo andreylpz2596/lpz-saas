@@ -77,6 +77,9 @@ class CarteraClienteController extends Controller
             'puedeReembolsar' => $tiene(AutorizacionVentasAsesor::PERMISO_CREDITO_REEMBOLSAR),
             'puedeReversar' => $tiene(AutorizacionVentasAsesor::PERMISO_CREDITO_REVERSAR),
             'puedeAbonar' => $this->autorizacion->tienePermiso($admin, AutorizacionVentasAsesor::PERMISO_CARTERA_ABONO_GENERAL),
+            // Pago de UN pedido desde la lista (mismo endpoint y regla que el detalle del pedido). La lista ya viene recortada al
+            // alcance del actor; RegistrarPagoService revalida alcance y saldo al registrar.
+            'puedeRegistrarPago' => $this->autorizacion->tienePermiso($admin, AutorizacionVentasAsesor::PERMISO_CARTERA_REGISTRAR),
             // Estado de cuenta de WhatsApp: solo con alcance «todos» y Cartera activa (el servicio vuelve a autorizar).
             'puedeMensaje' => $alcanceTotal && $ficha['cartera']->carteraActiva,
             'mediosCobro' => collect($this->medios->activos())->map(fn (array $m) => [
@@ -92,11 +95,41 @@ class CarteraClienteController extends Controller
 
     public function abonar(int $cliente, RegistrarAbonoClienteRequest $request): JsonResponse
     {
+        $actor = auth()->guard('admin')->user();
+
         try {
+            // Varias transferencias que juntas pagan el abono: un Pago por transferencia (mismo grupo), cada uno con su comprobante.
+            if ($request->esCombinado()) {
+                $combinado = $this->abonos->registrarAbonoCombinado(
+                    $actor,
+                    $cliente,
+                    $request->validated('partes'),
+                    $request->safe()->only(['fecha_pago', 'observacion']),
+                    $request->validated('distribucion'),
+                    (string) $request->input('idempotency_key'),
+                );
+
+                $pagos = array_map(function ($r) use ($actor) {
+                    $auto = app(AutoConfirmacionAdministrador::class)->despuesDeRegistrar($actor, $r->pagoId, $r->estado, $r->duplicado);
+
+                    return ['estado' => $auto['estado'], 'aviso_confirmacion' => $auto['aviso']] + $r->toArray();
+                }, $combinado['pagos']);
+
+                return response()->json([
+                    'combinado' => true,
+                    'grupo' => $combinado['grupo'],
+                    'pagos' => $pagos,
+                    'pago_id' => $pagos[0]['pago_id'] ?? null,
+                    'confirmado' => collect($pagos)->every(fn ($p) => $p['estado'] === 'confirmado'),
+                    'aviso_confirmacion' => collect($pagos)->pluck('aviso_confirmacion')->filter()->first(),
+                    'duplicado' => collect($pagos)->every(fn ($p) => $p['duplicado']),
+                ], 201);
+            }
+
             $resultado = $this->abonos->registrarAbono(
-                auth()->guard('admin')->user(),
+                $actor,
                 $cliente,
-                $request->safe()->only(['monto', 'medio_cobro', 'plataforma', 'fecha_pago', 'referencia', 'observacion']),
+                $request->safe()->only(['monto', 'medio_cobro', 'plataforma', 'fecha_pago', 'referencia', 'observacion', 'comprobante']),
                 $request->validated('distribucion'),
                 (string) $request->input('idempotency_key'),
             );

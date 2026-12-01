@@ -18,6 +18,11 @@ use Throwable;
  *
  * El texto lo interpreta ParserTextoComprobante; la confianza de cada palabra (TSV de Tesseract) sirve para marcar los
  * codigos que el OCR no ley con seguridad.
+ *
+ * v3: (1) si tras las pasadas falta la PLATAFORMA, se gira la imagen 90 grados y se busca el nombre legal de la entidad que EMITE el
+ * comprobante («Banco Davivienda S.A.», impreso en vertical en el margen); solo se completa si aparece ese nombre legal y no es
+ * la entidad que RECIBE; si no, queda «por verificar». (2) Una lectura a la vez por servidor («concurrencia»), con espera corta
+ * («espera_ocupado»); si sigue ocupado se responde «ocupado» y el registro sigue a mano.
  */
 class LectorTesseract implements ComprobanteLector
 {
@@ -45,7 +50,8 @@ class LectorTesseract implements ComprobanteLector
             throw new LecturaComprobanteException('Tesseract no esta instalado en el servidor.');
         }
 
-        $limite = microtime(true) + (int) ($this->config['tiempo_max'] ?? 120);
+        $turno = $this->ocuparTurno();
+        $limite = microtime(true) + (int) ($this->config['tiempo_max'] ?? 45);
         $temporal = tempnam(sys_get_temp_dir(), 'ccrc');
 
         try {
@@ -54,7 +60,68 @@ class LectorTesseract implements ComprobanteLector
             return $mime === 'application/pdf' ? $this->leerPdf($temporal, $limite) : $this->leerImagen($temporal, $limite, null);
         } finally {
             @unlink($temporal);
+
+            if ($turno !== null) {
+                flock($turno, LOCK_UN);
+                fclose($turno);
+            }
         }
+    }
+
+    /**
+     * Archivo de un turno. Va dentro del sitio (storage/framework), NO en /tmp: en un VPS con varios sitios /tmp es comun y el
+     * archivo creado por el usuario de un sitio no lo puede abrir el de otro (producción quedaba «ocupada» para siempre).
+     */
+    public function rutaTurno(int $plaza): string
+    {
+        $carpeta = (string) ($this->config['turnos'] ?? storage_path('framework/lector-comprobantes'));
+
+        if (! is_dir($carpeta)) {
+            @mkdir($carpeta, 0775, true);
+        }
+
+        return $carpeta.DIRECTORY_SEPARATOR."turno-{$plaza}.lock";
+    }
+
+    /**
+     * Turno de lectura: «concurrencia» lecturas simultaneas como maximo en este sitio (el OCR usa CPU y memoria). Espera hasta
+     * «espera_ocupado» segundos; despues avisa que el lector esta ocupado (el usuario completa a mano o reintenta).
+     * Si ningun archivo de turno se puede abrir (permisos), lee sin turno: un problema de la carpeta no debe bloquear la lectura.
+     *
+     * @return resource|null
+     */
+    protected function ocuparTurno()
+    {
+        $plazas = max(1, (int) ($this->config['concurrencia'] ?? 1));
+        $hasta = microtime(true) + max(0, (int) ($this->config['espera_ocupado'] ?? 15));
+
+        do {
+            $abiertos = 0;
+
+            for ($i = 1; $i <= $plazas; $i++) {
+                $f = @fopen($this->rutaTurno($i), 'c');
+
+                if ($f === false) {
+                    continue;
+                }
+
+                $abiertos++;
+
+                if (flock($f, LOCK_EX | LOCK_NB)) {
+                    return $f;
+                }
+
+                fclose($f);
+            }
+
+            if ($abiertos === 0) {
+                return null;
+            }
+
+            usleep(250_000);
+        } while (microtime(true) < $hasta);
+
+        throw new LecturaComprobanteException('El lector de comprobantes está ocupado. Completa los datos a mano o reintenta en unos segundos.');
     }
 
     // ------------------------------------------------------------------ imagen
@@ -93,7 +160,65 @@ class LectorTesseract implements ComprobanteLector
             $mejor = $mejor === null ? $borrador : $this->completar($mejor, $borrador);
         }
 
+        // v3: plataforma impresa en vertical (texto legal del emisor en el margen).
+        if ($mejor !== null && $mejor->medio === null && ($this->config['girar'] ?? true) && microtime(true) < $limite) {
+            if (($emisor = $this->emisorEnTextoGirado($archivo, $mejor->bancoDestino)) !== null) {
+                $mejor->medio = $emisor['entidad'];
+                $mejor->advertencias = array_values(array_filter($mejor->advertencias, fn ($a) => $a !== 'medio no identificado'));
+                $mejor->advertencias[] = "plataforma tomada del texto vertical «{$emisor['texto']}» (entidad que emite el comprobante); verifica";
+            }
+        }
+
         return $this->finalizar($mejor, $palabras, $pagina);
+    }
+
+    /**
+     * Gira la imagen 90 grados (en ambos sentidos) y busca el NOMBRE LEGAL de la entidad emisora («Banco Davivienda S.A.»). Exige
+     * la forma legal (Banco ... S.A. / ... S.A. Compania de Financiamiento) para no confundir con una mencion suelta, y que no sea
+     * la entidad que recibe. Devuelve null si no hay certeza (la plataforma queda por verificar).
+     *
+     * @return ?array{entidad: string, texto: string}
+     */
+    protected function emisorEnTextoGirado(string $archivo, ?string $destino): ?array
+    {
+        $crudo = function_exists('imagecreatefromstring') ? @file_get_contents($archivo) : false;
+        $img = $crudo === false ? false : @imagecreatefromstring($crudo);
+
+        if (! $img || imagesx($img) * imagesy($img) > 12_000_000) {
+            return null;
+        }
+
+        $plano = fn (?string $t) => strtolower(trim((string) preg_replace('/[^a-z0-9]+/i', ' ', (string) iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', (string) $t))));
+        $destinoPlano = $destino === null ? null : str_replace(' ', '', $plano($destino));
+
+        foreach ([-90, 90] as $angulo) {
+            $girada = imagerotate($img, $angulo, 0);
+
+            if (! $girada) {
+                continue;
+            }
+
+            $tmp = tempnam(sys_get_temp_dir(), 'ccrg');
+            imagepng($girada, $tmp);
+
+            try {
+                [$texto] = $this->ocr($tmp, 11);
+            } finally {
+                @unlink($tmp);
+            }
+
+            $t = ' '.$plano($texto).' ';
+
+            if (preg_match('/ banco ([a-z]+(?: [a-z]+){0,2}) s ?a /', $t, $m) || preg_match('/ ([a-z]+) s ?a compania de financiamiento /', $t, $m)) {
+                $entidad = $this->parser->entidad($m[1]);
+
+                if ($entidad !== null && str_replace(' ', '', $plano($entidad)) !== $destinoPlano) {
+                    return ['entidad' => $entidad, 'texto' => (str_starts_with($m[0], ' banco') ? 'Banco ' : '').$entidad.' S.A.'];
+                }
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -142,8 +267,18 @@ class LectorTesseract implements ComprobanteLector
     /** Completa SOLO los campos vacios de $base con lo que aporta $otro. */
     protected function completar(BorradorOperacion $base, BorradorOperacion $otro): BorradorOperacion
     {
-        foreach (['valor', 'fecha', 'hora', 'bancoOrigen', 'bancoDestino', 'medio', 'referencia', 'autorizacion', 'contraparte', 'remitente'] as $campo) {
+        foreach (['valor', 'fecha', 'hora', 'bancoOrigen', 'bancoDestino', 'medio', 'referencia', 'autorizacion', 'contraparte', 'remitente', 'red'] as $campo) {
             $base->{$campo} ??= $otro->{$campo};
+        }
+
+        // Candidatos (v3): se suman los de la otra pasada que no esten ya (mismo valor normalizado).
+        $vistos = array_column($base->candidatos, 'normalizado');
+
+        foreach ($otro->candidatos as $c) {
+            if (! in_array($c['normalizado'], $vistos, true)) {
+                $base->candidatos[] = $c;
+                $vistos[] = $c['normalizado'];
+            }
         }
 
         $base->advertencias = array_values(array_unique(array_merge($base->advertencias, $otro->advertencias)));

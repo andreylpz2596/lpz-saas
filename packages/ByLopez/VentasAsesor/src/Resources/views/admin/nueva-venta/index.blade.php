@@ -190,6 +190,12 @@
             :is(.dark) .nv-res-dest dt, :is(.dark) .nv-res-total dt { color: #bfdbfe; }
             :is(.dark) .nv-res-dest dd, :is(.dark) .nv-res-total dd { color: #fff; }
             :is(.dark) .nv-ico--on { color: #93c5fd; }
+            /* Fila de talla con OTRO precio (p. ej. XXL): las clases border-t-* de Tailwind no llegan al CSS compilado
+               (Tailwind no escanea ByLopez), por eso el separador va aqui. Si la fila esta en rojo por stock, manda el rojo. */
+            .nv-fila-otro-precio > td { border-top: 4px solid #fcd34d; }
+            .nv-fila-otro-precio:not(.bg-red-50) > td { background: #fffbeb; }
+            :is(.dark) .nv-fila-otro-precio > td { border-top-color: #b45309; }
+            :is(.dark) .nv-fila-otro-precio:not(.bg-red-50) > td { background: rgba(120, 53, 15, .25); }
         </style>
     @endPushOnce
 
@@ -1177,7 +1183,7 @@
                                             >
                                                 <tr
                                                     class="border-b dark:border-gray-800"
-                                                    :class="[precioCambia(matricesPorProducto[tarjeta.productId].celdas, indiceCelda) ? 'border-t-4 border-t-amber-300 dark:border-t-amber-700' : '', celda.variante.stockVendible === 0 ? 'bg-red-50 text-gray-400 dark:bg-red-950/40 dark:text-gray-500' : excedeStockVisible(tarjeta.productId, celda.variante) ? 'bg-red-50 dark:bg-red-950' : '']"
+                                                    :class="[precioCambia(matricesPorProducto[tarjeta.productId].celdas, indiceCelda) ? 'nv-fila-otro-precio' : '', celda.variante.stockVendible === 0 ? 'bg-red-50 text-gray-400 dark:bg-red-950/40 dark:text-gray-500' : excedeStockVisible(tarjeta.productId, celda.variante) ? 'bg-red-50 dark:bg-red-950' : '']"
                                                 >
                                                     <td class="py-2 text-base font-bold text-gray-900 dark:text-white">
                                                         @{{ tallaDe(celda.variante) }}
@@ -1531,7 +1537,6 @@
                                                 v-if="! modoCliente"
                                                 type="button"
                                                 class="ml-auto shrink-0 text-xs font-semibold text-blue-600 hover:underline disabled:opacity-50 dark:text-blue-300"
-                                                v-if="! modoCliente"
                                                 :disabled="ocupado || ! ventaEditable"
                                                 @click.prevent.stop="abrirFormDireccion('facturacion', dir)"
                                             >
@@ -1625,7 +1630,6 @@
                                             v-if="! modoCliente"
                                             type="button"
                                             class="ml-auto shrink-0 rounded-md border border-blue-200 px-2 py-1 text-xs font-semibold text-blue-600 hover:bg-blue-50 disabled:opacity-50 dark:border-blue-900 dark:text-blue-300 dark:hover:bg-blue-950"
-                                            v-if="! modoCliente"
                                             :disabled="ocupado || ! ventaEditable"
                                             @click.prevent.stop="abrirFormDireccion('envio', dir)"
                                         >

@@ -47,7 +47,7 @@ class CarteraController extends Controller
         if ($request->filled('comprobante')) {
             $request->validate(['pago' => ['required', 'integer', 'min:1'], 'comprobante' => ['required', 'integer', 'min:1']]);
 
-            return app(PagosController::class)->comprobante((int) $request->input('pago'), (int) $request->input('comprobante'));
+            return app(PagosController::class)->comprobante((int) $request->input('pago'), (int) $request->input('comprobante'), $request->boolean('ver'));
         }
 
         if ($request->filled('cliente')) {

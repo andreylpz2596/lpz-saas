@@ -12,7 +12,9 @@ use ByLopez\VentasAsesor\Models\Pago;
 use ByLopez\VentasAsesor\Models\PagoEvento;
 use ByLopez\VentasAsesor\Support\AutorizacionVentasAsesor;
 use Illuminate\Database\QueryException;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Webkul\User\Contracts\Admin as AdminContract;
 
 /**
@@ -76,16 +78,46 @@ class RegistrarAbonoClienteService extends RegistrarPagoService
         $this->exigirAlcanceSobre($actor, $customerId, array_keys($lineas));
 
         $huella = $this->huellaAbono($customerId, $solicitud, $lineas);
+        $archivo = ($datos['comprobante'] ?? null) instanceof UploadedFile ? $datos['comprobante'] : null;
+
+        // Como en el pago de un pedido: el comprobante forma parte de la solicitud (otro archivo = otra solicitud).
+        if ($archivo) {
+            $huella = hash('sha256', $huella.'|'.hash_file('sha256', $archivo->getRealPath()));
+        }
 
         if ($existente = $this->resolverRepeticion($mecanismo, $clave, $huella)) {
             return $this->resultadoDeAbono($existente, true);
         }
 
+        $ruta = $archivo ? $archivo->store('ventas-asesor/pagos', 'private') : null;
+
+        if ($archivo && ! $ruta) {
+            throw new \RuntimeException('No se pudo guardar el comprobante. Intenta de nuevo.');
+        }
+
+        $guardado = false;
+
         try {
-            return DB::transaction(
-                fn () => $this->abonarBajoBloqueo($actor, $customerId, $solicitud, $lineas, $clave, $huella, $mecanismo),
+            $resultado = DB::transaction(
+                function () use ($actor, $customerId, $solicitud, $lineas, $clave, $huella, $mecanismo, $ruta, $archivo) {
+                    $resultado = $this->abonarBajoBloqueo($actor, $customerId, $solicitud, $lineas, $clave, $huella, $mecanismo);
+
+                    // Misma evidencia que el pago de un pedido (se ve y se descarga desde Cartera / Pagos).
+                    if ($ruta) {
+                        PagoEvento::query()->create([
+                            'pago_id' => $resultado->pagoId, 'tipo' => TipoEventoPago::EVIDENCIA_AGREGADA->value,
+                            'actor_admin_id' => (int) $actor->id, 'mecanismo' => $mecanismo,
+                            'datos' => ['ruta' => $ruta, 'nombre' => basename($archivo->getClientOriginalName()), 'mime' => $archivo->getMimeType(), 'sha256' => hash_file('sha256', $archivo->getRealPath())],
+                        ]);
+                    }
+
+                    return $resultado;
+                },
                 self::REINTENTOS,
             );
+            $guardado = true;
+
+            return $resultado;
         } catch (QueryException $e) {
             // Carrera: otra peticion con la misma clave confirmo entre la lectura y el INSERT.
             if ($this->esClaveDuplicada($e) && ($existente = $this->resolverRepeticion($mecanismo, $clave, $huella))) {
@@ -93,7 +125,142 @@ class RegistrarAbonoClienteService extends RegistrarPagoService
             }
 
             throw $e;
+        } finally {
+            if ($ruta && ! $guardado) {
+                Storage::disk('private')->delete($ruta);
+            }
         }
+    }
+
+    /**
+     * Abono COMBINADO: varias transferencias (cada una con su plataforma, monto, referencia y comprobante) que juntas pagan
+     * una distribucion entre pedidos del cliente. Cada transferencia es un Pago propio (se confirma o rechaza por separado),
+     * todos con el mismo `grupo_pago`, y todo va en UNA transaccion: si una parte falla no queda ninguna.
+     *
+     * Reparto de cada transferencia entre los pedidos: en el orden de las partes y de los pedidos (id ascendente, el mismo
+     * orden de la distribucion), cada parte llena lo que queda de la linea en curso y sigue con la siguiente. La suma de las
+     * partes debe ser EXACTAMENTE la suma de la distribucion. Es un reparto mecanico de la misma distribucion que eligio la
+     * persona: no cambia cuanto recibe cada pedido.
+     *
+     * Las claves de idempotencia por parte se derivan de la del intento: reenviarlo no duplica nada.
+     *
+     * @param  list<array{monto: int|float|string, plataforma: string, referencia?: ?string, comprobante?: ?UploadedFile}>  $partes
+     * @param  array{fecha_pago: string, observacion?: ?string}  $comunes
+     * @param  list<array{pedido_id: int|string, monto: int|float|string}>  $distribucion
+     * @return array{grupo: string, pagos: list<ResultadoAbonoCliente>}
+     *
+     * @throws Rechazo
+     */
+    public function registrarAbonoCombinado(
+        AdminContract $actor,
+        int $customerId,
+        array $partes,
+        array $comunes,
+        array $distribucion,
+        string $idempotencyKey,
+        string $mecanismo = MecanismoCreacion::VENTAS_ASESOR->value,
+    ): array {
+        $this->exigirPermiso($actor);
+
+        $clave = trim($idempotencyKey);
+
+        if (! preg_match('/^[A-Za-z0-9._:-]{16,90}$/', $clave)) {
+            throw new Rechazo(Rechazo::CLAVE_IDEMPOTENCIA_INVALIDA, 'La clave de idempotencia debe tener entre 16 y 90 caracteres seguros.');
+        }
+
+        $partes = array_values($partes);
+
+        if (count($partes) < 2 || count($partes) > 6) {
+            throw new Rechazo(Rechazo::PAGO_COMBINADO_INVALIDO, 'Un pago combinado necesita entre dos y seis transferencias.');
+        }
+
+        $medio = $this->medios->medioParaCombinado()
+            ?? throw new Rechazo(Rechazo::PAGO_COMBINADO_INVALIDO, 'No hay un medio de cobro con plataforma activo para el pago combinado.');
+
+        // Montos de las partes en centavos (la forma exacta la vuelve a validar normalizar() en cada parte).
+        $centavosPartes = array_map(function (array $parte) {
+            $texto = trim((string) ($parte['monto'] ?? ''));
+
+            if (! preg_match('/^\d{1,10}(\.\d{1,2})?$/', $texto) || (float) $texto <= 0) {
+                throw new Rechazo(Rechazo::MONTO_INVALIDO, 'Cada transferencia debe tener un monto mayor que cero, con maximo dos decimales.');
+            }
+
+            return (int) round((float) $texto * 100);
+        }, $partes);
+
+        $totalPartes = array_sum($centavosPartes);
+        $lineas = $this->normalizarDistribucion($distribucion, number_format($totalPartes / 100, 2, '.', ''));
+        $repartos = $this->repartirEntrePartes($centavosPartes, $lineas);
+        $grupo = 'cmb-'.substr(hash('sha256', $mecanismo.'|abono|'.$clave), 0, 32);
+        $archivosNuevos = [];
+
+        try {
+            return DB::transaction(function () use ($actor, $customerId, $partes, $repartos, $comunes, $clave, $mecanismo, $grupo, $medio, &$archivosNuevos) {
+                $resultados = [];
+
+                foreach ($partes as $i => $parte) {
+                    $resultado = $this->registrarAbono($actor, $customerId, [
+                        'monto' => number_format(array_sum(array_column($repartos[$i], 'centavos')) / 100, 2, '.', ''),
+                        'medio_cobro' => $medio,
+                        'plataforma' => $parte['plataforma'] ?? null,
+                        'referencia' => $parte['referencia'] ?? null,
+                        'comprobante' => $parte['comprobante'] ?? null,
+                        'fecha_pago' => $comunes['fecha_pago'] ?? '',
+                        'observacion' => $comunes['observacion'] ?? null,
+                        'grupo_pago' => $grupo,
+                    ], array_map(fn ($l) => ['pedido_id' => $l['pedido_id'], 'monto' => number_format($l['centavos'] / 100, 2, '.', '')], $repartos[$i]), $clave.'-p'.($i + 1), $mecanismo);
+
+                    if (! $resultado->duplicado && ($parte['comprobante'] ?? null)) {
+                        $archivosNuevos[] = PagoEvento::query()->where('pago_id', $resultado->pagoId)
+                            ->where('tipo', TipoEventoPago::EVIDENCIA_AGREGADA->value)->first()?->datos['ruta'] ?? null;
+                    }
+
+                    $resultados[] = $resultado;
+                }
+
+                return ['grupo' => $grupo, 'pagos' => $resultados];
+            });
+        } catch (\Throwable $e) {
+            Storage::disk('private')->delete(array_filter($archivosNuevos));
+
+            throw $e;
+        }
+    }
+
+    /**
+     * Reparte la distribucion (order_id => monto, id ascendente) entre las partes, en orden. Centavos enteros.
+     *
+     * @param  list<int>  $centavosPartes
+     * @param  array<int, string>  $lineas
+     * @return list<list<array{pedido_id: int, centavos: int}>>
+     */
+    protected function repartirEntrePartes(array $centavosPartes, array $lineas): array
+    {
+        $pendientes = [];
+
+        foreach ($lineas as $orderId => $monto) {
+            $pendientes[] = ['pedido_id' => (int) $orderId, 'centavos' => (int) round((float) $monto * 100)];
+        }
+
+        $repartos = [];
+        $l = 0;
+
+        foreach ($centavosPartes as $i => $resta) {
+            $repartos[$i] = [];
+
+            while ($resta > 0 && isset($pendientes[$l])) {
+                $toma = min($resta, $pendientes[$l]['centavos']);
+                $repartos[$i][] = ['pedido_id' => $pendientes[$l]['pedido_id'], 'centavos' => $toma];
+                $pendientes[$l]['centavos'] -= $toma;
+                $resta -= $toma;
+
+                if ($pendientes[$l]['centavos'] === 0) {
+                    $l++;
+                }
+            }
+        }
+
+        return $repartos;
     }
 
     /**
@@ -117,6 +284,7 @@ class RegistrarAbonoClienteService extends RegistrarPagoService
             'monto' => $s['monto'],
             'medio_cobro' => $s['medio_cobro'],
             'plataforma' => $s['plataforma'],
+            'grupo_pago' => $s['grupo_pago'] ?? null,
             'fecha_pago' => $s['fecha_pago'],
             'referencia' => $s['referencia'],
             'referencia_normalizada' => $s['referencia_normalizada'],

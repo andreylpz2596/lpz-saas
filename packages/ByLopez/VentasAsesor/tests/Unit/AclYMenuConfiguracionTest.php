@@ -13,7 +13,7 @@ uses(TestCase::class);
 test('la ACL del paquete se fusiona sin reemplazar la de Bagisto ni la de otros paquetes', function () {
     $claves = collect(config('acl'))->pluck('key')->all();
 
-    expect(va01_clavesAcl())->toHaveCount(61)
+    expect(va01_clavesAcl())->toHaveCount(62)
         ->and($claves)->toContain('dashboard')
         ->and($claves)->toContain('sales.orders.view')
         ->and($claves)->toContain('corte_confeccion');
@@ -58,6 +58,7 @@ test('el arbol ACL del modulo es exactamente el definido para VentasAsesor', fun
         'ventas_asesor.cartera',
         'ventas_asesor.cartera.view_own',
         'ventas_asesor.cartera.view_all',
+        'ventas_asesor.cartera.morosos',
         'ventas_asesor.cartera.registrar',
         'ventas_asesor.cartera.abono_general',
         'ventas_asesor.cartera.revisar',
@@ -143,6 +144,7 @@ test('el menu del paquete tiene un nodo raiz y solo hijos con clave ACL existent
         'ventas_asesor.operar_como_asesor',
         'ventas_asesor.pedidos',
         'ventas_asesor.cartera',
+        'ventas_asesor.cartera.morosos',
         'ventas_asesor.asesores',
         'ventas_asesor.comisiones',
         'ventas_asesor.pedidos.create',
@@ -257,7 +259,7 @@ test('03G-C: la API de "nueva venta rapida" la autoriza el mismo permiso que Bor
     }
 
     // No se duplico ninguna clave del modulo para lograrlo (las pruebas de conteo/arbol arriba lo exigen).
-    expect(va01_clavesAcl())->toHaveCount(61);
+    expect(va01_clavesAcl())->toHaveCount(62);
 });
 
 test('las claves del servicio existen en la ACL y ninguna clave usa guiones', function () {
