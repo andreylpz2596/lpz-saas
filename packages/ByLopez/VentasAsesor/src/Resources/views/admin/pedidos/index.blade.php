@@ -864,6 +864,12 @@
                                     @if ($saldoVisible($pedido))
                                         <span class="va-saldo">@lang('ventasasesor::app.pedidos.resumen.saldo') {{ \ByLopez\Logistica\Support\Moneda::formatear($pedido->saldo) }}</span>
                                     @endif
+
+                                    @if (isset($cobrables[(int) $pedido->id]))
+                                        <div class="mt-1">
+                                            @include('ventasasesor::admin.pedidos.boton-registrar-pago', ['pedidoId' => $pedido->id, 'numero' => $pedido->increment_id, 'saldo' => $pedido->saldo])
+                                        </div>
+                                    @endif
                                 </div>
                             </td>
 
@@ -945,6 +951,12 @@
                             @if ($saldoVisible($pedido))
                                 <span class="va-saldo">@lang('ventasasesor::app.pedidos.resumen.saldo') {{ \ByLopez\Logistica\Support\Moneda::formatear($pedido->saldo) }}</span>
                             @endif
+
+                            @if (isset($cobrables[(int) $pedido->id]))
+                                <div class="mt-1">
+                                    @include('ventasasesor::admin.pedidos.boton-registrar-pago', ['pedidoId' => $pedido->id, 'numero' => $pedido->increment_id, 'saldo' => $pedido->saldo])
+                                </div>
+                            @endif
                         </div>
 
                         <div class="va-stack">
@@ -1016,5 +1028,18 @@
             'urlOpciones' => route('admin.ventas_asesor.pedidos.mensajes.opciones', ['pedido' => '__ID__']),
             'urlMensaje' => route('admin.ventas_asesor.pedidos.mensajes.mensaje', ['pedido' => '__ID__', 'clave' => '__CLAVE__']),
         ])
+
+        {{-- «Registrar pago» desde el listado: UN modal para toda la pagina (el mismo del detalle), abierto por el boton de cada
+             fila/tarjeta. Solo se monta si hay al menos un pedido cobrable para este usuario. --}}
+        @if (! empty($cobrables))
+            <v-registrar-pago
+                escuchar
+                :medios='@json($mediosCobro)'
+                :plataformas='@json($plataformasTransferencia)'
+                :textos='@json(trans('ventasasesor::app.cartera'))'
+            ></v-registrar-pago>
+
+            @include('ventasasesor::admin.cartera.registrar-pago')
+        @endif
     </div>
 </x-admin::layouts>

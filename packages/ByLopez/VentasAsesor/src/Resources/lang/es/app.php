@@ -543,6 +543,8 @@ return [
             'fuera' => 'Este pedido no está en Cartera (anterior a la fecha de corte o en un estado que no genera saldo).',
             'revision' => 'Este pedido requiere revisión antes de aplicarle pagos.',
             'sin-saldo' => 'Sin saldo pendiente.',
+            'boton-pago' => 'Registrar pago',
+            'boton-pago-ayuda' => 'Registrar pago del pedido #:numero (saldo :saldo)',
             'pagos-titulo' => 'Pagos registrados',
             'pagos-ref' => 'Ref.',
             'pagos-sin-referencia' => 'Sin referencia',

@@ -543,6 +543,8 @@ return [
             'fuera' => 'This order is not in Receivables (before the cutoff date or in a state that creates no balance).',
             'revision' => 'This order needs review before payments can be applied.',
             'sin-saldo' => 'No outstanding balance.',
+            'boton-pago' => 'Record payment',
+            'boton-pago-ayuda' => 'Record a payment for order #:numero (balance :saldo)',
             'pagos-titulo' => 'Registered payments',
             'pagos-ref' => 'Ref.',
             'pagos-sin-referencia' => 'No reference',
