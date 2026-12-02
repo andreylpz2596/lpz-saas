@@ -15,7 +15,7 @@ use ByLopez\CorteConfeccion\Support\Dinero;
  */
 class ParserTextoComprobante
 {
-    public const VERSION = '3';
+    public const VERSION = '3.1';
 
     /** Etiquetas del importe transferido (se prueban en este orden). */
     protected const ETIQUETAS_VALOR = ['usted envio', 'valor de venta', 'valor enviado', 'valor transferido', 'valor pagado', 'valor de la transferencia', 'cuanto', 'valor', 'monto', 'importe', 'total'];
@@ -266,10 +266,32 @@ class ParserTextoComprobante
         }
 
         if (! $encontrados) {
-            return [null, false, false];
+            return $this->valorEnFrase($lineas);
         }
 
         return [$encontrados[0], true, count(array_unique($encontrados)) > 1];
+    }
+
+    /**
+     * v3.1: importe dentro de una frase de notificacion (correo o SMS del banco), p. ej. Bancolombia: «recibiste un pago de NOMBRE
+     * por $366,000.00 en tu cuenta…». Solo con un verbo de la operacion (recibiste, enviaste, transferiste, pagaste, te enviaron, pago
+     * de, transferencia de) seguido de «por» + simbolo de moneda; nunca saldos ni costos. Si hay dos importes distintos asi, se avisa.
+     *
+     * @param  list<string>  $lineas
+     * @return array{0: ?string, 1: bool, 2: bool}
+     */
+    protected function valorEnFrase(array $lineas): array
+    {
+        $texto = implode(' ', $lineas);
+        $patron = '/\b(?:recibiste|enviaste|transferiste|pagaste|te\s+enviaron|te\s+envi[oó]|pago\s+de|transferencia\s+de)\b[^$]{0,120}?\bpor\s+((?:\$|COP)\s?\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{1,2})?|(?:\$|COP)\s?\d+(?:[.,]\d{1,2})?)(?!\d)/iu';
+
+        if (! preg_match_all($patron, $texto, $m)) {
+            return [null, false, false];
+        }
+
+        $valores = array_values(array_filter(array_map(fn ($c) => $this->importeDe($c)[0] ?? null, $m[1])));
+
+        return $valores ? [$valores[0], true, count(array_unique($valores)) > 1] : [null, false, false];
     }
 
     /** @return ?array{0: string, 1: bool} */
@@ -821,13 +843,19 @@ class ParserTextoComprobante
 
         // Sin etiqueta legible (el OCR a veces pierde la palabra «Fecha»): primera linea que sea una fecha completa.
         if ($fecha === null) {
-            foreach ($lineas as $l) {
+            foreach ($lineas as $i => $l) {
                 $f = $this->fecha($l);
 
                 if ($f !== null) {
                     $fecha = $f;
                     $hora = $this->hora($l);
                     $origen = $l;
+
+                    // v3.1: «…el 02/12/2026 a las» / «08:52.»: el texto del correo partio la hora a la linea siguiente.
+                    if ($hora === null && isset($lineas[$i + 1]) && preg_match('/\b(?:a\s+las?|hora:?)\s*$/iu', $l)) {
+                        $hora = $this->hora($lineas[$i + 1]);
+                    }
+
                     break;
                 }
             }
