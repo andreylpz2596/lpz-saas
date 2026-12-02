@@ -193,4 +193,17 @@ $ * * *",
         'v2_fallaba' => ['medio', 'destino'],
         'debe_avisar' => 'fecha no legible',
     ],
+    'bancolombia_correo_pago_recibido_llave' => [
+        'formato' => 'Bancolombia · correo «Todo salió bien con tus movimientos»: pago recibido a una llave (Bre-B); el valor va DENTRO de la frase, en formato $366,000.00, y la hora queda en la línea siguiente a «a las»; sin referencia (la llave, la cuenta *NNNN y la línea 01 8000 no lo son)',
+        'texto' => "~ Bancolombia\niListo!\nTodo salio bien con tus\nmovimientos\nBancolombia: Comercio Prueba, recibiste un pago de PERSONA FICTICIA OCHO\nPOR APELLIDO por \$366,000.00 en tu cuenta\n*1234 conectado a la llave 0011223344 el 02/12/2026 a las\n08:52. Con Ilaves esde una y gratis. Dudas al\n018000912345.\nPara que enviar plata siempre sea un\néxito, estos consejos de seguridad:\ne éDebes digitar el valor? Confirma que esté bien.\ne Este proceso de eleccién de llaves es diferente al\nque operará con Bre-B, el Sistema de Pagos",
+        'esperado' => ['medio' => 'Bancolombia', 'valor' => '366000.00', 'fecha' => '2026-12-02', 'hora' => '08:52', 'referencia' => null, 'red' => 'Bre-B'],
+        'v2_fallaba' => ['valor', 'hora'],
+        'debe_avisar' => 'referencia ilegible',
+    ],
+    'bancolombia_sms_transferencia_enviada' => [
+        'formato' => 'Bancolombia · SMS de transferencia enviada: valor en la frase con punto de miles; el saldo de la misma frase NO es el valor',
+        'texto' => "Bancolombia: Transferiste por \$1.250.000 desde tu cuenta *5678 a la cuenta *9012 el 15/11/2026 a las 14:05. Tu saldo es \$3.400.000",
+        'esperado' => ['medio' => 'Bancolombia', 'valor' => '1250000.00', 'fecha' => '2026-11-15', 'hora' => '14:05'],
+        'v2_fallaba' => ['valor'],
+    ],
 ];
