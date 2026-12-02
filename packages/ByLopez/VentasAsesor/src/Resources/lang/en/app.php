@@ -510,6 +510,7 @@ return [
             'nequi' => 'Nequi',
             'bancolombia' => 'Bancolombia',
             'davivienda' => 'Davivienda',
+            'daviplata' => 'DaviPlata',
         ],
 
         'medios' => [

@@ -182,3 +182,16 @@ test('lectura REAL con OCR local: un comprobante dibujado se autocompleta (se om
     expect($r->json('lectura'))->toMatchArray(['monto' => '88500', 'fecha' => '2026-10-12', 'plataforma' => 'nequi', 'referencia' => 'M07721456']);
     @unlink($ruta);
 });
+
+test('DaviPlata es su propia plataforma: un «Pasaste Plata a otro DaviPlata» la propone y no se confunde con Davivienda', function () {
+    $admin = pagb_asesor(PAGI_PERMISOS);
+    $pedido = pagb_pedido(pagb_cliente(), 500000);
+    pagi_lector(true, new BorradorOperacion(valor: '343100.00', fecha: '2026-11-28', medio: 'DaviPlata', bancoOrigen: 'DaviPlata', autorizacion: '800002'));
+
+    $r = pagi_enviar($this, $admin, $pedido->id, pagi_png())->assertOk();
+
+    expect($r->json('lectura.plataforma'))->toBe('daviplata')->and($r->json('lectura.referencia'))->toBe('800002');
+
+    pagi_lector(true, new BorradorOperacion(valor: '45000.00', fecha: '2026-09-16', medio: 'Davivienda', referencia: 'D-1'));
+    expect(pagi_enviar($this, $admin, $pedido->id, pagi_png())->assertOk()->json('lectura.plataforma'))->toBe('davivienda');
+});
