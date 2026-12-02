@@ -91,6 +91,7 @@ return [
             'nequi' => ['etiqueta' => 'ventasasesor::app.cartera.plataformas.nequi', 'activo' => true],
             'bancolombia' => ['etiqueta' => 'ventasasesor::app.cartera.plataformas.bancolombia', 'activo' => true],
             'davivienda' => ['etiqueta' => 'ventasasesor::app.cartera.plataformas.davivienda', 'activo' => true],
+            'daviplata' => ['etiqueta' => 'ventasasesor::app.cartera.plataformas.daviplata', 'activo' => true],
         ],
 
         'medios_cobro' => [
