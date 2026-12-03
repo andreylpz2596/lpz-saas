@@ -236,6 +236,12 @@ test('P3 un administrador sin cliente vinculado que abre el autoservicio ve «si
     $rol = DB::table('roles')->insertGetId(['name' => 'CF3 todo '.uniqid(), 'description' => 'prueba', 'permission_type' => 'all', 'permissions' => json_encode([]), 'created_at' => now(), 'updated_at' => now()]);
     $admin = Admin::query()->create(['name' => 'CF3 admin', 'email' => 'cf3-admin-'.uniqid().'@example.test', 'password' => bcrypt('x'), 'role_id' => $rol, 'status' => 1]);
 
+    \Illuminate\Support\Facades\Log::spy();
+
     $this->actingAs($admin, 'admin')->get(route('admin.autoservicio.pantalla'))->assertStatus(403);
     $this->actingAs($admin, 'admin')->get(route('admin.autoservicio.pedidos.index'))->assertStatus(403);
+
+    // Es un acceso negado esperado: queda como linea informativa, no como ERROR con traza en el log.
+    \Illuminate\Support\Facades\Log::shouldHaveReceived('info')->with('autoservicio: acceso no disponible', \Mockery::on(fn ($c) => $c['codigo'] === 'sin_vinculo'));
+    \Illuminate\Support\Facades\Log::shouldNotHaveReceived('error');
 });
