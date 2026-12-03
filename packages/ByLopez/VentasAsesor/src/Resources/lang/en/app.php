@@ -124,6 +124,7 @@ return [
         'pagar' => 'Pay',
         'cartera' => 'Receivables',
         'morosos' => 'View overdue customers (receivables control)',
+        'comprobantes-liberar' => 'Release an already used receipt (administrator)',
         'registrar-pago' => 'Register payment',
         'abono-general' => 'General payment',
         'revisar-pagos' => 'Review payments',
@@ -760,6 +761,14 @@ return [
             'hora' => 'Payment time',
             'hora-ayuda' => 'Without a reference, the receipt time is what identifies the transfer.',
             'hora-requerida' => 'Without a reference, enter the payment time shown on the receipt.',
+            'dup-verificando' => 'Checking whether this payment already exists…',
+            'dup-titulo-bloquea' => '🔴 Duplicate payment detected',
+            'dup-titulo-posible' => '⚠ Possible duplicate payment',
+            'dup-varios' => ':n similar payments found',
+            'dup-pago' => 'Payment',
+            'dup-referencia' => 'Ref.',
+            'dup-ver-pago' => 'View existing payment',
+            'dup-no-puedes' => 'You cannot register this payment again.',
             'lectura-sin-campos' => 'No data could be read. Fill in the payment by looking at the receipt.',
             'lectura-fallo' => 'The receipt could not be read. Fill in the data by hand or try again.',
             'lectura-espera' => 'Wait for the receipt reading to finish.',
@@ -1000,5 +1009,25 @@ return [
     'sesion' => [
         'pagina-expirada' => 'The page had expired. Please try again.',
         'ingresando' => 'Signing in…',
+    ],
+    // Registro global de comprobantes financieros (ComprobanteFinancieroService).
+    'comprobantes' => [
+      'ambitos' => 
+      [
+        'ingreso_cliente' => 'Customer payment',
+        'recaudo_transportadora' => 'Carrier collection',
+        'reembolso_cliente' => 'Customer refund',
+        'abono_asesora' => 'Advisor payment',
+        'pago_taller' => 'Workshop payment',
+        'pago_cortador' => 'Cutter payment',
+        'prestamo' => 'Loan to provider',
+        'devolucion_prestador' => 'Provider refund',
+      ],
+      'titulo' => '🔴 Receipt already used',
+      'otra' => 'This receipt is already registered in another financial operation.',
+      'ver' => 'View operation',
+      'liberar' => 'Release receipt (administrator)',
+      'liberar-motivo' => 'Reason for the release (at least 10 characters):',
+      'no-puedes' => 'You cannot use this receipt again.',
     ],
 ];

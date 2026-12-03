@@ -135,8 +135,9 @@ class LecturaComprobantePagoService
     }
 
     /**
-     * Pagos YA registrados con la misma referencia (aviso, no bloqueo: el servidor sigue aplicando sus reglas). Solo los que el actor
-     * puede ver segun su alcance de cartera, y con datos minimos.
+     * Pagos YA registrados con la referencia leida, segun el detector central (DetectorPagoDuplicadoService): no hay otra copia de
+     * las reglas aqui. Es solo un adelanto: el formulario consulta el detector completo (con el archivo, el monto y la fecha finales)
+     * y el registro vuelve a decidir con el cerrojo tomado.
      *
      * @return list<array<string, mixed>>
      */
@@ -145,20 +146,26 @@ class LecturaComprobantePagoService
         $referencia = MediosCobro::normalizarReferencia($b->referencia ?? $b->autorizacion);
         $hora = self::horaCorta($b->hora);
 
-        $consulta = DB::table('bylopez_va_pagos as p')->whereNotIn('p.estado', ['rechazado', 'reversado']);
+        // Con referencia: el detector central decide (misma regla que el registro).
+        if ($referencia !== null && strlen($referencia) >= 4) {
+            $r = app(DetectorPagoDuplicadoService::class)->detectar(['referencia' => $referencia]);
 
-        if ($referencia !== null && strlen($referencia) >= 5) {
-            $por = 'referencia';
-            $consulta->where('p.referencia_normalizada', $referencia);
-        } elseif ($b->valor !== null && $b->fecha !== null && $hora !== null) {
-            // Sin referencia (p. ej. pago recibido a una llave): mismo valor, mismo dia y misma hora del comprobante.
-            $por = 'hora';
-            $consulta->where('p.monto', number_format((float) $b->valor, 2, '.', ''))
-                ->where('p.fecha_pago', $b->fecha)
-                ->where('p.hora_pago', $hora.':00');
-        } else {
+            // Misma forma de respuesta de siempre (monto como texto sin decimales sobrantes).
+            return array_map(fn ($c) => [
+                'pago_id' => $c['pago_id'], 'fecha' => $c['fecha'], 'estado' => $c['estado'], 'hora' => null, 'por' => 'referencia',
+                'monto' => rtrim(rtrim(number_format((float) $c['monto'], 2, '.', ''), '0'), '.'),
+            ], $r['coincidencias']);
+        }
+
+        // Sin referencia (p. ej. pago recibido a una llave): mismo valor, mismo dia y misma hora del comprobante. Solo avisa.
+        if ($b->valor === null || $b->fecha === null || $hora === null) {
             return [];
         }
+
+        $consulta = DB::table('bylopez_va_pagos as p')->whereNotIn('p.estado', ['rechazado', 'reversado'])
+            ->where('p.monto', number_format((float) $b->valor, 2, '.', ''))
+            ->where('p.fecha_pago', $b->fecha)
+            ->where('p.hora_pago', $hora.':00');
 
         return $this->alcance->restringir($consulta, $actor)
             ->orderByDesc('p.id')->limit(3)
@@ -169,7 +176,7 @@ class LecturaComprobantePagoService
                 'hora' => self::horaCorta($f->hora_pago),
                 'monto' => rtrim(rtrim(number_format((float) $f->monto, 2, '.', ''), '0'), '.'),
                 'estado' => (string) $f->estado,
-                'por' => $por,
+                'por' => 'hora',
             ])->all();
     }
 

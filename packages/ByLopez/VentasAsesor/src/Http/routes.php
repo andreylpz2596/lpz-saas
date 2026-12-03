@@ -96,6 +96,9 @@ Route::group(['middleware' => ['admin', NoCacheMiddleware::class], 'prefix' => c
         Route::post('pedidos/{pedido}/pagos/leer-comprobante', [PagosController::class, 'leerComprobante'])
             ->whereNumber('pedido')
             ->name('admin.ventas_asesor.pedidos.pagos.leer');
+        // Vista previa de pagos duplicados (comprobante, referencia, monto/fecha): solo informa; el registro decide. Clave ACL de registrar.
+        Route::post('cartera/pagos/duplicados', [PagosController::class, 'duplicados'])
+            ->name('admin.ventas_asesor.cartera.pagos.duplicados');
 
         // 03G-C: API de "Nueva venta rapida". Controller delgado sobre NuevaVentaService
         // (03G-B/03G-B2); cada ruta esta autorizada en Config/acl.php bajo la MISMA clave
@@ -129,6 +132,10 @@ Route::group(['middleware' => ['admin', NoCacheMiddleware::class], 'prefix' => c
         Route::get('cartera/credito/{movimiento}/comprobante', [CreditoClienteController::class, 'comprobante'])->whereNumber('movimiento')->name('admin.ventas_asesor.cartera.credito.comprobante');
         Route::post('cartera/credito/aplicar', [CreditoClienteController::class, 'aplicar'])->name('admin.ventas_asesor.cartera.credito.aplicar');
         Route::post('cartera/credito/reembolsar', [CreditoClienteController::class, 'reembolsar'])->name('admin.ventas_asesor.cartera.credito.reembolsar');
+        // Vista previa del comprobante del reembolso (registro global de comprobantes). Misma clave ACL del reembolso.
+        Route::post('cartera/credito/comprobante-verificar', [CreditoClienteController::class, 'verificarComprobante'])->name('admin.ventas_asesor.cartera.credito.comprobante_verificar');
+        // Liberacion administrativa de un comprobante financiero (hoja propia + administrador designado; nada se borra).
+        Route::post('cartera/comprobantes/liberar', [\ByLopez\VentasAsesor\Http\Controllers\Admin\ComprobantesController::class, 'liberar'])->name('admin.ventas_asesor.cartera.comprobantes.liberar');
         Route::post('cartera/credito/{movimiento}/reversar', [CreditoClienteController::class, 'reversar'])->whereNumber('movimiento')->name('admin.ventas_asesor.cartera.credito.reversar');
         Route::post('cartera/credito/ajustes', [CreditoClienteController::class, 'ajustar'])->name('admin.ventas_asesor.cartera.credito.ajustar');
         Route::post('cartera/credito/ajustes/{ajuste}/reversar', [CreditoClienteController::class, 'reversarAjuste'])->whereNumber('ajuste')->name('admin.ventas_asesor.cartera.credito.ajuste_reversar');

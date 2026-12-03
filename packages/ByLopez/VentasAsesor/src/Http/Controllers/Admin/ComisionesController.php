@@ -216,6 +216,15 @@ class ComisionesController extends Controller
      * ningun pago: solo el formulario confirmado (`abonos.store`) lo hace. Si la lectura falla o no esta disponible, el archivo queda
      * guardado y el formulario se diligencia a mano.
      */
+    /** @return array{bloquea: bool, mensaje: ?string, coincidencias: list<array<string, mixed>>} */
+    protected function comprobanteGlobal($actor, string $sha): array
+    {
+        $central = app(\ByLopez\VentasAsesor\Services\Comprobantes\ComprobanteFinancieroService::class);
+        $otros = collect($central->verificar([$sha], $central::ABONO_ASESORA)['coincidencias'])->where('ambito', '!=', $central::ABONO_ASESORA)->values()->all();
+
+        return ['bloquea' => $otros !== [], 'mensaje' => $otros ? $central->mensajePara($actor, $otros[0]) : null, 'coincidencias' => $central->presentar($actor, $otros)];
+    }
+
     public function leerSoporte(int $liquidacion, Request $request): JsonResponse
     {
         try {
@@ -255,6 +264,9 @@ class ComisionesController extends Controller
                     'archivo_repetido' => array_map(fn (array $c) => ['abono' => $c['movimiento_id'] ?? null, 'fecha' => $c['fecha'] ?? null, 'valor' => $c['valor'] ?? null, 'estado' => $c['estado_movimiento'] ?? null], $analisis['archivo_repetido']),
                 ],
                 'aviso' => 'La lectura es una ayuda: no verifica la autenticidad del comprobante ni confirma el movimiento en el banco. Revisa cada dato contra el archivo.',
+                // Registro GLOBAL: si este archivo ya respalda dinero de OTRO modulo (pago de cliente, reembolso, prestadores), no
+                // puede respaldar un pago a asesora. Dentro de comisiones decide la regla de operacion de arriba (puede ser el mismo pago).
+                'comprobante_global' => $this->comprobanteGlobal($actor, (string) $soporte->sha256),
             ]);
         } catch (Invalida $e) {
             return response()->json(['error' => $e->getMessage(), 'codigo' => $e->codigo], $e->codigo === Invalida::SIN_PERMISO ? 403 : 422);

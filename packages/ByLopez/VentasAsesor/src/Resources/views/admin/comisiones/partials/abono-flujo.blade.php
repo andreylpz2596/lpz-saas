@@ -10,6 +10,7 @@
         'leyendo' => $tx('leyendo'), 'cargar' => $tx('cargar'), 'sin_lectura' => $tx('sin-lectura'), 'no_detectado' => $tx('no-detectado'), 'dudoso' => $tx('dudoso'),
         'archivo_repetido' => $tx('archivo-repetido'), 'duplicado' => $tx('duplicado'), 'posible' => $tx('posible'), 'destinatario' => $tx('destinatario'),
         'error' => $tx('error'), 'coincidencia' => $tx('coincidencia'), 'aviso' => $tx('aviso-lectura'),
+        'global_titulo' => trans('ventasasesor::app.comprobantes.titulo'), 'global_no_puedes' => trans('ventasasesor::app.comprobantes.no-puedes'),
     ];
 @endphp
 
@@ -209,13 +210,23 @@
                             aviso(esc(T.archivo_repetido) + '<br>' + lista(dup.archivo_repetido));
                             $('[data-bloque-misma]').hidden = false;
                         }
+
+                        // Registro global: el archivo ya respalda dinero de OTRO modulo → no se puede usar aqui (el servidor tambien lo bloquea).
+                        var g = j.comprobante_global || {};
+                        if (g.bloquea) {
+                            var detalle = (g.coincidencias || []).map(function (x) { return x.visible ? esc(x.tipo + ' · ' + (x.etiqueta || '') + ' · ' + (x.fecha || '') + (x.monto ? ' · $ ' + Number(x.monto).toLocaleString('es-CO') : '') + (x.estado ? ' · ' + x.estado : '')) : esc(x.mensaje); }).join('<br>');
+                            aviso('<strong data-comprobante-global="bloquea">' + esc(T.global_titulo) + '</strong><br>' + esc(g.mensaje || '') + (detalle ? '<br>' + detalle : ''));
+                            var b = $('[data-registrar]'); if (b) { b.disabled = true; b.title = T.global_no_puedes; }
+                        }
                     }
 
                     // Doble clic: el boton se bloquea al enviar (el servidor ademas es idempotente por clave y por operacion).
                     form.addEventListener('submit', function () { var b = $('[data-registrar]'); setTimeout(function () { b.disabled = true; }, 0); });
                 }
 
-                document.querySelectorAll('[data-abono-flujo]').forEach(iniciar);
+                // Bagisto monta Vue en window «load» y REEMPLAZA el DOM del panel: enganchar antes deja los escuchadores en nodos que ya no
+                // existen (la carga del comprobante no hacia nada en la pantalla real). Se inicia despues del montaje.
+                window.addEventListener('load', function () { setTimeout(function () { document.querySelectorAll('[data-abono-flujo]').forEach(iniciar); }, 0); });
             })();
         </script>
     @endPushOnce

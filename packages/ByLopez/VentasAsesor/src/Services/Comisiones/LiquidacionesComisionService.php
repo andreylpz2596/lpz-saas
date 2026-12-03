@@ -4,6 +4,7 @@ namespace ByLopez\VentasAsesor\Services\Comisiones;
 
 use Brick\Math\BigDecimal;
 use ByLopez\VentasAsesor\Exceptions\OperacionComisionInvalidaException as Invalida;
+use ByLopez\VentasAsesor\Services\Comprobantes\ComprobanteFinancieroService;
 use ByLopez\VentasAsesor\Models\ComisionAbono;
 use ByLopez\VentasAsesor\Models\ComisionAjuste;
 use ByLopez\VentasAsesor\Models\ComisionIncidencia;
@@ -252,9 +253,12 @@ class LiquidacionesComisionService
         $operacion = $this->operacion($medio, $referencia, $fecha->toDateString(), $monto, $datos['operacion_valor'] ?? null);
         $trazabilidad = $soporte === null ? [null, null] : $this->trazabilidad($soporte, $operacion['valor'], $fecha->toDateString(), $medio, $referencia);
         $cerrojo = $operacion['huella'] === null ? null : $this->cerrojoOperacion($operacion['huella']);
+        // El mismo ARCHIVO pasa por el registro GLOBAL de comprobantes (mismo cerrojo que Cartera, credito y prestadores).
+        $sha = $archivo['sha256'] ?? null;
+        $central = app(ComprobanteFinancieroService::class);
 
         try {
-            return DB::transaction(function () use ($actor, $liquidacionId, $monto, $fecha, $datos, $archivo, $clave, $soporte, $medio, $referencia, $operacion, $trazabilidad) {
+            return $this->traducirComprobante(fn () => $central->conCerrojo([$sha], fn () => DB::transaction(function () use ($central, $actor, $liquidacionId, $monto, $fecha, $datos, $archivo, $clave, $soporte, $medio, $referencia, $operacion, $trazabilidad, $sha) {
                 $liq = $this->bloquear($liquidacionId);
 
                 if ($liq->estado !== ComisionLiquidacion::APROBADA) {
@@ -272,6 +276,9 @@ class LiquidacionesComisionService
                 }
 
                 $this->exigirOperacionNoRepetida($operacion, $monto, $soporte?->id, ! empty($datos['confirmar_misma_operacion']));
+                // Misma operacion (misma huella) = mismo movimiento; sin referencia, la confirmacion explicita vale solo entre pagos a asesoras.
+                $movimiento = $operacion['huella'] !== null ? 'comision_op:'.$operacion['huella'] : null;
+                $central->exigirLibre([$sha], ComprobanteFinancieroService::ABONO_ASESORA, $actor, ['liquidacion_id' => $liq->id], $movimiento, $operacion['huella'] === null && ! empty($datos['confirmar_misma_operacion']));
 
                 $abono = ComisionAbono::query()->create([
                     'liquidacion_id' => $liq->id,
@@ -293,9 +300,10 @@ class LiquidacionesComisionService
                 ] + $this->columnasDeOperacion($soporte, $operacion, $trazabilidad));
 
                 $this->aplicaciones->aplicarAbono($liq, $abono);
+                $central->registrar($sha, ComprobanteFinancieroService::ABONO_ASESORA, (int) $abono->id, $movimiento ?? 'comision_abono:'.$abono->id, (int) $actor->id);
 
                 return $abono;
-            });
+            })));
         } catch (Throwable $e) {
             // Solo se borra el archivo que ESTA llamada subio; el de un soporte cargado antes se conserva.
             if ($subioArchivo) {
@@ -305,6 +313,16 @@ class LiquidacionesComisionService
             throw $e;
         } finally {
             $cerrojo !== null && $this->soltarCerrojo($cerrojo);
+        }
+    }
+
+    /** Traduce el rechazo del registro global de comprobantes al de comisiones (mismos contratos del modulo). */
+    protected function traducirComprobante(callable $accion): mixed
+    {
+        try {
+            return $accion();
+        } catch (\ByLopez\VentasAsesor\Exceptions\ComprobanteFinancieroException $e) {
+            throw new Invalida($e->codigo === \ByLopez\VentasAsesor\Exceptions\ComprobanteFinancieroException::EN_CURSO ? Invalida::ESTADO_INVALIDO : Invalida::OPERACION_DUPLICADA, $e->getMessage());
         }
     }
 
