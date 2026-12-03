@@ -625,3 +625,38 @@ test('F1-15 cierre: elegido en la venta gana al historial; domicilio local = met
         ->and($ctx($elegido)['envio']['elegido_venta'])->toBeNull()
         ->and($ventas()->esSeleccionable($c['brian']->id))->toBeFalse();
 });
+
+test('F1-16 domiciliarios y plataformas solo en cobertura local: fuera de ella (Neiva) no se ofrecen ni se despacha con ellos; nacional y destino no identificado siguen', function () {
+    $c = log6_catalogo();
+    $bodega = log2_bodega();
+    $ctx = fn (array $e) => app(ContextoDespachoService::class)->paraPedido((int) $e['pedido']->id, $bodega);
+    $nacional = fn () => log2_pedido(1, ['envio' => 'envio_nacional', 'pago' => 'moneytransfer']);
+
+    // Neiva (41001): municipio reconocido sin zona local. El contexto lo marca fuera de cobertura y no sugiere domiciliario.
+    log6_municipio('41001');
+    $neiva = $nacional();
+    $contexto = $ctx($neiva);
+
+    expect($contexto['envio']['destino_cobertura'])->toBe('fuera_cobertura')
+        ->and($contexto['sugerencias']['transportadora'])->toBeNull();
+
+    // El servidor rechaza despachar con domiciliario o plataforma, y no crea guia.
+    foreach (['jeison', 'picap'] as $quien) {
+        $guias = Guia::query()->where('order_id', $neiva['pedido']->id)->count();
+
+        expect(fn () => log6_despachar($neiva, $c[$quien], ['valorFlete' => '10000']))
+            ->toThrow(fn (Invalida $e) => expect($e->codigo)->toBe(Invalida::TRANSPORTE_LOCAL_FUERA_COBERTURA));
+        expect(Guia::query()->where('order_id', $neiva['pedido']->id)->count())->toBe($guias);
+    }
+
+    // Con una transportadora nacional sale normal.
+    expect(app(DespachoService::class)->despachar($bodega, log2_s($neiva))->guia->transportadora_codigo)->toBe('INTER_RAPIDISIMO');
+
+    // Bogota (zona local) con domiciliario: sigue igual.
+    log6_municipio('11001');
+    expect(log6_despachar(log2_pedido(1, ['envio' => 'domicilio_local', 'pago' => 'moneytransfer']), $c['jeison'])->zona_id)->toBe($c['bogota']->id);
+
+    // Destino no identificado (direccion que no coincide con el catalogo): no se bloquea, la operaria decide.
+    log6_municipio(null);
+    expect(log6_despachar($nacional(), $c['jeison'], ['valorFlete' => '10000'])->transportadora_codigo)->toBe($c['jeison']->codigo);
+});
