@@ -152,6 +152,13 @@ class CondicionDespacho
         $zona = $this->zonas->zonaAutomatica((int) $pedido->id);
         $origen = 'auto';
 
+        // Domiciliarios y plataformas son transporte LOCAL: con un destino reconocido fuera de la cobertura local (p. ej. Neiva)
+        // no se despacha con ellos. Un destino no identificado (direccion que no coincide con el catalogo) no se bloquea.
+        if ($zona === null && in_array($transportadora->tipo, SugerenciaDomiciliario::SELECCIONABLES, true)
+            && $this->municipios->municipioDePedido((int) $pedido->id) !== null) {
+            throw new Invalida(Invalida::TRANSPORTE_LOCAL_FUERA_COBERTURA);
+        }
+
         if ($zona === null && $zonaId !== null) {
             $zona = $this->zonas->zonaActiva($zonaId) ?? throw new Invalida(Invalida::ZONA_INVALIDA);
             $origen = 'manual';

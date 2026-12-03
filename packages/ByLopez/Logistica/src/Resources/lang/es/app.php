@@ -1265,6 +1265,7 @@ return [
         'motivo_costo_requerido' => 'Escribe el motivo: el costo del domicilio es distinto a la tarifa sugerida (:sugerida).',
         'costo_requerido' => 'Escribe el costo real del domicilio: esta transportadora lleva cuenta corriente con ByLopez.',
         'zona_invalida' => 'La zona elegida no existe o está inactiva.',
+        'transporte_local_fuera_cobertura' => 'Los domiciliarios y plataformas solo entregan en la cobertura local (Bogotá y zonas locales). Elige una transportadora nacional para este destino.',
         'tarifa_duplicada' => 'Ya hay una tarifa para esa transportadora y zona con la misma fecha de vigencia.',
         'origen_invalido' => 'La bodega elegida no existe o está inactiva.',
         'municipio_invalido' => 'Elige un municipio de la lista: el catálogo no reconoce ese destino.',

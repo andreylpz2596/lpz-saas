@@ -244,6 +244,9 @@ class OperacionLogisticaInvalidaException extends RuntimeException
     /** Transportadora con cuenta corriente: el costo real del domicilio es obligatorio. */
     public const COSTO_REQUERIDO = 'costo_requerido';
 
+    /** Domiciliario o plataforma (transporte local) para un destino reconocido fuera de la cobertura local. */
+    public const TRANSPORTE_LOCAL_FUERA_COBERTURA = 'transporte_local_fuera_cobertura';
+
     public const ZONA_INVALIDA = 'zona_invalida';
 
     public const TARIFA_DUPLICADA = 'tarifa_duplicada';

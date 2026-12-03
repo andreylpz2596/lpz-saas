@@ -542,7 +542,7 @@
                                         <label class="lgm-label lgm-label--principal">@{{ textos.modal.transportadora }} *</label>
                                         <select v-model="form.transportadora" data-logistica="transportadora" :class="[clasesInput, 'lgm-principal', errores.transportadora ? 'lgm-invalido' : '']" @change="elegirTransportadora">
                                             <option value="">@{{ textos.modal['transportadora-elegir'] }}</option>
-                                            <option v-for="t in ctx.transportadoras" :key="t.codigo" :value="t.codigo">@{{ t.nombre }}</option>
+                                            <option v-for="t in transportadorasDisponibles" :key="t.codigo" :value="t.codigo">@{{ t.nombre }}</option>
                                         </select>
                                         <p v-if="errores.transportadora" class="lgm-error" data-logistica="error-transportadora"><span class="icon-information"></span>@{{ errores.transportadora }}</p>
 
@@ -919,6 +919,8 @@
         const guardarPreferencia = (clave, valor) => { try { window.localStorage.setItem('logistica.' + clave, valor || ''); } catch (e) {} };
         const olvidarPreferencia = (clave) => { try { window.localStorage.removeItem('logistica.' + clave); } catch (e) {} };
         const leerPreferencia = (clave) => { try { return window.localStorage.getItem('logistica.' + clave) || ''; } catch (e) { return ''; } };
+        // Clases de transporte LOCAL (las mismas SELECCIONABLES del servidor): domiciliario y plataforma.
+        const esTransporteLocal = (t) => !! t && ['domiciliario', 'plataforma'].includes(t.tipo);
 
         app.component('v-logistica-despacho', {
             template: '#v-logistica-despacho-template',
@@ -1250,6 +1252,18 @@
                     return (this.ctx && this.ctx.envio && this.ctx.envio.destino_cobertura) || null;
                 },
 
+                // Domiciliarios y plataformas son solo para la cobertura local: con un destino reconocido FUERA de ella (p. ej. Neiva)
+                // no se ofrecen (el servidor repite la regla al despachar).
+                transportadorasDisponibles() {
+                    if (! this.ctx) {
+                        return [];
+                    }
+
+                    return this.destinoCobertura === 'fuera_cobertura'
+                        ? this.ctx.transportadoras.filter(t => ! esTransporteLocal(t))
+                        : this.ctx.transportadoras;
+                },
+
                 // Despacho parcial: saldo del pedido, lo ya comprometido en otras guias y lo que cobra ESTA. Todo viene del servidor
                 // (`recaudo_guia`) o del mismo calculo que ya propone el cobro; aqui no se resta nada nuevo.
                 repartoRecaudo() {
@@ -1541,10 +1555,13 @@
                     // Precarga lo que realmente se puede enviar: min(pendiente, stock permitido por Bagisto). Nunca 0 si hay unidades.
                     ctx.unidades.lineas.forEach(l => { this.cantidades[l.id] = l.maximo; });
 
-                    const codigos = ctx.transportadoras.map(t => t.codigo);
-                    // La transportadora recordada en este navegador solo vale para envios NACIONALES. En domicilio local la sugerencia sale
-                    // SOLO del historial real de la zona (servidor); sin zona o sin historial queda sin seleccionar.
-                    const recordada = ctx.envio.admite_domicilio_local ? null : leerPreferencia('transportadora');
+                    const codigos = this.transportadorasDisponibles.map(t => t.codigo);
+                    // La transportadora recordada en este navegador solo vale para envios NACIONALES y nunca si es un domiciliario o una
+                    // plataforma (transporte local: un despacho anterior a Bogota no debe precargarse en un envio a otra ciudad). En domicilio
+                    // local la sugerencia sale SOLO del historial real de la zona (servidor); sin zona o sin historial queda sin seleccionar.
+                    const guardada = leerPreferencia('transportadora');
+                    const recordada = ctx.envio.admite_domicilio_local || esTransporteLocal(ctx.transportadoras.find(t => t.codigo === guardada))
+                        ? null : guardada;
 
                     this.form.transportadora = [ctx.sugerencias.transportadora, recordada].find(c => c && codigos.includes(c)) || '';
                     this.transportadoraElegida = false;

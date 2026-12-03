@@ -1267,6 +1267,7 @@ return [
         'motivo_costo_requerido' => 'Write the reason: the delivery cost differs from the suggested rate (:sugerida).',
         'costo_requerido' => 'Write the real delivery cost: this carrier keeps a running account with ByLopez.',
         'zona_invalida' => 'The chosen zone does not exist or is inactive.',
+        'transporte_local_fuera_cobertura' => 'Couriers and platforms only deliver within the local coverage (Bogotá and local zones). Choose a national carrier for this destination.',
         'tarifa_duplicada' => 'There is already a rate for that carrier and zone with the same start date.',
         'origen_invalido' => 'The selected warehouse does not exist or is inactive.',
         'municipio_invalido' => 'Pick a municipality from the list: the catalog does not recognise that destination.',
