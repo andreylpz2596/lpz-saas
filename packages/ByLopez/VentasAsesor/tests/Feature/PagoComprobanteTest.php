@@ -19,7 +19,7 @@ beforeEach(function () {
     $this->actor = pagb_asesor(['ventas_asesor', 'ventas_asesor.cartera', 'ventas_asesor.cartera.registrar', 'ventas_asesor.cartera.view_all']);
     $this->pedido = pagb_pedido(pagb_cliente(), 500000);
     pagb_factura($this->pedido, 'pending');
-    $this->datos = ['monto' => '10000', 'medio_cobro' => 'transferencia', 'plataforma' => 'nequi', 'fecha_pago' => now()->toDateString()];
+    $this->datos = ['monto' => '10000', 'medio_cobro' => 'transferencia', 'hora_pago' => '00:01', 'plataforma' => 'nequi', 'fecha_pago' => now()->toDateString()];
 });
 
 test('transferencia permite referencia o soporte por pago sin cambiar estado ni duplicar reintentos', function ($referencia, $archivo) {
@@ -78,8 +78,8 @@ test('archivos invalidos y plataforma ausente se rechazan sin registrar pagos', 
 test('rollback combinado elimina archivos nuevos y cada parte conserva su evidencia', function () {
     $servicio = app(RegistrarPagoService::class);
     $partes = [
-        ['monto' => '10000', 'plataforma' => 'nequi', 'comprobante' => UploadedFile::fake()->create('uno.pdf', 10, 'application/pdf')],
-        ['monto' => '900000', 'plataforma' => 'nequi', 'referencia' => 'DOS'],
+        ['monto' => '10000', 'hora_pago' => '00:01', 'plataforma' => 'nequi', 'comprobante' => UploadedFile::fake()->create('uno.pdf', 10, 'application/pdf')],
+        ['monto' => '900000', 'hora_pago' => '00:01', 'plataforma' => 'nequi', 'referencia' => 'DOS'],
     ];
     try {
         $servicio->registrarCombinado($this->actor, $this->pedido->id, $partes, ['fecha_pago' => now()->toDateString()], 'prueba-combinada-0001');
@@ -88,7 +88,7 @@ test('rollback combinado elimina archivos nuevos y cada parte conserva su eviden
         expect($e->codigo)->toBe(RegistroPagoInvalidoException::MONTO_EXCEDE_SALDO);
     }
     expect(Pago::where('registrado_por_admin_id', $this->actor->id)->count())->toBe(0)->and(Storage::disk('private')->allFiles())->toBe([]);
-    $partes[1] = ['monto' => '10000', 'plataforma' => 'nequi', 'comprobante' => UploadedFile::fake()->create('dos.pdf', 10, 'application/pdf')];
+    $partes[1] = ['monto' => '10000', 'hora_pago' => '00:01', 'plataforma' => 'nequi', 'comprobante' => UploadedFile::fake()->create('dos.pdf', 10, 'application/pdf')];
     $r = $servicio->registrarCombinado($this->actor, $this->pedido->id, $partes, ['fecha_pago' => now()->toDateString()], 'prueba-combinada-0002');
     foreach ($r['pagos'] as $pago) {
         expect(PagoEvento::where('pago_id', $pago->pagoId)->where('tipo', 'evidencia_agregada')->count())->toBe(1);

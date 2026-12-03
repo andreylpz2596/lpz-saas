@@ -86,6 +86,8 @@
                                 </select>
                                 <v-moneda :placeholder="textos.modal.monto" class="w-full rounded-lg border px-3 py-2 dark:border-gray-800 dark:bg-gray-900" :style="estiloMarca(i, 'monto')" v-model="parte.monto" :max-enteros="10"></v-moneda>
                                 <input type="text" maxlength="100" :placeholder="textos.modal.referencia" class="w-full rounded-lg border px-3 py-2 dark:border-gray-800 dark:bg-gray-900" :style="estiloMarca(i, 'referencia')" v-model="parte.referencia" />
+                                <label class="text-xs text-gray-600 dark:text-gray-300">@{{ textos.modal.hora }}<span v-if="! String(parte.referencia || '').trim()"> *</span></label>
+                                <input type="time" :aria-label="textos.modal.hora" class="w-full rounded-lg border px-3 py-2 dark:border-gray-800 dark:bg-gray-900" :style="estiloMarca(i, 'hora_pago')" v-model="parte.hora_pago" />
                                 <label class="text-gray-600 dark:text-gray-300">@{{ textos.modal.comprobante }}</label>
                                 <div class="flex flex-wrap items-center gap-2" style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">
                                     <label class="secondary-button relative cursor-pointer">
@@ -110,7 +112,7 @@
                                         <p v-if="lecturas[i].completados.length" class="text-xs font-semibold" style="color:#15803d">@{{ textos.modal['lectura-completado'].replace(':campos', lecturas[i].completados.join(', ')) }}</p>
                                         <p v-if="lecturas[i].mensaje" class="text-xs text-gray-500 dark:text-gray-400">@{{ lecturas[i].mensaje }}</p>
                                         <p v-for="(a, n) in lecturas[i].advertencias" :key="'a' + n" class="text-xs" style="color:#b45309">@{{ a }}</p>
-                                        <p v-for="d in lecturas[i].duplicados" :key="d.pago_id" class="text-xs font-semibold text-red-600">@{{ textos.modal['lectura-duplicado'].replace(':id', d.pago_id).replace(':fecha', d.fecha).replace(':monto', d.monto).replace(':estado', d.estado) }}</p>
+                                        <p v-for="d in lecturas[i].duplicados" :key="d.pago_id" class="text-xs font-semibold text-red-600">@{{ textoDuplicado(d) }}</p>
                                         <button type="button" class="text-xs font-semibold text-blue-600" style="text-align:left" :disabled="enviando" @click="leerComprobante(i)">@{{ textos.modal['volver-leer'] }}</button>
                                     </template>
                                 </div>
@@ -136,6 +138,22 @@
                             <p v-if="marca('unico', 'fecha_pago')" class="mt-1 text-xs font-semibold" :style="marca('unico', 'fecha_pago') === 'ok' ? 'color:#15803d' : 'color:#b91c1c'" data-marca-fecha-pago>@{{ marca('unico', 'fecha_pago') === 'ok' ? textos.modal['campo-leido'] : textos.modal['campo-no-leido'] }}</p>
                         </div>
 
+                        <div v-if="! esCombinado" data-campo-hora-pago>
+                            <label class="text-gray-600 dark:text-gray-300">
+                                @{{ textos.modal.hora }}
+                                <span v-if="horaRequerida">*</span>
+                                <span v-else class="text-xs">(@{{ textos.modal.opcional }})</span>
+                            </label>
+                            <input
+                                type="time"
+                                class="mt-1 w-full rounded-lg border px-3 py-2 dark:border-gray-800 dark:bg-gray-900"
+                                :style="estiloMarca('unico', 'hora_pago')"
+                                v-model="form.hora_pago"
+                            />
+                            <p v-if="marca('unico', 'hora_pago')" class="mt-1 text-xs font-semibold" :style="marca('unico', 'hora_pago') === 'ok' ? 'color:#15803d' : 'color:#b91c1c'" data-marca-hora-pago>@{{ marca('unico', 'hora_pago') === 'ok' ? textos.modal['campo-leido'] : textos.modal['campo-no-leido'] }}</p>
+                            <p v-else-if="horaRequerida" class="mt-1 text-xs text-gray-500 dark:text-gray-400">@{{ textos.modal['hora-ayuda'] }}</p>
+                        </div>
+
                         <div v-if="! esCombinado && politica !== 'no_aplica'">
                             <label class="text-gray-600 dark:text-gray-300">
                                 @{{ textos.modal.referencia }}
@@ -152,11 +170,8 @@
                             <p v-if="marca('unico', 'referencia')" class="mt-1 text-xs font-semibold" :style="marca('unico', 'referencia') === 'ok' ? 'color:#15803d' : 'color:#b91c1c'" data-marca-referencia>@{{ marca('unico', 'referencia') === 'ok' ? textos.modal['campo-leido'] : textos.modal['campo-no-leido'] }}</p>
                         </div>
 
-                        <div v-if="esTransferencia || esFotoEfectivo" class="grid gap-2" :data-foto-efectivo="esFotoEfectivo ? 1 : null">
-                            <label class="text-gray-600 dark:text-gray-300">
-                                @{{ esFotoEfectivo ? textos.modal['foto-efectivo'] : textos.modal.comprobante }}
-                                <span v-if="esFotoEfectivo" class="text-xs">(@{{ textos.modal.opcional }})</span>
-                            </label>
+                        <div v-if="esTransferencia" class="grid gap-2">
+                            <label class="text-gray-600 dark:text-gray-300">@{{ textos.modal.comprobante }}</label>
                             <div class="flex flex-wrap items-center gap-2" style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">
                                 <label class="secondary-button relative cursor-pointer">
                                     @{{ textos.modal['comprobante-adjuntar'] }}
@@ -172,22 +187,19 @@
                                     <button type="button" class="text-xs font-semibold text-red-600" :disabled="enviando" @click="quitarComprobante('unico')">@{{ textos.modal['quitar-comprobante'] }}</button>
                                 </div>
                             </div>
-                            <p v-if="esFotoEfectivo" class="text-xs text-gray-500 dark:text-gray-400" data-foto-efectivo-ayuda>@{{ textos.modal['foto-efectivo-ayuda'] }}</p>
-                            <div v-if="lecturas.unico && ! esFotoEfectivo" style="display:grid;gap:4px">
+                            <div v-if="lecturas.unico" style="display:grid;gap:4px">
                                 <p v-if="lecturas.unico.cargando" class="text-xs font-semibold text-blue-600">@{{ textos.modal.leyendo }}</p>
                                 <template v-else>
                                     <p v-if="lecturas.unico.completados.length" class="text-xs font-semibold" style="color:#15803d">@{{ textos.modal['lectura-completado'].replace(':campos', lecturas.unico.completados.join(', ')) }}</p>
                                     <p v-if="lecturas.unico.mensaje" class="text-xs text-gray-500 dark:text-gray-400">@{{ lecturas.unico.mensaje }}</p>
                                     <p v-for="(a, n) in lecturas.unico.advertencias" :key="'a' + n" class="text-xs" style="color:#b45309">@{{ a }}</p>
-                                    <p v-for="d in lecturas.unico.duplicados" :key="d.pago_id" class="text-xs font-semibold text-red-600">@{{ textos.modal['lectura-duplicado'].replace(':id', d.pago_id).replace(':fecha', d.fecha).replace(':monto', d.monto).replace(':estado', d.estado) }}</p>
+                                    <p v-for="d in lecturas.unico.duplicados" :key="d.pago_id" class="text-xs font-semibold text-red-600" data-duplicado-lectura>@{{ textoDuplicado(d) }}</p>
                                     <button type="button" class="text-xs font-semibold text-blue-600" style="text-align:left" :disabled="enviando" @click="leerComprobante('unico')">@{{ textos.modal['volver-leer'] }}</button>
                                 </template>
                             </div>
-                            <template v-if="esTransferencia">
-                                <p class="text-xs text-gray-500 dark:text-gray-400">@{{ textos.modal['comprobante-ayuda'] }}</p>
-                                <p class="text-xs text-gray-500 dark:text-gray-400">@{{ textos.modal['lectura-ayuda'] }}</p>
-                                <p v-if="! esTactil" class="text-xs text-gray-500 dark:text-gray-400">@{{ textos.modal['pegar-ayuda'] }}</p>
-                            </template>
+                            <p class="text-xs text-gray-500 dark:text-gray-400">@{{ textos.modal['comprobante-ayuda'] }}</p>
+                            <p class="text-xs text-gray-500 dark:text-gray-400">@{{ textos.modal['lectura-ayuda'] }}</p>
+                            <p v-if="! esTactil" class="text-xs text-gray-500 dark:text-gray-400">@{{ textos.modal['pegar-ayuda'] }}</p>
                         </div>
                         <div>
                             <label class="text-gray-600 dark:text-gray-300">
@@ -317,17 +329,6 @@
                         this.proponer(false);
                     }
                 },
-
-                // Al pasar a efectivo, la imagen ya adjunta queda solo como foto (sin lectura). Al volver a transferencia se lee.
-                esFotoEfectivo(efectivo) {
-                    if (! this.comprobante) return;
-                    if (efectivo) {
-                        const { unico: _l, ...lecturas } = this.lecturas;
-                        this.lecturas = lecturas;
-                    } else if (this.esTransferencia) {
-                        this.fijarComprobante('unico', this.comprobante);
-                    }
-                },
             },
 
             mounted() {
@@ -358,10 +359,9 @@
                     return !! (this.medios.find(m => m.codigo === this.form.medio_cobro) || {}).plataforma;
                 },
 
-                // Efectivo: se puede adjuntar una foto (p. ej. de los billetes recibidos) solo como recordatorio. No se lee y no
-                // reemplaza nada: el pago se diligencia igual.
-                esFotoEfectivo() {
-                    return ! this.esCombinado && this.form.medio_cobro === 'efectivo';
+                // Transferencia sin referencia (p. ej. pago a una llave): la hora del comprobante es lo que la distingue; el servidor la exige igual.
+                horaRequerida() {
+                    return this.esTransferencia && ! String(this.form.referencia || '').trim();
                 },
 
                 sumaPartes() {
@@ -434,8 +434,14 @@
                     return this.partes.reduce((t, p) => t + (parseFloat(String(p.monto || '').trim()) || 0), 0);
                 },
 
+                // Aviso de posible duplicado: por referencia o, sin ella, por valor + fecha + hora del comprobante.
+                textoDuplicado(d) {
+                    return this.textos.modal[d.por === 'hora' ? 'lectura-duplicado-hora' : 'lectura-duplicado']
+                        .replace(':id', d.pago_id).replace(':fecha', d.fecha).replace(':hora', d.hora || '').replace(':monto', d.monto).replace(':estado', d.estado);
+                },
+
                 agregarParte() {
-                    this.partes.push({ plataforma: '', monto: '', referencia: '', comprobante: null });
+                    this.partes.push({ plataforma: '', monto: '', referencia: '', hora_pago: '', comprobante: null });
                 },
 
                 quitarParte(i) {
@@ -516,12 +522,6 @@
                     else this.partes[destino].comprobante = archivo;
                     if (archivo.type.startsWith('image/')) this.vistas[destino] = URL.createObjectURL(archivo);
                     this.error = null;
-
-                    // Foto del efectivo: solo se guarda con el pago (sin lectura).
-                    if (destino === 'unico' && this.esFotoEfectivo) {
-                        return true;
-                    }
-
                     this.leerComprobante(destino);
 
                     return true;
@@ -647,6 +647,13 @@
                         }
                         marcar('fecha_pago', estado.completados.includes(t.fecha) ? 'ok' : 'falla');
 
+                        // La hora es de cada comprobante (en un combinado, de cada parte).
+                        if (l.hora && /^\d{2}:\d{2}$/.test(l.hora)) {
+                            objetivo.hora_pago = l.hora;
+                            estado.completados.push(t.hora);
+                        }
+                        marcar('hora_pago', estado.completados.includes(t.hora) ? 'ok' : 'falla');
+
                         if (l.plataforma && this.plataformas.some(p => p.codigo === l.plataforma)) {
                             objetivo.plataforma = l.plataforma;
                             estado.completados.push(t.plataforma);
@@ -668,7 +675,7 @@
                     } else if (respuesta && ['sin_datos', 'error'].includes(respuesta.estado)) {
                         // Se intento leer y no salio nada: todo en rojo para que se complete mirando la imagen.
                         // (Sin lector disponible o archivo no legible no se pinta nada: no hubo lectura.)
-                        ['monto', 'fecha_pago', 'plataforma', 'referencia'].forEach(c => marcar(c, 'falla'));
+                        ['monto', 'fecha_pago', 'hora_pago', 'plataforma', 'referencia'].forEach(c => marcar(c, 'falla'));
                     }
 
                     this.lecturas = { ...this.lecturas, [destino]: estado };
@@ -742,7 +749,7 @@
                         return this.destino !== null && this.partes[this.destino] ? this.destino : null;
                     }
 
-                    return this.esTransferencia || this.esFotoEfectivo ? 'unico' : false;
+                    return this.esTransferencia ? 'unico' : false;
                 },
 
                 // Evento «paste» del documento: solo actua con la modal abierta y solo si el portapapeles trae un archivo.
@@ -835,13 +842,14 @@
                     this.destino = null;
                     document.removeEventListener('paste', this.alPegar);
                     document.addEventListener('paste', this.alPegar);
-                    this.partes = [{ plataforma: '', monto: '', referencia: '', comprobante: null }, { plataforma: '', monto: '', referencia: '', comprobante: null }];
+                    this.partes = [{ plataforma: '', monto: '', referencia: '', hora_pago: '', comprobante: null }, { plataforma: '', monto: '', referencia: '', hora_pago: '', comprobante: null }];
                     this.comprobante = null;
                     this.form = {
                         // Pago total por defecto (mas rapido); se puede editar para un pago parcial.
                         monto: String(this.actual.saldo),
                         medio_cobro: this.medios.length ? this.medios[0].codigo : '',
                         fecha_pago: this.hoy,
+                        hora_pago: '',
                         plataforma: '',
                         referencia: '',
                         observacion: '',
@@ -888,6 +896,10 @@
                             if (! String(p.referencia || '').trim() && ! p.comprobante) {
                                 return this.textos.modal['evidencia-requerida'];
                             }
+
+                            if (! String(p.referencia || '').trim() && ! p.hora_pago) {
+                                return this.textos.modal['hora-requerida'];
+                            }
                         }
 
                         return this.sumaNumerica() > this.actual.saldo + 0.000001 ? (this.abono ? this.textos.abono['monto-mayor'] : this.textos.modal['combinado-excede']) : null;
@@ -909,6 +921,9 @@
 
                     if (this.esTransferencia && ! String(this.form.referencia || '').trim() && ! this.comprobante) {
                         return this.textos.modal['evidencia-requerida'];
+                    }
+                    if (this.horaRequerida && ! this.form.hora_pago) {
+                        return this.textos.modal['hora-requerida'];
                     }
                     if (! this.esTransferencia && this.politica === 'requerida' && ! String(this.form.referencia || '').trim()) {
                         return this.textos.modal['referencia-requerida'];
@@ -954,7 +969,7 @@
                             }));
                         } else if (valor !== null && valor !== undefined) datos.append(clave, valor);
                     });
-                    if ((this.esTransferencia || this.esFotoEfectivo) && this.comprobante) datos.append('comprobante', this.comprobante);
+                    if (this.esTransferencia && this.comprobante) datos.append('comprobante', this.comprobante);
 
                     // Abono: la distribucion entre pedidos (solo las lineas con monto) y la ruta del abono del cliente.
                     if (this.abono) {

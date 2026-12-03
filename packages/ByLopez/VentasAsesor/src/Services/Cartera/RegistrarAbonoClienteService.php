@@ -206,6 +206,7 @@ class RegistrarAbonoClienteService extends RegistrarPagoService
                         'referencia' => $parte['referencia'] ?? null,
                         'comprobante' => $parte['comprobante'] ?? null,
                         'fecha_pago' => $comunes['fecha_pago'] ?? '',
+                        'hora_pago' => $parte['hora_pago'] ?? null,
                         'observacion' => $comunes['observacion'] ?? null,
                         'grupo_pago' => $grupo,
                     ], array_map(fn ($l) => ['pedido_id' => $l['pedido_id'], 'monto' => number_format($l['centavos'] / 100, 2, '.', '')], $repartos[$i]), $clave.'-p'.($i + 1), $mecanismo);
@@ -286,6 +287,7 @@ class RegistrarAbonoClienteService extends RegistrarPagoService
             'plataforma' => $s['plataforma'],
             'grupo_pago' => $s['grupo_pago'] ?? null,
             'fecha_pago' => $s['fecha_pago'],
+            'hora_pago' => $s['hora_pago'] ?? null,
             'referencia' => $s['referencia'],
             'referencia_normalizada' => $s['referencia_normalizada'],
             'observacion' => $s['observacion'],
@@ -346,6 +348,7 @@ class RegistrarAbonoClienteService extends RegistrarPagoService
                 'medio_cobro' => $s['medio_cobro'],
                 'plataforma' => $s['plataforma'],
                 'fecha_pago' => $s['fecha_pago'],
+                'hora_pago' => $s['hora_pago'] ?? null,
                 'distribucion' => collect($lineas)->map(fn ($monto, $orderId) => [
                     'order_id' => $orderId,
                     'monto' => (float) $monto,

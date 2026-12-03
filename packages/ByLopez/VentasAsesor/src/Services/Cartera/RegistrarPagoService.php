@@ -174,6 +174,7 @@ class RegistrarPagoService
             'grupo_pago' => $s['grupo_pago'],
             'guia_id' => $s['guia_id'] ?? null,
             'fecha_pago' => $s['fecha_pago'],
+            'hora_pago' => $s['hora_pago'] ?? null,
             'referencia' => $s['referencia'],
             'referencia_normalizada' => $s['referencia_normalizada'],
             'observacion' => $s['observacion'],
@@ -230,6 +231,7 @@ class RegistrarPagoService
                 'grupo_pago' => $s['grupo_pago'],
                 'guia_id' => $s['guia_id'] ?? null,
                 'fecha_pago' => $s['fecha_pago'],
+                'hora_pago' => $s['hora_pago'] ?? null,
                 'saldo_antes' => $antes->saldo,
                 'saldo_despues' => $despues->saldo,
                 'huella_solicitud' => $huella,
@@ -331,6 +333,13 @@ class RegistrarPagoService
         }
 
         $fecha = $this->fechaValida((string) ($datos['fecha_pago'] ?? ''));
+        $hora = $this->horaValida($datos['hora_pago'] ?? null, $fecha);
+
+        // Una transferencia sin referencia (p. ej. un pago recibido a una llave Bre-B: solo valor, fecha y hora) se distingue de
+        // otra igual unicamente por la hora del comprobante: en ese caso es obligatoria.
+        if ($hora === null && $referencia === null && $this->medios->exigePlataforma($medio)) {
+            throw new Rechazo(Rechazo::HORA_PAGO_REQUERIDA, 'Sin referencia, indica la hora del pago que aparece en el comprobante.');
+        }
 
         $observacion = trim((string) ($datos['observacion'] ?? ''));
 
@@ -340,6 +349,7 @@ class RegistrarPagoService
             'plataforma' => $plataforma,
             'grupo_pago' => isset($datos['grupo_pago']) ? (string) $datos['grupo_pago'] : null,
             'fecha_pago' => $fecha,
+            'hora_pago' => $hora,
             'referencia' => $referencia,
             'referencia_normalizada' => MediosCobro::normalizarReferencia($referencia),
             'observacion' => $observacion === '' ? null : mb_substr($observacion, 0, 1000),
@@ -359,6 +369,28 @@ class RegistrarPagoService
         }
 
         return $fecha->format('Y-m-d');
+    }
+
+    /** Hora del comprobante normalizada a HH:MM (o null si no se indico). No puede ser futura si la fecha es hoy (tolerancia 10 min). */
+    protected function horaValida(mixed $valor, string $fecha): ?string
+    {
+        $texto = trim((string) ($valor ?? ''));
+
+        if ($texto === '') {
+            return null;
+        }
+
+        if (! preg_match('/^(\d{1,2}):(\d{2})(?::\d{2})?$/', $texto, $m) || (int) $m[1] > 23 || (int) $m[2] > 59) {
+            throw new Rechazo(Rechazo::HORA_PAGO_INVALIDA, 'La hora del pago debe tener el formato HH:MM.');
+        }
+
+        $hora = sprintf('%02d:%02d', (int) $m[1], (int) $m[2]);
+
+        if (CarbonImmutable::createFromFormat('Y-m-d H:i', $fecha.' '.$hora)->isAfter(CarbonImmutable::now()->addMinutes(10))) {
+            throw new Rechazo(Rechazo::HORA_PAGO_INVALIDA, 'La hora del pago no puede ser futura.');
+        }
+
+        return $hora;
     }
 
     /**
@@ -474,6 +506,7 @@ class RegistrarPagoService
                         'referencia' => $parte['referencia'] ?? null,
                         'comprobante' => $parte['comprobante'] ?? null,
                         'fecha_pago' => $comunes['fecha_pago'] ?? '',
+                        'hora_pago' => $parte['hora_pago'] ?? null,
                         'observacion' => $comunes['observacion'] ?? null,
                         'grupo_pago' => $grupo,
                     ], $clave.'-p'.($i + 1), $mecanismo);

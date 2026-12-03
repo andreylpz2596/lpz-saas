@@ -101,7 +101,7 @@ class PagosController extends Controller
             $resultado = $this->registrar->registrar(
                 auth()->guard('admin')->user(),
                 $pedido,
-                $request->safe()->only(['monto', 'medio_cobro', 'plataforma', 'fecha_pago', 'referencia', 'observacion', 'comprobante']),
+                $request->safe()->only(['monto', 'medio_cobro', 'plataforma', 'fecha_pago', 'hora_pago', 'referencia', 'observacion', 'comprobante']),
                 (string) $request->input('idempotency_key'),
             );
         } catch (RegistroPagoInvalidoException $e) {

@@ -129,7 +129,7 @@ class CarteraClienteController extends Controller
             $resultado = $this->abonos->registrarAbono(
                 $actor,
                 $cliente,
-                $request->safe()->only(['monto', 'medio_cobro', 'plataforma', 'fecha_pago', 'referencia', 'observacion', 'comprobante']),
+                $request->safe()->only(['monto', 'medio_cobro', 'plataforma', 'fecha_pago', 'hora_pago', 'referencia', 'observacion', 'comprobante']),
                 $request->validated('distribucion'),
                 (string) $request->input('idempotency_key'),
             );

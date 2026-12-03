@@ -46,7 +46,7 @@ beforeEach(function () {
 
 test('ABC-01 abono por transferencia SIN referencia pero CON comprobante: se registra y el comprobante queda como evidencia', function () {
     $respuesta = $this->actingAs($this->actor, 'admin')->post($this->url, [
-        'monto' => '120000', 'medio_cobro' => 'transferencia', 'plataforma' => 'nequi', 'fecha_pago' => now()->toDateString(),
+        'monto' => '120000', 'medio_cobro' => 'transferencia', 'hora_pago' => '00:01', 'plataforma' => 'nequi', 'fecha_pago' => now()->toDateString(),
         'idempotency_key' => 'abono-comprobante-0001', 'comprobante' => ($this->foto)(),
         'distribucion' => [['pedido_id' => $this->a->id, 'monto' => '50000'], ['pedido_id' => $this->b->id, 'monto' => '70000']],
     ])->assertCreated();
@@ -63,7 +63,7 @@ test('ABC-01 abono por transferencia SIN referencia pero CON comprobante: se reg
 
 test('ABC-02 sin referencia ni comprobante la transferencia sigue rechazada (misma regla que el pago de un pedido)', function () {
     $this->actingAs($this->actor, 'admin')->postJson($this->url, [
-        'monto' => '50000', 'medio_cobro' => 'transferencia', 'plataforma' => 'nequi', 'fecha_pago' => now()->toDateString(),
+        'monto' => '50000', 'medio_cobro' => 'transferencia', 'hora_pago' => '00:01', 'plataforma' => 'nequi', 'fecha_pago' => now()->toDateString(),
         'idempotency_key' => 'abono-comprobante-0002', 'distribucion' => [['pedido_id' => $this->a->id, 'monto' => '50000']],
     ])->assertStatus(422)->assertJson(['codigo' => Rechazo::REFERENCIA_REQUERIDA]);
 
@@ -75,8 +75,8 @@ test('ABC-03 abono combinado: dos transferencias con su comprobante pagan 3 pedi
     $respuesta = $this->actingAs($this->actor, 'admin')->post($this->url, [
         'fecha_pago' => now()->toDateString(), 'idempotency_key' => 'abono-combinado-0003',
         'partes' => [
-            ['monto' => '90000', 'plataforma' => 'nequi', 'comprobante' => ($this->foto)('nequi.jpg')],
-            ['monto' => '140000', 'plataforma' => 'bancolombia', 'referencia' => 'BCO-9', 'comprobante' => ($this->foto)('bco.jpg')],
+            ['monto' => '90000', 'hora_pago' => '00:01', 'plataforma' => 'nequi', 'comprobante' => ($this->foto)('nequi.jpg')],
+            ['monto' => '140000', 'hora_pago' => '00:01', 'plataforma' => 'bancolombia', 'referencia' => 'BCO-9', 'comprobante' => ($this->foto)('bco.jpg')],
         ],
         'distribucion' => [['pedido_id' => $this->a->id, 'monto' => '50000'], ['pedido_id' => $this->b->id, 'monto' => '100000'], ['pedido_id' => $this->c->id, 'monto' => '80000']],
     ])->assertCreated()->assertJson(['combinado' => true]);
@@ -100,8 +100,8 @@ test('ABC-03 abono combinado: dos transferencias con su comprobante pagan 3 pedi
 test('ABC-04 abono combinado: todo o nada (suma distinta de la distribucion, una linea mayor que el saldo); sin pagos ni archivos', function () {
     $servicio = app(RegistrarAbonoClienteService::class);
     $partes = fn () => [
-        ['monto' => '50000', 'plataforma' => 'nequi', 'comprobante' => ($this->foto)()],
-        ['monto' => '50000', 'plataforma' => 'bancolombia', 'comprobante' => ($this->foto)()],
+        ['monto' => '50000', 'hora_pago' => '00:01', 'plataforma' => 'nequi', 'comprobante' => ($this->foto)()],
+        ['monto' => '50000', 'hora_pago' => '00:01', 'plataforma' => 'bancolombia', 'comprobante' => ($this->foto)()],
     ];
 
     expect(($this->codigo)(fn () => $servicio->registrarAbonoCombinado($this->actor, $this->cliente->id, $partes(), ['fecha_pago' => now()->toDateString()],
@@ -118,7 +118,7 @@ test('ABC-05 abono combinado: reenviar el mismo intento (misma clave y archivos)
     $foto2 = ($this->foto)('dos.jpg');
     $enviar = fn () => $this->actingAs($this->actor, 'admin')->post($this->url, [
         'fecha_pago' => now()->toDateString(), 'idempotency_key' => 'abono-combinado-0005',
-        'partes' => [['monto' => '30000', 'plataforma' => 'nequi', 'comprobante' => $foto1], ['monto' => '20000', 'plataforma' => 'davivienda', 'comprobante' => $foto2]],
+        'partes' => [['monto' => '30000', 'hora_pago' => '00:01', 'plataforma' => 'nequi', 'comprobante' => $foto1], ['monto' => '20000', 'hora_pago' => '00:01', 'plataforma' => 'davivienda', 'comprobante' => $foto2]],
         'distribucion' => [['pedido_id' => $this->a->id, 'monto' => '50000']],
     ]);
 

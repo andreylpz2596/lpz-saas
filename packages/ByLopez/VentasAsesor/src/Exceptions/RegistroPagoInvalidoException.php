@@ -35,6 +35,10 @@ class RegistroPagoInvalidoException extends RuntimeException
 
     public const FECHA_PAGO_INVALIDA = 'fecha_pago_invalida';
 
+    public const HORA_PAGO_INVALIDA = 'hora_pago_invalida';
+
+    public const HORA_PAGO_REQUERIDA = 'hora_pago_requerida';
+
     public const CLAVE_IDEMPOTENCIA_INVALIDA = 'clave_idempotencia_invalida';
 
     public const IDEMPOTENCIA_EN_CONFLICTO = 'idempotencia_en_conflicto';

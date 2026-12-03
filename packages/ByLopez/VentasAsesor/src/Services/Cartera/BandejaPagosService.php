@@ -172,10 +172,10 @@ class BandejaPagosService
             ->join('bylopez_va_aplicaciones_pago as a', 'a.pago_id', '=', 'p.id')
             ->leftJoin('admins as ad', 'ad.id', '=', 'p.registrado_por_admin_id')
             ->where('a.order_id', $orderId)
-            ->groupBy('p.id', 'p.monto', 'p.medio_cobro', 'p.plataforma', 'p.fecha_pago', 'p.referencia', 'p.estado', 'p.created_at', 'ad.name')
+            ->groupBy('p.id', 'p.monto', 'p.medio_cobro', 'p.plataforma', 'p.fecha_pago', 'p.hora_pago', 'p.referencia', 'p.estado', 'p.created_at', 'ad.name')
             ->orderByDesc('p.created_at')->orderByDesc('p.id')
             ->get([
-                'p.id', 'p.monto', 'p.medio_cobro', 'p.plataforma', 'p.fecha_pago', 'p.referencia', 'p.estado', 'p.created_at', 'ad.name as registrado_por',
+                'p.id', 'p.monto', 'p.medio_cobro', 'p.plataforma', 'p.fecha_pago', 'p.hora_pago', 'p.referencia', 'p.estado', 'p.created_at', 'ad.name as registrado_por',
                 DB::raw('SUM(CASE WHEN a.anulada_en IS NULL THEN a.monto ELSE 0 END) as aplicado'),
                 DB::raw('MIN(a.anulada_en) as anulada_en'),
             ]);
@@ -210,6 +210,7 @@ class BandejaPagosService
             'aplicado' => (float) $p->aplicado,
             'medio' => $this->etiquetaMedio((string) $p->medio_cobro, $p->plataforma),
             'fecha_pago' => $p->fecha_pago,
+            'hora_pago' => $p->hora_pago === null ? null : substr((string) $p->hora_pago, 0, 5),
             'referencia' => $p->referencia ?: null,
             'estado' => (string) $p->estado,
             'registrado_por' => $p->registrado_por,
