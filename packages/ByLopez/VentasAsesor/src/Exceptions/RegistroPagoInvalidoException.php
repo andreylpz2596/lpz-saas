@@ -56,6 +56,12 @@ class RegistroPagoInvalidoException extends RuntimeException
 
     public const PEDIDO_DE_OTRO_CLIENTE = 'pedido_de_otro_cliente';
 
+    /** El comprobante o la referencia ya respaldan otro pago (duplicado exacto o muy probable). `detalles` trae las coincidencias. */
+    public const PAGO_DUPLICADO = 'pago_duplicado';
+
+    /** Otro registro con el mismo comprobante o referencia esta en curso (cerrojo ocupado). */
+    public const REGISTRO_EN_CURSO = 'registro_en_curso';
+
     /**
      * @param  array<string, mixed>  $detalles
      */
@@ -72,7 +78,7 @@ class RegistroPagoInvalidoException extends RuntimeException
         return match ($this->codigo) {
             self::SIN_PERMISO => 403,
             self::PEDIDO_INEXISTENTE, self::CLIENTE_INEXISTENTE => 404,
-            self::IDEMPOTENCIA_EN_CONFLICTO => 409,
+            self::IDEMPOTENCIA_EN_CONFLICTO, self::PAGO_DUPLICADO, self::REGISTRO_EN_CURSO => 409,
             default => 422,
         };
     }

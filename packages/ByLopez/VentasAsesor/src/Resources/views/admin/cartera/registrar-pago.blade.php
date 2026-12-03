@@ -8,6 +8,43 @@
 {{-- Mascara monetaria visual compartida (<v-moneda>): el valor que se envia no cambia. --}}
 @include('corteconfeccion::admin.partials.moneda')
 
+@php
+    /*
+     * Caja de «pago duplicado» de un destino ('unico' o el indice de una transferencia del combinado). La decision la toma el
+     * servidor (DetectorPagoDuplicadoService); aqui solo se muestra: rojo = bloquea (el boton queda deshabilitado), ambar = revisar.
+     * Una sola definicion para el pago unico y para cada transferencia.
+     */
+    $cajaDuplicado = fn (string $d) => <<<HTML
+        <div v-if="duplicados[{$d}] && duplicados[{$d}].cargando" class="text-xs font-semibold text-blue-600">{{ textos.modal['dup-verificando'] }}</div>
+        <div v-else-if="dup({$d})" :data-duplicado="dup({$d}).bloquea ? 'bloquea' : 'posible'" :style="dup({$d}).bloquea ? 'border:1px solid #fca5a5;background:rgba(220,38,38,.08);border-radius:8px;padding:10px 12px' : 'border:1px solid #fcd34d;background:rgba(245,158,11,.10);border-radius:8px;padding:10px 12px'">
+            <p class="font-semibold" :style="dup({$d}).bloquea ? 'color:#b91c1c' : 'color:#92400e'">{{ dup({$d}).bloquea ? textos.modal['dup-titulo-bloquea'] : textos.modal['dup-titulo-posible'] }}</p>
+            <p class="text-xs" style="margin-top:2px">{{ dup({$d}).mensaje }}</p>
+            <p v-if="dup({$d}).coincidencias.length > 1" class="text-xs font-semibold" style="margin-top:6px">{{ textos.modal['dup-varios'].replace(':n', dup({$d}).coincidencias.length) }}</p>
+            <ul style="margin:6px 0 0;padding:0;list-style:none;display:grid;gap:6px">
+                <li v-for="(c, n) in dup({$d}).coincidencias" :key="n" class="text-xs" style="display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px" data-duplicado-pago>
+                    <!-- Pago de cliente que el usuario PUEDE ver: detalle completo y enlaces -->
+                    <template v-if="c.pago_id && c.visible !== false">
+                        <span class="font-semibold">{{ textos.modal['dup-pago'] }} #{{ c.pago_id }}</span>
+                        <span>{{ dinero(centavos(c.monto)) }} · {{ c.fecha }}<template v-if="c.plataforma || c.medio"> · {{ c.plataforma || c.medio }}</template><template v-if="c.referencia"> · {{ textos.modal['dup-referencia'] }} {{ c.referencia }}</template> · {{ (textos.pagos || {})['estado-' + c.estado] || c.estado }}</span>
+                        <a v-for="p in (c.pedidos || [])" :key="p.id" :href="urlPedido(p.id)" target="_blank" rel="noopener" class="text-blue-600 underline">#{{ p.numero }}</a>
+                        <a :href="urlPago(c.pago_id)" target="_blank" rel="noopener" class="font-semibold text-blue-600 underline" data-ver-pago>{{ textos.modal['dup-ver-pago'] }}</a>
+                    </template>
+                    <!-- Operacion de OTRO modulo que el usuario puede ver -->
+                    <template v-else-if="c.visible">
+                        <span class="font-semibold">{{ c.tipo }} · {{ c.etiqueta }}</span>
+                        <span>{{ c.fecha }}<template v-if="c.monto"> · {{ dinero(centavos(c.monto)) }}</template><template v-if="c.estado"> · {{ c.estado }}</template><template v-if="c.referencia"> · {{ textos.modal['dup-referencia'] }} {{ c.referencia }}</template></span>
+                        <a v-if="c.url" :href="c.url" target="_blank" rel="noopener" class="font-semibold text-blue-600 underline" data-ver-operacion>{{ (textos.comprobantes || {}).ver || 'Ver' }}</a>
+                    </template>
+                    <!-- Sin permiso para ver la operacion original: solo que existe (sin cliente, pedido ni monto) -->
+                    <span v-else data-duplicado-oculto>{{ c.mensaje }}</span>
+                </li>
+            </ul>
+            <p v-if="dup({$d}).bloquea" class="text-xs font-semibold" style="margin-top:6px;color:#b91c1c">{{ textos.modal['dup-no-puedes'] }}</p>
+            <button v-if="dup({$d}).bloquea && dup({$d}).puede_liberar && huellas[{$d}]" type="button" class="text-xs font-semibold text-blue-700 underline" style="margin-top:6px" data-liberar-comprobante @click="liberarComprobante({$d})">{{ (textos.comprobantes || {}).liberar }}</button>
+        </div>
+    HTML;
+@endphp
+
 @pushOnce('scripts')
     <script type="text/x-template" id="v-registrar-pago-template">
         <div>
@@ -37,6 +74,7 @@
                                 class="mt-1 w-full rounded-lg border px-3 py-2 dark:border-gray-800 dark:bg-gray-900"
                                 :style="estiloMarca('unico', 'monto')"
                                 v-model="form.monto"
+                                @focusout="verificarDuplicado('unico')"
                                 :max-enteros="10"
                             ></v-moneda>
                             <p v-if="marca('unico', 'monto')" class="mt-1 text-xs font-semibold" :style="marca('unico', 'monto') === 'ok' ? 'color:#15803d' : 'color:#b91c1c'" data-marca-monto>@{{ marca('unico', 'monto') === 'ok' ? textos.modal['campo-leido'] : textos.modal['campo-no-leido'] }}</p>
@@ -47,6 +85,7 @@
                             <select
                                 class="mt-1 w-full rounded-lg border px-3 py-2 dark:border-gray-800 dark:bg-gray-900"
                                 v-model="form.medio_cobro"
+                                @change="verificarTodos()"
                             >
                                 <option v-for="m in medios" :key="m.codigo" :value="m.codigo">@{{ m.etiqueta }}</option>
                                 <option v-if="puedeCombinar" value="__combinado">@{{ textos.modal.combinado }}</option>
@@ -59,6 +98,7 @@
                                 class="mt-1 w-full rounded-lg border px-3 py-2 dark:border-gray-800 dark:bg-gray-900"
                                 :style="estiloMarca('unico', 'plataforma')"
                                 v-model="form.plataforma"
+                                @change="verificarDuplicado('unico')"
                             >
                                 <option value="">@{{ textos.modal['plataforma-elegir'] }}</option>
                                 <option v-for="p in plataformas" :key="p.codigo" :value="p.codigo">@{{ p.etiqueta }}</option>
@@ -80,12 +120,12 @@
                                     <p class="text-xs font-semibold uppercase text-gray-500">@{{ textos.modal.parte.replace(':n', i + 1) }}</p>
                                     <button v-if="partes.length > 2" type="button" class="text-xs font-semibold text-red-600" @click="quitarParte(i)">@{{ textos.modal['quitar-parte'] }}</button>
                                 </div>
-                                <select class="w-full rounded-lg border px-3 py-2 dark:border-gray-800 dark:bg-gray-900" :style="estiloMarca(i, 'plataforma')" v-model="parte.plataforma">
+                                <select class="w-full rounded-lg border px-3 py-2 dark:border-gray-800 dark:bg-gray-900" :style="estiloMarca(i, 'plataforma')" v-model="parte.plataforma" @change="verificarDuplicado(i)">
                                     <option value="">@{{ textos.modal['plataforma-elegir'] }}</option>
                                     <option v-for="p in plataformas" :key="p.codigo" :value="p.codigo">@{{ p.etiqueta }}</option>
                                 </select>
-                                <v-moneda :placeholder="textos.modal.monto" class="w-full rounded-lg border px-3 py-2 dark:border-gray-800 dark:bg-gray-900" :style="estiloMarca(i, 'monto')" v-model="parte.monto" :max-enteros="10"></v-moneda>
-                                <input type="text" maxlength="100" :placeholder="textos.modal.referencia" class="w-full rounded-lg border px-3 py-2 dark:border-gray-800 dark:bg-gray-900" :style="estiloMarca(i, 'referencia')" v-model="parte.referencia" />
+                                <v-moneda :placeholder="textos.modal.monto" class="w-full rounded-lg border px-3 py-2 dark:border-gray-800 dark:bg-gray-900" :style="estiloMarca(i, 'monto')" v-model="parte.monto" :max-enteros="10" @focusout="verificarDuplicado(i)"></v-moneda>
+                                <input type="text" maxlength="100" :placeholder="textos.modal.referencia" class="w-full rounded-lg border px-3 py-2 dark:border-gray-800 dark:bg-gray-900" :style="estiloMarca(i, 'referencia')" v-model="parte.referencia" @blur="verificarDuplicado(i)" />
                                 <label class="text-xs text-gray-600 dark:text-gray-300">@{{ textos.modal.hora }}<span v-if="! String(parte.referencia || '').trim()"> *</span></label>
                                 <input type="time" :aria-label="textos.modal.hora" class="w-full rounded-lg border px-3 py-2 dark:border-gray-800 dark:bg-gray-900" :style="estiloMarca(i, 'hora_pago')" v-model="parte.hora_pago" />
                                 <label class="text-gray-600 dark:text-gray-300">@{{ textos.modal.comprobante }}</label>
@@ -112,11 +152,12 @@
                                         <p v-if="lecturas[i].completados.length" class="text-xs font-semibold" style="color:#15803d">@{{ textos.modal['lectura-completado'].replace(':campos', lecturas[i].completados.join(', ')) }}</p>
                                         <p v-if="lecturas[i].mensaje" class="text-xs text-gray-500 dark:text-gray-400">@{{ lecturas[i].mensaje }}</p>
                                         <p v-for="(a, n) in lecturas[i].advertencias" :key="'a' + n" class="text-xs" style="color:#b45309">@{{ a }}</p>
-                                        <p v-for="d in lecturas[i].duplicados" :key="d.pago_id" class="text-xs font-semibold text-red-600">@{{ textoDuplicado(d) }}</p>
+                                        <p v-for="d in lecturas[i].duplicados.filter(d => d.por === 'hora')" :key="d.pago_id" class="text-xs font-semibold text-red-600">@{{ textoDuplicado(d) }}</p>
                                         <button type="button" class="text-xs font-semibold text-blue-600" style="text-align:left" :disabled="enviando" @click="leerComprobante(i)">@{{ textos.modal['volver-leer'] }}</button>
                                     </template>
                                 </div>
                                 <p class="text-xs text-gray-500 dark:text-gray-400">@{{ textos.modal['comprobante-ayuda'] }}</p>
+                                {!! $cajaDuplicado('i') !!}
                             </div>
 
                             <button v-if="partes.length < 6" type="button" class="secondary-button" @click="agregarParte">@{{ textos.modal['agregar-parte'] }}</button>
@@ -134,6 +175,7 @@
                                 class="mt-1 w-full rounded-lg border px-3 py-2 dark:border-gray-800 dark:bg-gray-900"
                                 :style="estiloMarca('unico', 'fecha_pago')"
                                 v-model="form.fecha_pago"
+                                @change="verificarTodos()"
                             />
                             <p v-if="marca('unico', 'fecha_pago')" class="mt-1 text-xs font-semibold" :style="marca('unico', 'fecha_pago') === 'ok' ? 'color:#15803d' : 'color:#b91c1c'" data-marca-fecha-pago>@{{ marca('unico', 'fecha_pago') === 'ok' ? textos.modal['campo-leido'] : textos.modal['campo-no-leido'] }}</p>
                         </div>
@@ -166,6 +208,7 @@
                                 class="mt-1 w-full rounded-lg border px-3 py-2 dark:border-gray-800 dark:bg-gray-900"
                                 :style="estiloMarca('unico', 'referencia')"
                                 v-model="form.referencia"
+                                @blur="verificarDuplicado('unico')"
                             />
                             <p v-if="marca('unico', 'referencia')" class="mt-1 text-xs font-semibold" :style="marca('unico', 'referencia') === 'ok' ? 'color:#15803d' : 'color:#b91c1c'" data-marca-referencia>@{{ marca('unico', 'referencia') === 'ok' ? textos.modal['campo-leido'] : textos.modal['campo-no-leido'] }}</p>
                         </div>
@@ -193,7 +236,7 @@
                                     <p v-if="lecturas.unico.completados.length" class="text-xs font-semibold" style="color:#15803d">@{{ textos.modal['lectura-completado'].replace(':campos', lecturas.unico.completados.join(', ')) }}</p>
                                     <p v-if="lecturas.unico.mensaje" class="text-xs text-gray-500 dark:text-gray-400">@{{ lecturas.unico.mensaje }}</p>
                                     <p v-for="(a, n) in lecturas.unico.advertencias" :key="'a' + n" class="text-xs" style="color:#b45309">@{{ a }}</p>
-                                    <p v-for="d in lecturas.unico.duplicados" :key="d.pago_id" class="text-xs font-semibold text-red-600" data-duplicado-lectura>@{{ textoDuplicado(d) }}</p>
+                                    <p v-for="d in lecturas.unico.duplicados.filter(d => d.por === 'hora')" :key="d.pago_id" class="text-xs font-semibold text-red-600" data-duplicado-lectura>@{{ textoDuplicado(d) }}</p>
                                     <button type="button" class="text-xs font-semibold text-blue-600" style="text-align:left" :disabled="enviando" @click="leerComprobante('unico')">@{{ textos.modal['volver-leer'] }}</button>
                                 </template>
                             </div>
@@ -201,6 +244,10 @@
                             <p class="text-xs text-gray-500 dark:text-gray-400">@{{ textos.modal['lectura-ayuda'] }}</p>
                             <p v-if="! esTactil" class="text-xs text-gray-500 dark:text-gray-400">@{{ textos.modal['pegar-ayuda'] }}</p>
                         </div>
+                        <div v-if="! esCombinado" data-duplicado-unico>
+                            {!! $cajaDuplicado("'unico'") !!}
+                        </div>
+
                         <div>
                             <label class="text-gray-600 dark:text-gray-300">
                                 @{{ textos.modal.observacion }}
@@ -260,7 +307,7 @@
                         @{{ textos.modal.cancelar }}
                     </button>
 
-                    <button type="button" class="primary-button" :disabled="enviando" @click="registrar">
+                    <button type="button" class="primary-button" :disabled="enviando || hayBloqueo" :title="hayBloqueo ? textos.modal['dup-no-puedes'] : null" @click="registrar" data-registrar-pago>
                         @{{ enviando ? textos.modal.registrando : (abono ? textos.abono.titulo : textos.modal.guardar) }}
                     </button>
                 </x-slot:footer>
@@ -269,6 +316,12 @@
     </script>
 
     <script type="module">
+        // Detector de pagos duplicados (vista previa) y enlaces a lo que ya existe: detalle del pago (Cartera / Pagos) y del pedido.
+        const URL_DUPLICADOS = @json(route('admin.ventas_asesor.cartera.pagos.duplicados'));
+        const URL_CARTERA = @json(route('admin.ventas_asesor.cartera.index'));
+        const URL_PEDIDOS = @json(route('admin.ventas_asesor.pedidos.index'));
+        const URL_LIBERAR = @json(route('admin.ventas_asesor.cartera.comprobantes.liberar'));
+
         app.component('v-registrar-pago', {
             template: '#v-registrar-pago-template',
 
@@ -319,6 +372,10 @@
                     // Abono: monto por pedido (texto crudo) y si la persona ya edito alguna linea (deja de re-proponer).
                     lineas: {},
                     editado: false,
+                    // Duplicados por destino ('unico' o indice de transferencia): huella sha256 del archivo ORIGINAL y respuesta del detector.
+                    huellas: {},
+                    duplicados: {},
+                    esperaDuplicado: {},
                 };
             },
 
@@ -391,6 +448,12 @@
                     return this.montoTotalCent - this.asignadoCent;
                 },
 
+                // Algun destino es un duplicado exacto o muy probable: no se puede registrar (el servidor lo vuelve a decidir igual).
+                hayBloqueo() {
+                    return Object.entries(this.duplicados).some(([destino, d]) => d && ! d.cargando && d.bloquea
+                        && (destino === 'unico' ? ! this.esCombinado : this.esCombinado && !! this.partes[destino]));
+                },
+
                 cuadra() {
                     return this.montoTotalCent > 0 && this.diferenciaCent === 0;
                 },
@@ -405,6 +468,91 @@
 
                 dinero(centavos) {
                     return '$ ' + (centavos / 100).toLocaleString('es-CO', { maximumFractionDigits: 2 });
+                },
+
+                // ---- Pagos duplicados (la regla vive en el servidor: DetectorPagoDuplicadoService) ----
+
+                // sha256 del contenido del archivo. Sin Web Crypto (sitio sin https) devuelve null: el servidor igual lo calcula al registrar.
+                async calcularHuella(archivo) {
+                    try {
+                        if (! (window.crypto && crypto.subtle)) return null;
+                        const resumen = await crypto.subtle.digest('SHA-256', await archivo.arrayBuffer());
+                        return Array.from(new Uint8Array(resumen)).map(b => b.toString(16).padStart(2, '0')).join('');
+                    } catch (e) {
+                        return null;
+                    }
+                },
+
+                dup(destino) {
+                    const d = this.duplicados[destino];
+                    return d && ! d.cargando && d.nivel ? d : null;
+                },
+
+                urlPago(id) {
+                    return URL_CARTERA + '?pago=' + id;
+                },
+
+                urlPedido(id) {
+                    return URL_PEDIDOS + '?pedido=' + id;
+                },
+
+                // Liberacion administrativa (solo administrador autorizado; el servidor revalida todo y exige que la operacion
+                // original ya no este activa). Luego se vuelve a revisar el comprobante.
+                async liberarComprobante(destino) {
+                    const motivo = window.prompt((this.textos.comprobantes || {})['liberar-motivo'] || 'Motivo');
+                    if (! motivo) return;
+                    try {
+                        const r = (await this.$axios.post(URL_LIBERAR, { sha256: this.huellas[destino], motivo })).data;
+                        this.$emitter.emit('add-flash', { type: 'success', message: r.mensaje });
+                    } catch (e) {
+                        this.error = (e.response && e.response.data && e.response.data.mensaje) || this.textos.modal.error;
+                    }
+                    this.verificarDuplicado(destino, 0);
+                },
+
+                verificarTodos() {
+                    if (this.esCombinado) this.partes.forEach((_p, i) => this.verificarDuplicado(i, 0));
+                    else this.verificarDuplicado('unico', 0);
+                },
+
+                // Consulta al detector con lo que hay en el formulario. Se llama al adjuntar/pegar, al terminar la lectura y al salir de
+                // referencia/monto o cambiar plataforma/fecha/medio (nunca por tecla). Una respuesta vieja no pisa a una nueva.
+                verificarDuplicado(destino, demora = 400) {
+                    clearTimeout(this.esperaDuplicado[destino]);
+                    this.esperaDuplicado[destino] = setTimeout(async () => {
+                        const parte = destino === 'unico' ? null : this.partes[destino];
+                        if (destino !== 'unico' && ! parte) return;
+
+                        const datos = parte
+                            ? { medio: ((this.medios.find(m => m.plataforma) || {}).codigo) || '', plataforma: parte.plataforma, referencia: parte.referencia, monto: parte.monto }
+                            : { medio: this.form.medio_cobro, plataforma: this.esTransferencia ? this.form.plataforma : '', referencia: this.form.referencia, monto: this.form.monto };
+                        const huella = this.huellas[destino] || null;
+
+                        // Sin nada que comparar no se consulta.
+                        if (! huella && ! String(datos.referencia || '').trim() && ! (parseFloat(datos.monto) > 0)) {
+                            const { [destino]: _q, ...resto } = this.duplicados;
+                            this.duplicados = resto;
+                            return;
+                        }
+
+                        const pedido = (String(this.actual.url || '').match(/\/pedidos\/(\d+)\/pagos/) || [])[1];
+                        const carga = { ...datos, monto: String(datos.monto || '').trim(), fecha: this.form.fecha_pago, huellas: huella ? [huella] : [],
+                            ...(this.abono ? { cliente_id: this.abono.clienteId } : (pedido ? { pedido_id: Number(pedido) } : {})) };
+                        const turno = (this.duplicados[destino] || {}).turno + 1 || 1;
+                        this.duplicados = { ...this.duplicados, [destino]: { ...(this.duplicados[destino] || {}), cargando: true, turno } };
+
+                        try {
+                            const r = (await this.$axios.post(URL_DUPLICADOS, carga)).data;
+                            if ((this.duplicados[destino] || {}).turno !== turno) return;
+                            this.duplicados = { ...this.duplicados, [destino]: { ...r, cargando: false, turno } };
+                        } catch (e) {
+                            // Sin vista previa (sin permiso o sin red) no se inventa nada: el servidor decide al registrar.
+                            if ((this.duplicados[destino] || {}).turno === turno) {
+                                const { [destino]: _q, ...resto } = this.duplicados;
+                                this.duplicados = resto;
+                            }
+                        }
+                    }, demora);
                 },
 
                 // Propuesta FIFO (el pedido mas antiguo primero; `elegibles` llega ya ordenado). Es solo una propuesta editable.
@@ -476,6 +624,19 @@
                         else if (canPrevias[k]) canPrevias[k].abort();
                     });
                     this.cancelarLectura = canNuevas;
+
+                    // Huellas y duplicados se corren con los indices; se revisan de nuevo las transferencias que quedan.
+                    const correr = (previas) => {
+                        const nuevas = {};
+                        Object.keys(previas).forEach(k => {
+                            if (k === 'unico') nuevas.unico = previas[k];
+                            else if (Number(k) < i) nuevas[k] = previas[k];
+                            else if (Number(k) > i) nuevas[Number(k) - 1] = previas[k];
+                        });
+                        return nuevas;
+                    };
+                    this.huellas = correr(this.huellas);
+                    this.duplicados = correr(this.duplicados);
                 },
 
                 // ---- Comprobante: selector, pegado (Ctrl/Cmd+V) y boton «Pegar imagen» ----
@@ -522,6 +683,15 @@
                     else this.partes[destino].comprobante = archivo;
                     if (archivo.type.startsWith('image/')) this.vistas[destino] = URL.createObjectURL(archivo);
                     this.error = null;
+                    // Huella del archivo ORIGINAL (el que se adjunta al registrar): el mismo comprobante se detecta al instante,
+                    // aunque cambie el nombre o la referencia escrita. Luego la lectura completa campos y se vuelve a revisar.
+                    delete this.huellas[destino];
+                    this.calcularHuella(archivo).then(h => {
+                        if (this.archivoDe(destino) === archivo) {
+                            this.huellas = { ...this.huellas, [destino]: h };
+                            this.verificarDuplicado(destino, 0);
+                        }
+                    });
                     this.leerComprobante(destino);
 
                     return true;
@@ -679,6 +849,8 @@
                     }
 
                     this.lecturas = { ...this.lecturas, [destino]: estado };
+                    // Con los datos leidos (referencia, monto, fecha, plataforma) se revisa otra vez si el pago ya existe.
+                    this.verificarDuplicado(destino, 0);
                 },
 
                 // 'ok' | 'falla' | null para un campo. La fecha es una sola para todo el pago: vale la marca de cualquier lectura.
@@ -715,6 +887,10 @@
                     else this.partes[destino].comprobante = null;
                     // El input se recrea para poder elegir de nuevo el mismo archivo.
                     this.claveInput += 1;
+                    // Sin archivo ya no hay huella: la referencia o el monto pueden seguir coincidiendo.
+                    const { [destino]: _huella, ...otrasHuellas } = this.huellas;
+                    this.huellas = otrasHuellas;
+                    this.verificarDuplicado(destino, 0);
                 },
 
                 elegirArchivo(evento, destino) {
@@ -857,12 +1033,20 @@
                     this.clave = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : ('pago-' + Date.now() + '-' + Math.random().toString(36).slice(2, 12));
                     this.error = null;
                     this.editado = false;
+                    Object.values(this.esperaDuplicado).forEach(t => clearTimeout(t));
+                    this.esperaDuplicado = {};
+                    this.huellas = {};
+                    this.duplicados = {};
                     this.proponer(true);
                     this.$refs.modalPago.open();
                 },
 
                 // Solo ayudas de interfaz: el servidor valida de nuevo todo con el saldo recalculado.
                 validar() {
+                    if (this.hayBloqueo) {
+                        return this.textos.modal['dup-no-puedes'];
+                    }
+
                     const base = this.validarPago();
 
                     if (base || ! this.abono) {
@@ -1000,6 +1184,14 @@
                         .catch(e => {
                             const datos = (e.response && e.response.data) || {};
                             const primero = datos.errors ? Object.values(datos.errors)[0][0] : null;
+
+                            // El servidor encontro el pago (aunque la vista previa no lo hubiera visto): se muestra con sus enlaces y
+                            // el boton queda bloqueado. En el combinado se marca la primera transferencia (el mensaje dice cual pago es).
+                            if (datos.codigo === 'pago_duplicado' && datos.detalles) {
+                                const destino = this.esCombinado ? 0 : 'unico';
+                                this.duplicados = { ...this.duplicados, [destino]: { duplicado: true, nivel: datos.detalles.nivel, regla: datos.detalles.regla, bloquea: true,
+                                    mensaje: datos.mensaje, coincidencias: datos.detalles.coincidencias || [], cargando: false, turno: ((this.duplicados[destino] || {}).turno || 0) + 1 } };
+                            }
 
                             this.error = datos.mensaje || primero || this.textos.modal.error;
                             this.enviando = false;

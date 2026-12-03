@@ -6,14 +6,18 @@ use ByLopez\VentasAsesor\Enums\TipoEventoPago;
 use ByLopez\VentasAsesor\Exceptions\RegistroPagoInvalidoException;
 use ByLopez\VentasAsesor\Http\Requests\Cartera\RegistrarPagoRequest;
 use ByLopez\VentasAsesor\Models\PagoEvento;
+use ByLopez\Logistica\Support\Moneda;
 use ByLopez\VentasAsesor\Services\Cartera\AutoConfirmacionAdministrador;
+use ByLopez\VentasAsesor\Services\Cartera\DetectorPagoDuplicadoService;
 use ByLopez\VentasAsesor\Services\Cartera\LecturaComprobantePagoService;
 use ByLopez\VentasAsesor\Services\Cartera\RegistrarPagoService;
+use ByLopez\VentasAsesor\Support\AutorizacionVentasAsesor;
 use ByLopez\VentasAsesor\Support\Cartera\AlcanceDePagos;
 use ByLopez\VentasAsesor\Support\Cartera\RespuestaErrorNoControlado;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Throwable;
 
@@ -47,6 +51,44 @@ class PagosController extends Controller
         }
 
         return Storage::disk('private')->download($ruta, $nombre, $cabeceras);
+    }
+
+    /**
+     * Vista previa de duplicados para el formulario (al adjuntar/pegar el comprobante, al terminar de leerlo y al salir de la
+     * referencia o cambiar monto/fecha/plataforma). Solo informa: el registro vuelve a decidir con el cerrojo tomado.
+     * `huellas` = sha256 calculados en el navegador sobre el archivo ORIGINAL (el mismo que se adjunta al registrar).
+     */
+    public function duplicados(Request $request, DetectorPagoDuplicadoService $detector): JsonResponse
+    {
+        $d = $request->validate([
+            'medio' => ['nullable', 'string', 'max:40'], 'plataforma' => ['nullable', 'string', 'max:30'], 'referencia' => ['nullable', 'string', 'max:100'],
+            'monto' => ['nullable', 'string', 'max:20'], 'fecha' => ['nullable', 'date_format:Y-m-d'],
+            'huellas' => ['nullable', 'array', 'max:6'], 'huellas.*' => ['nullable', 'string', 'size:64'],
+            'pedido_id' => ['nullable', 'integer', 'min:1'], 'cliente_id' => ['nullable', 'integer', 'min:1'],
+        ]);
+
+        $actor = auth()->guard('admin')->user();
+        $autorizacion = app(AutorizacionVentasAsesor::class);
+        abort_unless($autorizacion->tienePermiso($actor, AutorizacionVentasAsesor::PERMISO_CARTERA_REGISTRAR)
+            || $autorizacion->tienePermiso($actor, AutorizacionVentasAsesor::PERMISO_CARTERA_ABONO_GENERAL), 403);
+
+        $cliente = $d['cliente_id'] ?? (isset($d['pedido_id']) ? DB::table('orders')->where('id', $d['pedido_id'])->value('customer_id') : null);
+
+        $r = $detector->detectar([
+            'medio' => $d['medio'] ?? null, 'plataforma' => $d['plataforma'] ?? null, 'referencia' => $d['referencia'] ?? null,
+            'monto' => $d['monto'] ?? null, 'fecha' => $d['fecha'] ?? null, 'huellas' => $d['huellas'] ?? [], 'cliente_id' => $cliente,
+        ]);
+
+        // La deteccion es global; lo que se MUESTRA respeta permisos: detalle y enlaces solo de lo que el usuario puede ver.
+        $r['mensaje'] = $detector->mensajePara($actor, $r, $d['referencia'] ?? null);
+        $r['coincidencias'] = array_map(fn ($c) => isset($c['pago_id']) && ($c['visible'] ?? false) ? array_merge($c, [
+            'monto_formateado' => Moneda::formatear($c['monto']),
+            'url_pago' => route('admin.ventas_asesor.cartera.index', ['pago' => $c['pago_id']]),
+            'pedidos' => array_map(fn ($p) => $p + ['url' => route('admin.ventas_asesor.pedidos.index', ['pedido' => $p['id']])], $c['pedidos']),
+        ]) : $c, $detector->presentar($actor, $r['coincidencias']));
+        $r['puede_liberar'] = app(\ByLopez\VentasAsesor\Services\Comprobantes\ComprobanteFinancieroService::class)->puedeLiberar($actor);
+
+        return response()->json($r)->header('Cache-Control', 'private, no-store');
     }
 
     /**

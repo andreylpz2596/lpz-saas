@@ -43,7 +43,7 @@ test('M-1 detalle del pedido: los montos del modal de pago son campos enmascarad
         ->and($html)->not->toMatch('/<input[^>]*v-model="form\.monto"/')
         ->and($html)->not->toMatch('/<input[^>]*v-model="parte\.monto"/')
         // El valor inicial sigue siendo el saldo crudo (String(saldo)), sin formato.
-        ->and($html)->toContain('monto: String(this.saldo)')
+        ->and($html)->toContain('monto: String(this.actual.saldo)')
         // Los componentes se cierran de forma explicita: dentro de un x-template el HTML no admite <v-moneda />.
         ->and($html)->not->toMatch('/<v-moneda[^>]*\/>/');
 });
@@ -123,11 +123,14 @@ test('M-3 control de costos: «Nuevo costo» es un campo mejorable y el costo se
     expect(app(CostoComisionableCatalogo::class)->costosDe([$producto->id])[$producto->id])->toBe(120000.5);
 });
 
-test('M-4 la mascara no toca los valores de LECTURA que ya usan el formateador de Bagisto ni el abono de Cartera (centavos)', function () {
-    // El abono de Cartera mantiene su campo original: su logica en centavos no se altera.
+test('M-4 la mascara no toca los valores de LECTURA de Cartera del cliente; el abono (modo abono del formulario unico) reparte en centavos', function () {
+    // Cartera del cliente ya no tiene un formulario de abono propio: usa <v-registrar-pago> en modo abono (2026-11-30).
     $vistaCartera = file_get_contents(base_path('packages/ByLopez/VentasAsesor/src/Resources/views/admin/cartera/cliente.blade.php'));
+    $formulario = file_get_contents(base_path('packages/ByLopez/VentasAsesor/src/Resources/views/admin/cartera/registrar-pago.blade.php'));
 
     expect($vistaCartera)->not->toContain('v-moneda')
-        ->and($vistaCartera)->toContain('v-model="form.monto"')
-        ->and($vistaCartera)->toContain('centavos(');
+        ->and($vistaCartera)->toContain(':abono=')
+        // El monto va enmascarado (valor crudo intacto) y la distribucion entre pedidos se calcula en centavos enteros.
+        ->and($formulario)->toMatch('/<v-moneda[^>]*v-model="form\.monto"/s')
+        ->and($formulario)->toContain('centavos(this.lineas[p.id])');
 });

@@ -32,7 +32,8 @@ beforeEach(function () {
     $this->c = pagb_pedido($this->cliente, 80000, ['created_at' => now()->subDays(1)]);
     $this->actor = pagb_asesor(ABC_PERMISOS);
     $this->url = route('admin.ventas_asesor.cartera.abonos.store', ['cliente' => $this->cliente->id]);
-    $this->foto = fn (string $nombre = 'comprobante.jpg') => UploadedFile::fake()->image($nombre, 400, 600);
+    // Contenido distinto por nombre (fake()->image genera el MISMO archivo para el mismo tamano, y eso ahora es un duplicado).
+    $this->foto = fn (string $nombre = 'comprobante.jpg') => UploadedFile::fake()->image($nombre, 400 + crc32($nombre) % 200, 600);
     $this->codigo = function (callable $accion): ?string {
         try {
             $accion();
@@ -100,8 +101,8 @@ test('ABC-03 abono combinado: dos transferencias con su comprobante pagan 3 pedi
 test('ABC-04 abono combinado: todo o nada (suma distinta de la distribucion, una linea mayor que el saldo); sin pagos ni archivos', function () {
     $servicio = app(RegistrarAbonoClienteService::class);
     $partes = fn () => [
-        ['monto' => '50000', 'hora_pago' => '00:01', 'plataforma' => 'nequi', 'comprobante' => ($this->foto)()],
-        ['monto' => '50000', 'hora_pago' => '00:01', 'plataforma' => 'bancolombia', 'comprobante' => ($this->foto)()],
+        ['monto' => '50000', 'hora_pago' => '00:01', 'plataforma' => 'nequi', 'comprobante' => ($this->foto)('parte-a.jpg')],
+        ['monto' => '50000', 'hora_pago' => '00:01', 'plataforma' => 'bancolombia', 'comprobante' => ($this->foto)('parte-b.jpg')],
     ];
 
     expect(($this->codigo)(fn () => $servicio->registrarAbonoCombinado($this->actor, $this->cliente->id, $partes(), ['fecha_pago' => now()->toDateString()],

@@ -124,6 +124,7 @@ return [
         'pagar' => 'Pagar',
         'cartera' => 'Cartera',
         'morosos' => 'Ver clientes morosos (control de cartera)',
+        'comprobantes-liberar' => 'Liberar comprobante ya usado (administrador)',
         'registrar-pago' => 'Registrar pago',
         'abono-general' => 'Abono general',
         'revisar-pagos' => 'Revisar pagos',
@@ -764,6 +765,14 @@ return [
             'hora' => 'Hora del pago',
             'hora-ayuda' => 'Sin referencia, la hora del comprobante es lo que identifica la transferencia.',
             'hora-requerida' => 'Sin referencia, indica la hora del pago que aparece en el comprobante.',
+            'dup-verificando' => 'Revisando si este pago ya existe…',
+            'dup-titulo-bloquea' => '🔴 Pago duplicado detectado',
+            'dup-titulo-posible' => '⚠ Posible pago duplicado',
+            'dup-varios' => 'Se encontraron :n pagos similares',
+            'dup-pago' => 'Pago',
+            'dup-referencia' => 'Ref.',
+            'dup-ver-pago' => 'Ver pago existente',
+            'dup-no-puedes' => 'No puedes registrar este pago nuevamente.',
             'lectura-sin-campos' => 'No se pudo leer ningún dato. Completa el pago mirando el comprobante.',
             'lectura-fallo' => 'No se pudo leer el comprobante. Completa los datos a mano o vuelve a intentarlo.',
             'lectura-espera' => 'Espera a que termine la lectura del comprobante.',
@@ -1005,5 +1014,25 @@ return [
     'sesion' => [
         'pagina-expirada' => 'La página había expirado. Vuelve a intentarlo.',
         'ingresando' => 'Ingresando…',
+    ],
+    // Registro global de comprobantes financieros (ComprobanteFinancieroService).
+    'comprobantes' => [
+      'ambitos' => 
+      [
+        'ingreso_cliente' => 'Pago de cliente',
+        'recaudo_transportadora' => 'Recaudo de transportadora',
+        'reembolso_cliente' => 'Reembolso a cliente',
+        'abono_asesora' => 'Pago a asesora',
+        'pago_taller' => 'Pago a taller',
+        'pago_cortador' => 'Pago a cortador',
+        'prestamo' => 'Préstamo a prestador',
+        'devolucion_prestador' => 'Devolución de prestador',
+      ],
+      'titulo' => '🔴 Comprobante ya utilizado',
+      'otra' => 'Este comprobante ya está registrado en otra operación financiera.',
+      'ver' => 'Ver operación',
+      'liberar' => 'Liberar comprobante (administrador)',
+      'liberar-motivo' => 'Motivo de la liberación (mínimo 10 caracteres):',
+      'no-puedes' => 'No puedes usar este comprobante nuevamente.',
     ],
 ];
