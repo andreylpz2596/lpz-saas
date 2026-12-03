@@ -54,7 +54,7 @@ beforeEach(function () {
     };
     $this->pagar = fn (UploadedFile $archivo, ?object $actor = null, ?object $pedido = null, array $extra = []) => app(RegistrarPagoService::class)->registrar(
         $actor ?? $this->actor, (int) ($pedido ?? pagb_pedido($this->cliente, 300000))->id,
-        $extra + ['monto' => '100000', 'medio_cobro' => 'transferencia', 'plataforma' => 'nequi', 'fecha_pago' => now()->toDateString(), 'comprobante' => $archivo],
+        $extra + ['monto' => '100000', 'medio_cobro' => 'transferencia', 'plataforma' => 'nequi', 'fecha_pago' => now()->toDateString(), 'hora_pago' => '00:01', 'comprobante' => $archivo],
         'glb-'.Str::uuid(),
     );
     $this->liquidacion = function () {
@@ -147,7 +147,7 @@ test('GLOBAL-06 reuso legitimo: UN pago repartido entre varios pedidos (aplicaci
     $a = pagb_pedido($this->cliente, 50000);
     $b = pagb_pedido($this->cliente, 70000);
     $abono = app(RegistrarAbonoClienteService::class)->registrarAbono($this->actor, $this->cliente->id, [
-        'monto' => '120000', 'medio_cobro' => 'transferencia', 'plataforma' => 'nequi', 'fecha_pago' => now()->toDateString(), 'comprobante' => ($this->imagen)(61),
+        'monto' => '120000', 'medio_cobro' => 'transferencia', 'plataforma' => 'nequi', 'fecha_pago' => now()->toDateString(), 'hora_pago' => '00:01', 'comprobante' => ($this->imagen)(61),
     ], [['pedido_id' => $a->id, 'monto' => '50000'], ['pedido_id' => $b->id, 'monto' => '70000']], 'glb-abono-'.Str::uuid());
 
     expect(Pago::query()->findOrFail($abono->pagoId)->aplicaciones()->count())->toBe(2)

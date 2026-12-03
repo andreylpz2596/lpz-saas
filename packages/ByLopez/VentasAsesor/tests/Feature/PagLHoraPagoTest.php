@@ -68,7 +68,7 @@ test('con referencia la hora es opcional; efectivo no la pide; una hora mal form
 test('pago combinado: cada parte sin referencia necesita su hora', function () {
     $admin = pagb_asesor(PAGL_PERMISOS);
     $pedido = pagb_pedido(pagb_cliente(), 500000);
-    $parte = fn (array $extra) => $extra + ['monto' => '100000', 'plataforma' => 'nequi', 'comprobante' => UploadedFile::fake()->image('c.png', 40, 60)];
+    $parte = fn (array $extra) => $extra + ['monto' => '100000', 'plataforma' => 'nequi', 'comprobante' => UploadedFile::fake()->image('c.png', 40 + random_int(1, 900), 60)]; // imagen distinta por parte (el bloqueo de duplicados rechaza el mismo archivo)
     $enviar = fn (array $partes) => $this->actingAs($admin, 'admin')->post(
         route('admin.ventas_asesor.pedidos.pagos.store', ['pedido' => $pedido->id]),
         ['partes' => $partes, 'fecha_pago' => '2026-11-28', 'idempotency_key' => 'pagl-cmb-'.uniqid('', true)],
