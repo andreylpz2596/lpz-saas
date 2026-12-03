@@ -46,7 +46,7 @@ beforeEach(function () {
         return UploadedFile::fake()->createWithContent($nombre, (string) ob_get_clean());
     };
     $this->pagar = fn (object $pedido, array $extra = [], ?string $clave = null) => app(RegistrarPagoService::class)->registrar($this->actor, (int) $pedido->id, $extra + [
-        'monto' => '100000', 'medio_cobro' => 'transferencia', 'plataforma' => 'nequi', 'fecha_pago' => now()->toDateString(), 'referencia' => null,
+        'monto' => '100000', 'medio_cobro' => 'transferencia', 'plataforma' => 'nequi', 'fecha_pago' => now()->toDateString(), 'hora_pago' => '00:01', 'referencia' => null,
     ], $clave ?? 'dup-'.Str::uuid());
     $this->rechazo = function (callable $accion): ?Rechazo {
         try {
@@ -139,7 +139,7 @@ test('DUP-07 un comprobante para varios pedidos = UN pago con aplicaciones (abon
     $b = ($this->pedido)(70000);
 
     $abono = app(RegistrarAbonoClienteService::class)->registrarAbono($this->actor, $this->cliente->id, [
-        'monto' => '120000', 'medio_cobro' => 'transferencia', 'plataforma' => 'nequi', 'fecha_pago' => now()->toDateString(), 'comprobante' => ($this->imagen)(7),
+        'monto' => '120000', 'medio_cobro' => 'transferencia', 'plataforma' => 'nequi', 'fecha_pago' => now()->toDateString(), 'hora_pago' => '00:01', 'comprobante' => ($this->imagen)(7),
     ], [['pedido_id' => $a->id, 'monto' => '50000'], ['pedido_id' => $b->id, 'monto' => '70000']], 'dup-abono-'.Str::uuid());
 
     expect(Pago::query()->where('customer_id', $this->cliente->id)->count())->toBe(1)
@@ -150,8 +150,8 @@ test('DUP-07 un comprobante para varios pedidos = UN pago con aplicaciones (abon
     expect(($this->rechazo)(fn () => ($this->pagar)($c, ['comprobante' => ($this->imagen)(7)]))?->codigo)->toBe(Rechazo::PAGO_DUPLICADO)
         // Y en un abono combinado, la misma imagen en dos transferencias tampoco pasa (todo o nada).
         ->and(($this->rechazo)(fn () => app(RegistrarAbonoClienteService::class)->registrarAbonoCombinado($this->actor, $this->cliente->id, [
-            ['monto' => '40000', 'plataforma' => 'nequi', 'comprobante' => ($this->imagen)(70)],
-            ['monto' => '50000', 'plataforma' => 'bancolombia', 'comprobante' => ($this->imagen)(70)],
+            ['monto' => '40000', 'hora_pago' => '00:01', 'plataforma' => 'nequi', 'comprobante' => ($this->imagen)(70)],
+            ['monto' => '50000', 'hora_pago' => '00:01', 'plataforma' => 'bancolombia', 'comprobante' => ($this->imagen)(70)],
         ], ['fecha_pago' => now()->toDateString()], [['pedido_id' => $c->id, 'monto' => '90000']], 'dup-comb-'.Str::uuid()))?->codigo)->toBe(Rechazo::PAGO_DUPLICADO)
         ->and(Pago::query()->where('customer_id', $this->cliente->id)->count())->toBe(1);
 });
