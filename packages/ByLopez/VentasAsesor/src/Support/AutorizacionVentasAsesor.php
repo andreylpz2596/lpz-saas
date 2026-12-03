@@ -54,7 +54,7 @@ class AutorizacionVentasAsesor
     public const PERMISO_CARTERA_VER_TODA = 'ventas_asesor.cartera.view_all';
 
     /** Pantalla de control de clientes con saldo pendiente (morosos). El alcance lo siguen decidiendo view_own / view_all. */
-    public const PERMISO_CARTERA_MOROSOS = 'ventas_asesor.cartera.morosos';
+    public const PERMISO_CARTERA_MOROSOS = 'ventas_asesor.morosos';
 
     public const PERMISO_CARTERA_REGISTRAR ='ventas_asesor.cartera.registrar';
 

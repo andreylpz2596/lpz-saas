@@ -108,7 +108,7 @@ Route::group(['middleware' => ['admin', NoCacheMiddleware::class], 'prefix' => c
         // PAG-E: la MISMA ruta es la bandeja Cartera / Pagos (sin parametros), el detalle de un pago (`?pago=ID`) y la
         // cartera de un cliente (`?cliente=ID`). Confirmar y rechazar exigen la hoja ventas_asesor.cartera.revisar.
         Route::get('cartera', [CarteraController::class, 'index'])->name('admin.ventas_asesor.cartera.index');
-        // Control de clientes con saldo pendiente (morosos): hoja ventas_asesor.cartera.morosos; el alcance lo da view_own / view_all.
+        // Control de clientes con saldo pendiente (morosos): hoja ventas_asesor.morosos; el alcance lo da view_own / view_all.
         Route::get('cartera/morosos', [MorososController::class, 'index'])->name('admin.ventas_asesor.cartera.morosos');
         Route::post('cartera/pagos/{pago}/confirmar', [CarteraController::class, 'confirmar'])
             ->whereNumber('pago')

@@ -11,7 +11,7 @@ use Illuminate\View\View;
 
 /**
  * Control de clientes con saldo pendiente («morosos»). Controlador delgado: la lectura sale de MorososService (derivada de Cartera,
- * con el alcance view_own / view_all). Exige el modulo, la hoja `cartera.morosos` y algun alcance de Cartera.
+ * con el alcance view_own / view_all). Exige el modulo, la hoja `ventas_asesor.morosos` y algun alcance de Cartera.
  */
 class MorososController extends Controller
 {

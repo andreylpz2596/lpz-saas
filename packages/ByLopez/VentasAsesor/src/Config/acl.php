@@ -299,7 +299,7 @@ return [
     ], [
         // Pantalla de control de clientes con saldo pendiente. Hoja propia (hay que asignarla en Roles); el ALCANCE (propios / todos)
         // lo sigue dando view_own / view_all, asi que un asesor solo ve la deuda de sus pedidos.
-        'key' => 'ventas_asesor.cartera.morosos',
+        'key' => 'ventas_asesor.morosos',
         'name' => 'ventasasesor::app.acl.morosos',
         'route' => [
             $inicio,

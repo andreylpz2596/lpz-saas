@@ -63,8 +63,9 @@ return [
         'sort' => 3,
         'icon' => '',
     ], [
-        // Control de clientes con saldo pendiente. Visible solo con la hoja cartera.morosos (asignarla en Roles).
-        'key' => 'ventas_asesor.cartera.morosos',
+        // Control de clientes con saldo pendiente. Opcion PROPIA de Ventas Asesor (segundo nivel): el tercer nivel bajo Cartera solo
+        // se veia estando dentro de Cartera y nunca en el menu flotante ni en el del celular. La clave es tambien el permiso.
+        'key' => 'ventas_asesor.morosos',
         'name' => 'ventasasesor::app.menu.morosos',
         'route' => 'admin.ventas_asesor.cartera.morosos',
         'sort' => 5,
