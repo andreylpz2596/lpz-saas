@@ -95,7 +95,7 @@ class LecturaComprobantePagoService
         return [
             'monto' => $b->valor === null ? null : rtrim(rtrim(number_format((float) $b->valor, 2, '.', ''), '0'), '.'),
             'fecha' => $b->fecha,
-            'hora' => $b->hora,
+            'hora' => self::horaCorta($b->hora),
             'plataforma' => $plataforma,
             'medio' => $b->medio,
             'banco_origen' => $b->bancoOrigen,
@@ -135,32 +135,57 @@ class LecturaComprobantePagoService
     }
 
     /**
-     * Pagos YA registrados con la misma referencia (aviso, no bloqueo: el servidor sigue aplicando sus reglas). Solo los que el actor
-     * puede ver segun su alcance de cartera, y con datos minimos.
+     * Pagos YA registrados con la referencia leida, segun el detector central (DetectorPagoDuplicadoService): no hay otra copia de
+     * las reglas aqui. Es solo un adelanto: el formulario consulta el detector completo (con el archivo, el monto y la fecha finales)
+     * y el registro vuelve a decidir con el cerrojo tomado.
      *
      * @return list<array<string, mixed>>
      */
     protected function posiblesDuplicados(AdminContract $actor, BorradorOperacion $b): array
     {
         $referencia = MediosCobro::normalizarReferencia($b->referencia ?? $b->autorizacion);
+        $hora = self::horaCorta($b->hora);
 
-        if ($referencia === null || strlen($referencia) < 5) {
+        // Con referencia: el detector central decide (misma regla que el registro).
+        if ($referencia !== null && strlen($referencia) >= 4) {
+            $r = app(DetectorPagoDuplicadoService::class)->detectar(['referencia' => $referencia]);
+
+            // Misma forma de respuesta de siempre (monto como texto sin decimales sobrantes).
+            return array_map(fn ($c) => [
+                'pago_id' => $c['pago_id'], 'fecha' => $c['fecha'], 'estado' => $c['estado'], 'hora' => null, 'por' => 'referencia',
+                'monto' => rtrim(rtrim(number_format((float) $c['monto'], 2, '.', ''), '0'), '.'),
+            ], $r['coincidencias']);
+        }
+
+        // Sin referencia (p. ej. pago recibido a una llave): mismo valor, mismo dia y misma hora del comprobante. Solo avisa.
+        if ($b->valor === null || $b->fecha === null || $hora === null) {
             return [];
         }
 
-        $consulta = DB::table('bylopez_va_pagos as p')
-            ->where('p.referencia_normalizada', $referencia)
-            ->whereNotIn('p.estado', ['rechazado', 'reversado']);
+        $consulta = DB::table('bylopez_va_pagos as p')->whereNotIn('p.estado', ['rechazado', 'reversado'])
+            ->where('p.monto', number_format((float) $b->valor, 2, '.', ''))
+            ->where('p.fecha_pago', $b->fecha)
+            ->where('p.hora_pago', $hora.':00');
 
         return $this->alcance->restringir($consulta, $actor)
             ->orderByDesc('p.id')->limit(3)
-            ->get(['p.id', 'p.fecha_pago', 'p.monto', 'p.estado'])
+            ->get(['p.id', 'p.fecha_pago', 'p.hora_pago', 'p.monto', 'p.estado'])
             ->map(fn ($f) => [
                 'pago_id' => (int) $f->id,
                 'fecha' => (string) $f->fecha_pago,
+                'hora' => self::horaCorta($f->hora_pago),
                 'monto' => rtrim(rtrim(number_format((float) $f->monto, 2, '.', ''), '0'), '.'),
                 'estado' => (string) $f->estado,
+                'por' => 'hora',
             ])->all();
+    }
+
+    /** «8:52», «08:52:10» → «08:52»; cualquier otra cosa → null. */
+    public static function horaCorta(?string $hora): ?string
+    {
+        return $hora !== null && preg_match('/^(\d{1,2}):(\d{2})/', trim($hora), $m) && (int) $m[1] < 24 && (int) $m[2] < 60
+            ? sprintf('%02d:%02d', (int) $m[1], (int) $m[2])
+            : null;
     }
 
     /** @return array{estado: string, mensaje: ?string, lectura: null, posibles_duplicados: list<never>} */

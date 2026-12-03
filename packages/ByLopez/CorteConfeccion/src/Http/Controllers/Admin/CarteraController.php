@@ -265,6 +265,18 @@ class CarteraController extends Controller
 
     // ------------------------------------------------------------ comprobantes
 
+    /** @return array{bloquea: bool, mensaje: ?string, coincidencias: list<array<string, mixed>>} */
+    protected function comprobanteGlobal(string $sha, Taller|Cortador $prestador): array
+    {
+        $central = app(\ByLopez\VentasAsesor\Services\Comprobantes\ComprobanteFinancieroService::class);
+        $actor = auth()->guard('admin')->user();
+        $ambito = $prestador instanceof Taller ? $central::PAGO_TALLER : $central::PAGO_CORTADOR;
+        $r = $central->verificar([$sha], $ambito);
+
+        return ['bloquea' => $r['bloquea'], 'mensaje' => $r['bloquea'] ? $central->mensajePara($actor, $r['coincidencias'][0] ?? null) : null,
+            'coincidencias' => $central->presentar($actor, $r['coincidencias'])];
+    }
+
     /** Adjunta y LEE comprobantes. Devuelve borradores y duplicados; no crea movimientos ni cambia saldos. */
     public function leerComprobantes(Request $request, string $tipo, int $id): JsonResponse
     {
@@ -309,6 +321,8 @@ class CarteraController extends Controller
                 'url' => route('admin.corte_confeccion.cartera.soporte', $soporte->id),
                 'ya_cargado' => $adj['ya_cargado'], 'coincidencias_archivo' => $previos,
                 'lectura' => $lectura['estado'], 'lectura_reutilizada' => $lectura['reutilizada'], 'mensaje' => $lectura['mensaje'],
+                // Registro GLOBAL de comprobantes: ¿este archivo ya respalda dinero de otro movimiento (aqui o en otro modulo)?
+                'comprobante_global' => $this->comprobanteGlobal((string) $soporte->sha256, $prestador),
             ];
 
             foreach ($lectura['borradores'] as $b) {

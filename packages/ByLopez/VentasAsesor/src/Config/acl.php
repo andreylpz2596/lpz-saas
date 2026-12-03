@@ -299,13 +299,20 @@ return [
     ], [
         // Pantalla de control de clientes con saldo pendiente. Hoja propia (hay que asignarla en Roles); el ALCANCE (propios / todos)
         // lo sigue dando view_own / view_all, asi que un asesor solo ve la deuda de sus pedidos.
-        'key' => 'ventas_asesor.cartera.morosos',
+        'key' => 'ventas_asesor.morosos',
         'name' => 'ventasasesor::app.acl.morosos',
         'route' => [
             $inicio,
             'admin.ventas_asesor.cartera.morosos',
         ],
         'sort' => 20,
+    ], [
+        // Liberar un comprobante financiero cuya operacion original ya no esta activa (rechazada/reversada) para UN uso nuevo.
+        // Ademas de esta hoja exige ser el administrador designado (credito.rol_administrador_id). Se asigna en Roles.
+        'key' => 'ventas_asesor.cartera.comprobantes_liberar',
+        'name' => 'ventasasesor::app.acl.comprobantes-liberar',
+        'route' => [$inicio, 'admin.ventas_asesor.cartera.comprobantes.liberar'],
+        'sort' => 21,
     ], [
         'key' => 'ventas_asesor.cartera.registrar',
         'name' => 'ventasasesor::app.acl.registrar-pago',
@@ -314,6 +321,7 @@ return [
             $inicio,
             'admin.ventas_asesor.pedidos.pagos.store',
             'admin.ventas_asesor.pedidos.pagos.leer',
+            'admin.ventas_asesor.cartera.pagos.duplicados',
         ],
         'sort' => 3,
     ], [
@@ -359,7 +367,7 @@ return [
     ], [
         'key' => 'ventas_asesor.cartera.credito.reembolsar',
         'name' => 'ventasasesor::app.acl.credito-reembolsar',
-        'route' => [$inicio, 'admin.ventas_asesor.cartera.credito.reembolsar'],
+        'route' => [$inicio, 'admin.ventas_asesor.cartera.credito.reembolsar', 'admin.ventas_asesor.cartera.credito.comprobante_verificar'],
         'sort' => 3,
     ], [
         'key' => 'ventas_asesor.cartera.credito.reversar',

@@ -59,6 +59,9 @@ class VentasAsesorServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
+        // Un solo cerrojo de comprobantes por solicitud: guarda la profundidad del registro anidado (pago/abono combinado).
+        $this->app->singleton(\ByLopez\VentasAsesor\Support\Cartera\CerrojoComprobantes::class);
+
         $this->mergeConfigFrom(__DIR__.'/../Config/menu.php', 'menu.admin');
         $this->mergeConfigFrom(__DIR__.'/../Config/acl.php', 'acl');
         // Configuracion > Ventas Asesor > Cotizaciones (datos de pago, condiciones y vigencia editables por el administrador).

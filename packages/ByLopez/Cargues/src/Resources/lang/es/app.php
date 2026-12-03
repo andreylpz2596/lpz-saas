@@ -247,6 +247,8 @@ return [
         'direccion_pendiente' => 'Dirección pendiente de completar',
         'sin_equivalencia' => '«:valor» sin equivalencia activa',
         'sin_guia' => 'no hay guía con ese número',
+        'res_historica' => 'Histórica',
+        'historica_texto' => 'envío anterior al arranque del aplicativo (:fecha): no se esperaba en Logística',
         'ninguno' => 'ninguno',
         'res_transportadora_efectiva' => 'Transportadora efectiva',
         'res_guia_logistica' => 'Guía en Logística',

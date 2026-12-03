@@ -64,6 +64,7 @@
         'url' => route('admin.ventas_asesor.cartera.abonos.store', ['cliente' => $cliente['id']]),
         'urlLectura' => ($puedeRegistrarPago ?? false) ? route('admin.ventas_asesor.pedidos.pagos.store', ['pedido' => $elegibles[0]['id']]) : '',
         'urlCartera' => $urlCartera,
+        'clienteId' => (int) $cliente['id'],
     ] : null;
 @endphp
 

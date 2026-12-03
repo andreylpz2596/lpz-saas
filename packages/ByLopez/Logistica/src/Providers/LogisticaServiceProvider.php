@@ -60,6 +60,7 @@ class LogisticaServiceProvider extends ServiceProvider
         // contrato (sin VentasAsesor: no se resuelve municipio y no hay pagos sin revisar).
         $this->mergeConfigFrom(dirname(__DIR__).'/Config/condiciones_envio.php', 'logistica.condiciones_envio');
         $this->mergeConfigFrom(dirname(__DIR__).'/Config/cuentas.php', 'logistica.cuentas');
+        $this->mergeConfigFrom(dirname(__DIR__).'/Config/seguimiento.php', 'logistica.seguimiento');
         $this->app->bind(ResuelveMunicipio::class, SinResolucionMunicipio::class);
         // Zonas locales y tarifas: catalogo de municipios para habilitar destinos (VentasAsesor, dueno del catalogo, lo reemplaza).
         $this->app->bind(\ByLopez\Logistica\Contracts\BuscaMunicipios::class, \ByLopez\Logistica\Support\SinCatalogoMunicipios::class);

@@ -302,4 +302,12 @@
     .dark .lg-page :is(a, button, input, select, textarea, summary):focus-visible,
     .dark .lge-pila :is(a, button, input, select, textarea, summary):focus-visible,
     .dark .lge-pie :is(a, button):focus-visible { outline-color: #93c5fd; }
+    /* Pendientes de seguimiento en Entregas (guias de 99 sin registrar, pedidos sin guia). */
+    .lg-seg-titulo { cursor: pointer; font-weight: 600; color: #111827; }
+    .dark .lg-seg-titulo { color: #fff; }
+    .lg-seg-lista { margin-top: 12px; display: grid; gap: 8px; }
+    .lg-seg-item { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; border-top: 1px solid #f1f5f9; padding-top: 8px; font-size: 14px; }
+    .dark .lg-seg-item { border-color: #1f2937; }
+    .lg-seg-fuerte { font-weight: 700; color: #111827; }
+    .dark .lg-seg-fuerte { color: #fff; }
 </style>

@@ -42,6 +42,13 @@ class EnviosCompletosResultado implements ComplementaResultado
                 $this->par('res_guia_logistica', $registro ? '#'.$registro->id : trans('cargues::app.res.sin_guia')),
             ];
 
+            // Sin guia y con envio ANTERIOR al arranque del aplicativo: es historica (no se podia registrar). Solo se rotula, no cambia
+            // el resultado de la fila; las de despues del arranque son las que hay que registrar (Logistica › Entregas las lista).
+            $fechaEnvio = substr((string) ($v['fecha_envio'] ?? ''), 0, 10);
+            if (! $registro && $fechaEnvio !== '' && $fechaEnvio < (string) config('logistica.seguimiento.arranque_operacion', '2026-11-16')) {
+                $pares[] = $this->par('res_historica', trans('cargues::app.res.historica_texto', ['fecha' => config('logistica.seguimiento.arranque_operacion', '2026-11-16')]));
+            }
+
             $ev = $eventos->get($n);
             $actual = $registro ? DB::table('bylopez_lg_guia_estados_proveedor')->where('guia_id', $registro->id)->where('proveedor', '99envios')->first() : null;
             $archivo = ($v['estado_del_envio'] ?? '—').' · '.($v['fecha_actualizacion'] ?? '—');

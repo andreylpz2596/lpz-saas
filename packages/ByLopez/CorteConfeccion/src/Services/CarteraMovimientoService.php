@@ -15,6 +15,8 @@ use ByLopez\CorteConfeccion\Models\CuentaEvento;
 use ByLopez\CorteConfeccion\Models\Taller;
 use ByLopez\CorteConfeccion\Support\CarteraConfig;
 use ByLopez\CorteConfeccion\Support\Dinero;
+use ByLopez\VentasAsesor\Exceptions\ComprobanteFinancieroException;
+use ByLopez\VentasAsesor\Services\Comprobantes\ComprobanteFinancieroService;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -44,9 +46,14 @@ class CarteraMovimientoService
     public function registrar(array $data): CarteraMovimiento
     {
         $n = $this->normalizar($data);
+        // Registro GLOBAL de comprobantes financieros: los soportes de este movimiento no pueden respaldar dinero de otro
+        // movimiento (de este ni de otro modulo). Mismo cerrojo que Cartera de clientes, credito y comisiones.
+        $central = app(ComprobanteFinancieroService::class);
+        $huellas = $n['soportes'] ? CarteraSoporte::query()->whereIn('id', $n['soportes'])->pluck('sha256')->filter()->values()->all() : [];
+        $ambito = ComprobanteFinancieroService::ambitoPrestador($n['tipo']->value, $n['prestador_tipo'] === 'taller');
 
         try {
-            return DB::transaction(function () use ($n) {
+            return $central->conCerrojo($huellas, fn () => DB::transaction(function () use ($n, $central, $huellas, $ambito) {
                 $prestador = $this->bloquearPrestador($n['prestador_tipo'], $n['prestador_id']);
 
                 // Idempotencia DESPUES del bloqueo: ve lo que haya confirmado una peticion concurrente.
@@ -59,6 +66,9 @@ class CarteraMovimientoService
 
                     return $previo->load(['operaciones', 'aplicaciones']);
                 }
+
+                // Idempotencia primero (arriba); ahora, con el cerrojo tomado, el comprobante no puede estar respaldando otro movimiento.
+                $central->exigirLibre($huellas, $ambito, auth()->guard('admin')->user(), ['prestador' => $n['prestador_tipo'].'#'.$n['prestador_id']]);
 
                 $tipo = $n['tipo'];
                 $arranque = CarteraConfig::fechaArranque();
@@ -141,6 +151,10 @@ class CarteraMovimientoService
                     CarteraSoporte::query()->whereKey($soporteId)->whereNull('movimiento_id')->update(['movimiento_id' => $movimiento->id]);
                 }
 
+                foreach ($huellas as $sha) {
+                    $central->registrar($sha, $ambito, (int) $movimiento->id, 'cc_mov:'.$movimiento->id, auth()->guard('admin')->id());
+                }
+
                 if ($tipo === TipoMovimientoCartera::Abono && ($n['aplicaciones'] || $n['aplicar_automatico'])) {
                     $this->aplicarLineas($movimiento, $prestador, $n['aplicaciones'], $n['aplicar_automatico'], $cuentaAntes, $n['valor']);
                 }
@@ -150,7 +164,9 @@ class CarteraMovimientoService
                 ]);
 
                 return $movimiento->refresh()->load(['operaciones', 'aplicaciones']);
-            }, 3);
+            }, 3));
+        } catch (ComprobanteFinancieroException $e) {
+            $this->error('soportes', $e->getMessage());
         } catch (QueryException $e) {
             // Segunda barrera contra la doble contabilizacion: indice unico de huella activa o de idempotencia.
             if ((int) ($e->errorInfo[1] ?? 0) === 1062) {

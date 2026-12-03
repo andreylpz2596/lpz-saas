@@ -14,6 +14,7 @@
     $rutas = [
         'aplicar' => route('admin.ventas_asesor.cartera.credito.aplicar'),
         'reembolsar' => route('admin.ventas_asesor.cartera.credito.reembolsar'),
+        'verificar' => route('admin.ventas_asesor.cartera.credito.comprobante_verificar'),
         'pedido' => url(config('app.admin_url').'/ventas-asesor/cartera/credito/pedido'),
         'reversar' => url(config('app.admin_url').'/ventas-asesor/cartera/credito'),
         'ajustar' => route('admin.ventas_asesor.cartera.credito.ajustar'),
@@ -172,6 +173,29 @@
                 };
 
                 document.addEventListener('click', (e) => { if (e.target.closest('[data-credito-cerrar]')) dlgEl()?.close(); });
+
+                // Registro global de comprobantes: al elegir el archivo se calcula su sha256 y se pregunta si ya respalda otro movimiento de
+                // dinero (de cualquier modulo). Si es asi, se avisa y se deshabilita el boton; el servidor lo vuelve a bloquear al registrar.
+                const GLOBAL = @json(trans('ventasasesor::app.comprobantes'));
+                const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+                document.addEventListener('change', async (e) => {
+                    if (! e.target.matches('#cd-arch')) return;
+                    const a = e.target.files[0] ?? null;
+                    const caja = $('[data-credito-arch-estado]');
+                    const boton = $('[data-credito-enviar]');
+                    caja.innerHTML = ''; boton.disabled = false; boton.title = '';
+                    if (! a || ! (window.crypto && crypto.subtle)) return;
+                    const sha = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', await a.arrayBuffer()))).map((b) => b.toString(16).padStart(2, '0')).join('');
+                    try {
+                        const r = await fetch(R.verificar, { method: 'POST', headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': CSRF, 'X-XSRF-TOKEN': XSRF() }, body: JSON.stringify({ huellas: [sha] }) });
+                        const j = await r.json();
+                        if (! r.ok || ! j.bloquea) return;
+                        const detalle = (j.coincidencias || []).map((c) => c.visible ? esc([c.tipo, c.etiqueta, c.fecha, c.monto ? dinero(c.monto) : null, c.estado].filter(Boolean).join(' · ')) : esc(c.mensaje)).join('<br>');
+                        caja.innerHTML = '<span data-comprobante-global="bloquea" style="display:block;margin-top:6px;padding:8px 10px;border:1px solid #fca5a5;border-radius:8px;background:rgba(220,38,38,.08);color:#b91c1c;font-weight:600">'
+                            + esc(GLOBAL.titulo) + '<br><span style="font-weight:400">' + esc(j.mensaje) + (detalle ? '<br>' + detalle : '') + '</span></span>';
+                        boton.disabled = true; boton.title = GLOBAL['no-puedes'];
+                    } catch (err) { /* sin vista previa: el servidor decide al registrar */ }
+                });
                 document.addEventListener('submit', async (e) => {
                     if (! e.target.matches('[data-credito-form]')) return;
                     e.preventDefault();

@@ -116,7 +116,7 @@
                     <span class="vpp-pago__estado" data-pago-estado="{{ $pagoPedido['estado'] }}">@lang('ventasasesor::app.cartera.pagos.estado-'.$pagoPedido['estado'])</span>
 
                     <span class="vpp-pago__meta" title="{{ $registrado }}">
-                        {{ core()->formatDate($pagoPedido['fecha_pago'], 'd/m/Y') }}
+                        {{ core()->formatDate($pagoPedido['fecha_pago'], 'd/m/Y') }} @if (! empty($pagoPedido['hora_pago'])) {{ $pagoPedido['hora_pago'] }}@endif
                         &middot;
                         @if ($pagoPedido['referencia'])
                             @lang('ventasasesor::app.cartera.bloque.pagos-ref') <b>{{ $pagoPedido['referencia'] }}</b>

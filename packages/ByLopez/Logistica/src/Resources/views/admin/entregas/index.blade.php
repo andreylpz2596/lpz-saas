@@ -40,6 +40,8 @@
         </div>
         </div>
 
+        @include('logistica::admin.entregas.seguimiento', ['guias99' => $guias99, 'sinGuia' => $sinGuia])
+
         <p class="lg-nota-fina mt-3" data-aviso-despacho>@lang('logistica::app.entregas.aviso-despacho')</p>
 
         <form method="GET" action="{{ route('admin.logistica.entregas.index') }}" class="lg-panel lg-filters--4 lg-filters--5 mt-3 p-4">

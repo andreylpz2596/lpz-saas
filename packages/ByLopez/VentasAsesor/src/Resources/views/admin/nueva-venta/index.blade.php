@@ -158,6 +158,14 @@
             .nv-res-total { margin-top: 10px; padding: 10px 12px; border: 1px solid #bfdbfe; }
             .nv-res-total dt { font-size: 1rem; font-weight: 700; color: #1e3a8a; }
             .nv-res-total dd { font-size: 1.25rem; line-height: 1.75rem; font-weight: 800; color: #111827; text-align: right; white-space: nowrap; }
+            /* Talla sin stock suficiente en el resumen: se señala la linea exacta (el aviso de «Falta completar» sigue igual). */
+            .nv-res-grupo-sin-stock { border-color: #f87171; }
+            .nv-res-sin-stock { margin-top: 4px; border-radius: 6px; background: #fef2f2; box-shadow: inset 0 0 0 1px #fca5a5; padding: 4px 8px; }
+            .nv-res-sin-stock__talla { font-weight: 700; color: #b91c1c; }
+            .nv-res-sin-stock__nota { font-size: 0.75rem; line-height: 1rem; color: #b91c1c; }
+            html.dark .nv-res-grupo-sin-stock { border-color: #991b1b; }
+            html.dark .nv-res-sin-stock { background: #450a0a; box-shadow: inset 0 0 0 1px #991b1b; }
+            html.dark .nv-res-sin-stock__talla, html.dark .nv-res-sin-stock__nota { color: #fca5a5; }
             /* Foco visible en todo el flujo (teclado): el build de Tailwind del admin no trae las utilidades `focus-visible:*` de ByLopez. */
             .nv-raiz :is(button, a, input, select, textarea, summary, [tabindex]):focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
             :is(.dark) .nv-raiz :is(button, a, input, select, textarea, summary, [tabindex]):focus-visible { outline-color: #93c5fd; }
@@ -1995,6 +2003,7 @@
                                         v-for="grupo in productosResumen"
                                         :key="grupo.productoId"
                                         class="rounded-lg border px-2.5 py-2 dark:border-gray-800"
+                                        :class="{ 'nv-res-grupo-sin-stock': grupo.lineas.some((l) => faltanteDe(l) > 0) }"
                                         :data-resumen-producto="grupo.productoId"
                                     >
                                         <div class="flex items-start justify-between gap-2">
@@ -2022,13 +2031,22 @@
                                             </button>
                                         </div>
 
+                                        {{-- Solo visual: la talla que supera el stock vendible actual se resalta con «pides X, hay Y»
+                                             (mismo dato que produce el motivo stock_insuficiente: abastecimiento.faltanteInmediato). --}}
                                         <div
                                             v-for="linea in grupo.lineas"
                                             :key="linea.cartItemId"
-                                            class="mt-0.5 flex justify-between gap-2"
+                                            :class="faltanteDe(linea) > 0 ? 'nv-res-sin-stock' : 'mt-0.5'"
+                                            :data-resumen-sin-stock="faltanteDe(linea) > 0 ? linea.cartItemId : null"
                                         >
-                                            <span class="text-gray-700 dark:text-gray-200">@{{ tallaDe(linea) }} × @{{ linea.cantidad }}</span>
-                                            <span class="font-medium text-gray-800 dark:text-white">@{{ precio(linea.subtotal) }}</span>
+                                            <div class="flex justify-between gap-2">
+                                                <span v-if="faltanteDe(linea) > 0" class="nv-res-sin-stock__talla">⚠ @{{ tallaDe(linea) }} × @{{ linea.cantidad }}</span>
+                                                <span v-else class="text-gray-700 dark:text-gray-200">@{{ tallaDe(linea) }} × @{{ linea.cantidad }}</span>
+                                                <span class="font-medium text-gray-800 dark:text-white">@{{ precio(linea.subtotal) }}</span>
+                                            </div>
+                                            <p v-if="faltanteDe(linea) > 0" class="nv-res-sin-stock__nota">
+                                                @{{ linea.stockVendible > 0 ? 'Stock insuficiente' : 'Agotada' }}: pides @{{ linea.cantidad }}, hay @{{ Math.max(0, linea.stockVendible) }}.
+                                            </p>
                                         </div>
                                     </div>
                                 </div>
@@ -2107,9 +2125,9 @@
                                             <button
                                                 type="button"
                                                 class="text-left text-amber-700 hover:underline dark:text-amber-300"
-                                                @click="irASeccion(seccionDelMotivo(m))"
+                                                @click="irAMotivo(m)"
                                             >
-                                                • @{{ motivoLegible(m) }}
+                                                • @{{ m === 'stock_insuficiente' && tallasSinStockTexto() ? 'Sin stock suficiente: ' + tallasSinStockTexto() + '.' : motivoLegible(m) }}
                                             </button>
                                         </li>
                                     </ul>
@@ -4835,6 +4853,7 @@
                             domiciliario_no_valido: 'Ese domiciliario ya no está disponible. Elige otro.',
                             metodo_pago_no_disponible: 'Ese método de pago no está disponible para esta venta. Elige otro.',
                             producto_no_vendible: 'Ese producto no está disponible para la venta. Prueba otro color o producto.',
+                            carrito_con_stock_insuficiente: 'Hay una talla sin stock suficiente (marcada en rojo en el resumen). Baja la cantidad o quítala con el lápiz.',
                             producto_inexistente: 'Ese producto ya no existe en el catálogo. Prueba otro color o producto.',
                             variante_no_pertenece_al_padre: 'Esa talla no corresponde a este producto. Vuelve a elegir los colores.',
                             opciones_incompletas: 'Falta elegir la talla.',
@@ -5395,6 +5414,31 @@
                         const opcion = Object.entries(linea.opciones || {}).find(([codigo, o]) => codigo !== 'color' && o && o.etiqueta);
 
                         return opcion ? opcion[1].etiqueta : linea.sku;
+                    },
+
+                    /** Unidades de la linea que el stock vendible actual no cubre (dato del servidor; 0 si no gestiona stock). */
+                    faltanteDe(linea) {
+                        return Number(linea?.abastecimiento?.faltanteInmediato || 0);
+                    },
+
+                    /** «Rojo · L» de cada talla sin stock suficiente, para nombrarla en «Falta completar». */
+                    tallasSinStockTexto() {
+                        return this.productosResumen
+                            .flatMap((g) => g.lineas.filter((l) => this.faltanteDe(l) > 0).map((l) => (g.colorEtiqueta ? g.colorEtiqueta + ' · ' : '') + this.tallaDe(l)))
+                            .join(', ');
+                    },
+
+                    /** Clic en un faltante: la talla sin stock lleva a su linea resaltada del resumen; el resto, a su seccion. */
+                    irAMotivo(codigo) {
+                        const linea = codigo === 'stock_insuficiente' ? document.querySelector('[data-resumen-sin-stock]') : null;
+
+                        if (linea) {
+                            linea.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+                            return;
+                        }
+
+                        this.irASeccion(this.seccionDelMotivo(codigo));
                     },
 
                     animarCta(tipo) {

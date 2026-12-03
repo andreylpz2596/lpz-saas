@@ -11,6 +11,7 @@ use ByLopez\VentasAsesor\Models\AplicacionPago;
 use ByLopez\VentasAsesor\Models\Pago;
 use ByLopez\VentasAsesor\Models\PagoEvento;
 use ByLopez\VentasAsesor\Support\AutorizacionVentasAsesor;
+use ByLopez\VentasAsesor\Support\Cartera\CerrojoComprobantes;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -79,57 +80,75 @@ class RegistrarAbonoClienteService extends RegistrarPagoService
 
         $huella = $this->huellaAbono($customerId, $solicitud, $lineas);
         $archivo = ($datos['comprobante'] ?? null) instanceof UploadedFile ? $datos['comprobante'] : null;
+        $sha = $archivo ? hash_file('sha256', $archivo->getRealPath()) : null;
 
         // Como en el pago de un pedido: el comprobante forma parte de la solicitud (otro archivo = otra solicitud).
-        if ($archivo) {
-            $huella = hash('sha256', $huella.'|'.hash_file('sha256', $archivo->getRealPath()));
+        if ($sha) {
+            $huella = hash('sha256', $huella.'|'.$sha);
         }
 
         if ($existente = $this->resolverRepeticion($mecanismo, $clave, $huella)) {
             return $this->resultadoDeAbono($existente, true);
         }
 
-        $ruta = $archivo ? $archivo->store('ventas-asesor/pagos', 'private') : null;
+        // Mismo comprobante o misma referencia: se serializa con cualquier otro registro (pago de pedido, abono, otro cliente).
+        return $this->traducirComprobante($actor, fn () => app(CerrojoComprobantes::class)->con(
+            [$sha],
+            [DetectorPagoDuplicadoService::claveReferencia($solicitud['medio_cobro'], $solicitud['plataforma'], $solicitud['referencia'])],
+            function () use ($actor, $customerId, $solicitud, $lineas, $clave, $huella, $mecanismo, $archivo, $sha) {
+                if ($existente = $this->resolverRepeticion($mecanismo, $clave, $huella)) {
+                    return $this->resultadoDeAbono($existente, true);
+                }
 
-        if ($archivo && ! $ruta) {
-            throw new \RuntimeException('No se pudo guardar el comprobante. Intenta de nuevo.');
-        }
+                $ruta = $archivo ? $archivo->store('ventas-asesor/pagos', 'private') : null;
 
-        $guardado = false;
+                if ($archivo && ! $ruta) {
+                    throw new \RuntimeException('No se pudo guardar el comprobante. Intenta de nuevo.');
+                }
 
-        try {
-            $resultado = DB::transaction(
-                function () use ($actor, $customerId, $solicitud, $lineas, $clave, $huella, $mecanismo, $ruta, $archivo) {
-                    $resultado = $this->abonarBajoBloqueo($actor, $customerId, $solicitud, $lineas, $clave, $huella, $mecanismo);
+                $guardado = false;
+                $contexto = ['cliente_id' => $customerId, 'pedidos' => array_keys($lineas), 'clave' => $clave];
 
-                    // Misma evidencia que el pago de un pedido (se ve y se descarga desde Cartera / Pagos).
-                    if ($ruta) {
-                        PagoEvento::query()->create([
-                            'pago_id' => $resultado->pagoId, 'tipo' => TipoEventoPago::EVIDENCIA_AGREGADA->value,
-                            'actor_admin_id' => (int) $actor->id, 'mecanismo' => $mecanismo,
-                            'datos' => ['ruta' => $ruta, 'nombre' => basename($archivo->getClientOriginalName()), 'mime' => $archivo->getMimeType(), 'sha256' => hash_file('sha256', $archivo->getRealPath())],
-                        ]);
-                    }
+                try {
+                    $resultado = DB::transaction(
+                        function () use ($actor, $customerId, $solicitud, $lineas, $clave, $huella, $mecanismo, $ruta, $archivo, $sha, $contexto) {
+                            // UN dinero repartido entre varios pedidos es UN pago: se revisa una sola vez, con el monto total.
+                            $this->exigirNoDuplicado($actor, $solicitud, $sha, $customerId, $contexto);
+
+                            $resultado = $this->abonarBajoBloqueo($actor, $customerId, $solicitud, $lineas, $clave, $huella, $mecanismo);
+
+                            // Misma evidencia que el pago de un pedido (se ve y se descarga desde Cartera / Pagos).
+                            if ($ruta) {
+                                PagoEvento::query()->create([
+                                    'pago_id' => $resultado->pagoId, 'tipo' => TipoEventoPago::EVIDENCIA_AGREGADA->value,
+                                    'actor_admin_id' => (int) $actor->id, 'mecanismo' => $mecanismo,
+                                    'datos' => ['ruta' => $ruta, 'nombre' => basename($archivo->getClientOriginalName()), 'mime' => $archivo->getMimeType(), 'sha256' => $sha],
+                                ]);
+                                app(DetectorPagoDuplicadoService::class)->registrarHuella($sha, $resultado->pagoId, (int) $actor->id);
+                            }
+
+                            return $resultado;
+                        },
+                        self::REINTENTOS,
+                    );
+                    $guardado = true;
 
                     return $resultado;
-                },
-                self::REINTENTOS,
-            );
-            $guardado = true;
+                } catch (QueryException $e) {
+                    // Carrera: otra peticion con la misma clave confirmo entre la lectura y el INSERT.
+                    if ($this->esClaveDuplicada($e) && ($existente = $this->resolverRepeticion($mecanismo, $clave, $huella))) {
+                        return $this->resultadoDeAbono($existente, true);
+                    }
 
-            return $resultado;
-        } catch (QueryException $e) {
-            // Carrera: otra peticion con la misma clave confirmo entre la lectura y el INSERT.
-            if ($this->esClaveDuplicada($e) && ($existente = $this->resolverRepeticion($mecanismo, $clave, $huella))) {
-                return $this->resultadoDeAbono($existente, true);
-            }
 
-            throw $e;
-        } finally {
-            if ($ruta && ! $guardado) {
-                Storage::disk('private')->delete($ruta);
-            }
-        }
+                    throw $e;
+                } finally {
+                    if ($ruta && ! $guardado) {
+                        Storage::disk('private')->delete($ruta);
+                    }
+                }
+            },
+        ));
     }
 
     /**
@@ -195,7 +214,8 @@ class RegistrarAbonoClienteService extends RegistrarPagoService
         $archivosNuevos = [];
 
         try {
-            return DB::transaction(function () use ($actor, $customerId, $partes, $repartos, $comunes, $clave, $mecanismo, $grupo, $medio, &$archivosNuevos) {
+            // Los cerrojos de cada transferencia se sueltan al terminar TODO el abono combinado (despues de su COMMIT).
+            return app(CerrojoComprobantes::class)->con([], [], function () use ($actor, $customerId, $partes, $repartos, $comunes, $clave, $mecanismo, $grupo, $medio, &$archivosNuevos) { return DB::transaction(function () use ($actor, $customerId, $partes, $repartos, $comunes, $clave, $mecanismo, $grupo, $medio, &$archivosNuevos) {
                 $resultados = [];
 
                 foreach ($partes as $i => $parte) {
@@ -206,6 +226,7 @@ class RegistrarAbonoClienteService extends RegistrarPagoService
                         'referencia' => $parte['referencia'] ?? null,
                         'comprobante' => $parte['comprobante'] ?? null,
                         'fecha_pago' => $comunes['fecha_pago'] ?? '',
+                        'hora_pago' => $parte['hora_pago'] ?? null,
                         'observacion' => $comunes['observacion'] ?? null,
                         'grupo_pago' => $grupo,
                     ], array_map(fn ($l) => ['pedido_id' => $l['pedido_id'], 'monto' => number_format($l['centavos'] / 100, 2, '.', '')], $repartos[$i]), $clave.'-p'.($i + 1), $mecanismo);
@@ -219,7 +240,7 @@ class RegistrarAbonoClienteService extends RegistrarPagoService
                 }
 
                 return ['grupo' => $grupo, 'pagos' => $resultados];
-            });
+            }); });
         } catch (\Throwable $e) {
             Storage::disk('private')->delete(array_filter($archivosNuevos));
 
@@ -286,6 +307,7 @@ class RegistrarAbonoClienteService extends RegistrarPagoService
             'plataforma' => $s['plataforma'],
             'grupo_pago' => $s['grupo_pago'] ?? null,
             'fecha_pago' => $s['fecha_pago'],
+            'hora_pago' => $s['hora_pago'] ?? null,
             'referencia' => $s['referencia'],
             'referencia_normalizada' => $s['referencia_normalizada'],
             'observacion' => $s['observacion'],
@@ -346,6 +368,7 @@ class RegistrarAbonoClienteService extends RegistrarPagoService
                 'medio_cobro' => $s['medio_cobro'],
                 'plataforma' => $s['plataforma'],
                 'fecha_pago' => $s['fecha_pago'],
+                'hora_pago' => $s['hora_pago'] ?? null,
                 'distribucion' => collect($lineas)->map(fn ($monto, $orderId) => [
                     'order_id' => $orderId,
                     'monto' => (float) $monto,

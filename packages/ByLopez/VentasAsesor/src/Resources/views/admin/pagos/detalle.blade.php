@@ -108,6 +108,12 @@
                     <dt class="va-caption">@lang('ventasasesor::app.cartera.detalle.fecha-declarada')</dt>
                     <dd class="text-gray-800 dark:text-gray-200">{{ core()->formatDate($pago->fecha_pago, 'd/m/Y') }}</dd>
                 </div>
+                @if ($pago->hora_pago)
+                <div>
+                    <dt class="va-caption">@lang('ventasasesor::app.cartera.detalle.hora-declarada')</dt>
+                    <dd class="text-gray-800 dark:text-gray-200" data-hora-pago>{{ substr((string) $pago->hora_pago, 0, 5) }}</dd>
+                </div>
+                @endif
                 <div>
                     <dt class="va-caption">@lang('ventasasesor::app.cartera.detalle.referencia')</dt>
                     <dd class="text-gray-800 dark:text-gray-200">{{ $dato($pago->referencia) }}</dd>

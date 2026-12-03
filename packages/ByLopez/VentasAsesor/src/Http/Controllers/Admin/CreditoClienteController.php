@@ -3,7 +3,9 @@
 namespace ByLopez\VentasAsesor\Http\Controllers\Admin;
 
 use ByLopez\VentasAsesor\Enums\AlcanceVisibilidad;
+use ByLopez\VentasAsesor\Exceptions\ComprobanteFinancieroException;
 use ByLopez\VentasAsesor\Exceptions\OperacionCreditoInvalidaException;
+use ByLopez\VentasAsesor\Services\Comprobantes\ComprobanteFinancieroService;
 use ByLopez\VentasAsesor\Services\Credito\AjusteObligacionService;
 use ByLopez\VentasAsesor\Services\Credito\AplicarCreditoService;
 use ByLopez\VentasAsesor\Services\Credito\CreditoClienteService;
@@ -107,15 +109,35 @@ class CreditoClienteController extends Controller
             'idempotency_key' => ['required', 'string', 'min:16', 'max:80'], 'comprobante' => ['nullable', 'file', 'mimes:'.implode(',', (array) config('ventasasesor.comisiones.comprobantes.mimes')), 'max:'.(int) config('ventasasesor.comisiones.comprobantes.max_kb')],
         ]);
 
-        return $this->ejecutar(function () use ($d, $request) {
+        // El MISMO comprobante no respalda dos movimientos de dinero, en ningun modulo (registro global de comprobantes). Las reglas
+        // D10 del reembolso no cambian: esta guarda envuelve la llamada al servicio.
+        $archivo = $request->file('comprobante');
+        $sha = $archivo ? ComprobanteFinancieroService::huella($archivo) : null;
+        $central = app(ComprobanteFinancieroService::class);
+        $actor = auth()->guard('admin')->user();
+
+        return $this->ejecutar(fn () => $this->traducirComprobante($actor, fn () => $central->conCerrojo([$sha], function () use ($d, $archivo, $sha, $central, $actor) {
+            // Primero la idempotencia: un reintento del MISMO reembolso es el mismo movimiento (el servicio guarda «ree:<clave>»).
+            $previo = DB::table('bylopez_va_creditos_cliente_movimientos')->where('idempotency_key', 'ree:'.trim($d['idempotency_key']))->value('id');
+            $central->exigirLibre([$sha], ComprobanteFinancieroService::REEMBOLSO_CLIENTE, $actor, ['origen' => (int) $d['origen']], $previo ? 'reembolso:'.$previo : null);
+
             $disco = (string) config('ventasasesor.comisiones.comprobantes.disco', 'private');
             // store() genera un nombre unico: jamas sobrescribe otro comprobante.
-            $ruta = $request->file('comprobante')?->store('ventas-asesor/credito', $disco) ?: null;
+            $ruta = $archivo?->store('ventas-asesor/credito', $disco) ?: null;
 
             try {
-                $r = app(ReembolsarCreditoService::class)->reembolsar(
-                    auth()->guard('admin')->user(), (int) $d['origen'], $d['monto'], $d['medio'], $d['referencia'] ?? null, $d['motivo'], $d['idempotency_key'], $ruta,
-                );
+                // Reembolso y huella en la misma transaccion: si la huella no entra (otro modulo la tomo), no queda el reembolso.
+                $r = DB::transaction(function () use ($d, $ruta, $sha, $central, $actor) {
+                    $r = app(ReembolsarCreditoService::class)->reembolsar(
+                        $actor, (int) $d['origen'], $d['monto'], $d['medio'], $d['referencia'] ?? null, $d['motivo'], $d['idempotency_key'], $ruta,
+                    );
+
+                    if (! ($r['duplicado'] ?? false)) {
+                        $central->registrar($sha, ComprobanteFinancieroService::REEMBOLSO_CLIENTE, (int) $r['movimiento_id'], 'reembolso:'.$r['movimiento_id'], (int) $actor->id);
+                    }
+
+                    return $r;
+                });
             } catch (Throwable $e) {
                 $ruta !== null && Storage::disk($disco)->delete($ruta);
 
@@ -126,7 +148,37 @@ class CreditoClienteController extends Controller
             ($r['duplicado'] ?? false) && $ruta !== null && Storage::disk($disco)->delete($ruta);
 
             return $r;
-        }, 201);
+        })), 201);
+    }
+
+    /**
+     * Vista previa: ¿este comprobante (sha256 calculado en el navegador) ya respalda otro movimiento de dinero? Solo informa;
+     * el reembolso vuelve a decidir con el cerrojo tomado. Lo que se muestra respeta los permisos del usuario.
+     */
+    public function verificarComprobante(Request $request): JsonResponse
+    {
+        $d = $request->validate(['huellas' => ['required', 'array', 'max:6'], 'huellas.*' => ['string', 'size:64']]);
+        $central = app(ComprobanteFinancieroService::class);
+        $actor = auth()->guard('admin')->user();
+        $r = $central->verificar($d['huellas'], ComprobanteFinancieroService::REEMBOLSO_CLIENTE);
+        $c = collect($r['coincidencias'])->where('mismo_movimiento', false)->values()->all();
+
+        return response()->json([
+            'bloquea' => $r['bloquea'],
+            'mensaje' => $r['bloquea'] ? $central->mensajePara($actor, $c[0] ?? null) : null,
+            'coincidencias' => $central->presentar($actor, $c),
+            'puede_liberar' => $central->puedeLiberar($actor),
+        ])->header('Cache-Control', 'private, no-store');
+    }
+
+    /** Traduce el rechazo del registro global al de credito (mismos contratos de respuesta del modulo). */
+    protected function traducirComprobante($actor, callable $accion): mixed
+    {
+        try {
+            return $accion();
+        } catch (ComprobanteFinancieroException $e) {
+            throw new OperacionCreditoInvalidaException($e->codigo, $e->getMessage(), ['coincidencias' => app(ComprobanteFinancieroService::class)->presentar($actor, $e->detalles['coincidencias'] ?? [])]);
+        }
     }
 
     public function reversar(int $movimiento, Request $request): JsonResponse

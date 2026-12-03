@@ -86,16 +86,24 @@ test('comprobante de reembolso: privado, tipos y tamano validados, sin sobrescri
     d10i_reembolso($admin, $e, [], $pdf('grande.pdf', (int) config('ventasasesor.comisiones.comprobantes.max_kb') + 1))->assertStatus(422);
     expect(count(Storage::disk('private')->allFiles()))->toBe($antes)->and(DB::table('bylopez_va_creditos_cliente_movimientos')->count())->toBe(1);
 
+    // El MISMO comprobante (mismo contenido) no respalda otro reembolso.
+    d10i_reembolso($admin, $e, ['monto' => '3000'], $pdf())->assertStatus(422)->assertJson(['codigo' => 'comprobante_duplicado']);
+
+    // Contenido distinto por reembolso (fake()->create da siempre el mismo contenido, que ahora es el mismo comprobante).
+    $unico = fn (string $marca) => UploadedFile::fake()->createWithContent('comprobante.pdf', "%PDF-1.4
+% $marca
+");
+
     // Mismo nombre de archivo en otro reembolso: archivo distinto (nunca se pisa el anterior).
-    $r2 = d10i_reembolso($admin, $e, ['monto' => '3000'], $pdf())->assertCreated();
+    $r2 = d10i_reembolso($admin, $e, ['monto' => '3000'], $unico('segundo'))->assertCreated();
     $ruta2 = DB::table('bylopez_va_creditos_cliente_movimientos')->where('id', $r2->json('movimiento_id'))->value('comprobante_ruta');
     expect($ruta2)->not->toBe($mov->comprobante_ruta)->and(Storage::disk('private')->exists($mov->comprobante_ruta))->toBeTrue();
 
     // Repeticion idempotente (misma clave): un solo movimiento y NO se acumula el archivo repetido.
     $clave = 'd10i-ree-fija-'.Str::uuid();
-    $primero = d10i_reembolso($admin, $e, ['monto' => '1000', 'idempotency_key' => $clave], $pdf())->assertCreated();
+    $primero = d10i_reembolso($admin, $e, ['monto' => '1000', 'idempotency_key' => $clave], $unico('idempotente'))->assertCreated();
     $archivos = count(Storage::disk('private')->allFiles());
-    $segundo = d10i_reembolso($admin, $e, ['monto' => '1000', 'idempotency_key' => $clave], $pdf())->assertOk();
+    $segundo = d10i_reembolso($admin, $e, ['monto' => '1000', 'idempotency_key' => $clave], $unico('idempotente'))->assertOk();
     expect($segundo->json('movimiento_id'))->toBe($primero->json('movimiento_id'))->and(count(Storage::disk('private')->allFiles()))->toBe($archivos);
 
     // Descarga: con permiso de ver → el archivo; sin permiso → denegado; movimiento sin comprobante → 404; y la ruta no existe en la carpeta publica.

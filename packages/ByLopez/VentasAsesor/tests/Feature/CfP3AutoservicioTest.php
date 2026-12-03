@@ -231,3 +231,11 @@ test('P3 rutas nativas de Bagisto sin ACL (notificaciones con pedidos de todos, 
     // Cerrar sesion si puede.
     expect($this->actingAs($this->userA, 'admin')->delete(route('admin.session.destroy'))->getStatusCode())->toBeIn([200, 302]);
 });
+
+test('P3 un administrador sin cliente vinculado que abre el autoservicio ve «sin acceso» (403), no un error 500', function () {
+    $rol = DB::table('roles')->insertGetId(['name' => 'CF3 todo '.uniqid(), 'description' => 'prueba', 'permission_type' => 'all', 'permissions' => json_encode([]), 'created_at' => now(), 'updated_at' => now()]);
+    $admin = Admin::query()->create(['name' => 'CF3 admin', 'email' => 'cf3-admin-'.uniqid().'@example.test', 'password' => bcrypt('x'), 'role_id' => $rol, 'status' => 1]);
+
+    $this->actingAs($admin, 'admin')->get(route('admin.autoservicio.pantalla'))->assertStatus(403);
+    $this->actingAs($admin, 'admin')->get(route('admin.autoservicio.pedidos.index'))->assertStatus(403);
+});

@@ -251,6 +251,8 @@
                     var f = el('div', 'flex flex-wrap items-center gap-2 ' + (s.ya_cargado ? 'text-amber-700' : 'text-gray-700 dark:text-gray-300'));
                     var txt = s.nombre + (s.ya_cargado ? ' · Este archivo ya estaba cargado' + (s.mov ? ' (' + s.mov + ')' : '') + ': se reutiliza el soporte; subirlo no registra ningún pago.' : '') + (s.reutilizada ? ' · Se reutilizó la lectura anterior (usa «Volver a leer» para leerlo de nuevo).' : '') + (s.mensaje ? ' · ' + s.mensaje : '');
                     f.appendChild(el('span', 'min-w-0', txt));
+                    // Registro global de comprobantes: este archivo ya respalda dinero de otro movimiento (aqui o en otro modulo). El servidor lo bloquea al registrar.
+                    if (s.global && s.global.bloquea) { var g = el('span', 'w-full text-xs font-semibold text-red-700', '🔴 Comprobante ya utilizado: ' + (s.global.mensaje || '')); g.dataset.comprobanteGlobal = 'bloquea'; f.appendChild(g); }
                     var b = el('button', 'text-xs font-semibold text-blue-600 hover:underline', 'Volver a leer'); b.type = 'button'; b.dataset.cReleer = s.id; f.appendChild(b);
                     lista.appendChild(f);
                 });
@@ -267,7 +269,7 @@
                     (d.soportes || []).forEach(function (s) {
                         ids.push(s.id);
                         var previa = s.coincidencias_archivo && s.coincidencias_archivo[0] && s.coincidencias_archivo[0].visible ? s.coincidencias_archivo[0].movimiento_codigo : null;
-                        var info = { id: s.id, nombre: s.nombre, mime: s.mime, url: s.url, ya_cargado: s.ya_cargado, reutilizada: s.lectura_reutilizada, mov: previa, mensaje: s.mensaje };
+                        var info = { id: s.id, nombre: s.nombre, mime: s.mime, url: s.url, ya_cargado: s.ya_cargado, reutilizada: s.lectura_reutilizada, mov: previa, mensaje: s.mensaje, global: s.comprobante_global || null };
                         var pos = estado.soportes.map(function (z) { return z.id; }).indexOf(s.id);
                         if (pos >= 0) { estado.soportes[pos] = info; } else { estado.soportes.push(info); }
                     });

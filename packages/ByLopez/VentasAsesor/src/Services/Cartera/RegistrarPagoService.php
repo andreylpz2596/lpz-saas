@@ -12,12 +12,14 @@ use ByLopez\VentasAsesor\Models\AplicacionPago;
 use ByLopez\VentasAsesor\Models\Pago;
 use ByLopez\VentasAsesor\Models\PagoEvento;
 use ByLopez\VentasAsesor\Support\AutorizacionVentasAsesor;
+use ByLopez\VentasAsesor\Support\Cartera\CerrojoComprobantes;
 use ByLopez\VentasAsesor\Support\Cartera\FechaCorteCartera;
 use ByLopez\VentasAsesor\Support\Cartera\MediosCobro;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Throwable;
@@ -114,42 +116,111 @@ class RegistrarPagoService
             return $this->resultadoExistente($existente, $orderId);
         }
 
-        $archivo = $datos['comprobante'] ?? null;
-        $ruta = $archivo instanceof UploadedFile ? $archivo->store('ventas-asesor/pagos', 'private') : null;
-        if ($archivo && ! $ruta) {
-            throw new \RuntimeException('No se pudo guardar el comprobante. Intenta de nuevo.');
-        }
-        $guardado = false;
-        try {
-            $resultado = DB::transaction(
-                function () use ($actor, $orderId, $customerId, $solicitud, $clave, $huella, $mecanismo, $ruta, $archivo) {
-                    $resultado = $this->registrarBajoBloqueo($actor, $orderId, $customerId, $solicitud, $clave, $huella, $mecanismo);
-                    if ($ruta) {
-                        PagoEvento::query()->create([
-                            'pago_id' => $resultado->pagoId, 'tipo' => TipoEventoPago::EVIDENCIA_AGREGADA->value,
-                            'actor_admin_id' => (int) $actor->id, 'mecanismo' => $mecanismo,
-                            'datos' => ['ruta' => $ruta, 'nombre' => basename($archivo->getClientOriginalName()), 'mime' => $archivo->getMimeType(), 'sha256' => hash_file('sha256', $archivo->getRealPath())],
-                        ]);
-                    }
+        $archivo = ($datos['comprobante'] ?? null) instanceof UploadedFile ? $datos['comprobante'] : null;
+        $sha = $archivo ? hash_file('sha256', $archivo->getRealPath()) : null;
+
+        // Mismo comprobante o misma referencia: se serializa con cualquier otro registro (otro pedido, cliente o usuario).
+        return $this->traducirComprobante($actor, fn () => app(CerrojoComprobantes::class)->con(
+            [$sha],
+            [DetectorPagoDuplicadoService::claveReferencia($solicitud['medio_cobro'], $solicitud['plataforma'], $solicitud['referencia'])],
+            function () use ($actor, $orderId, $customerId, $solicitud, $clave, $huella, $mecanismo, $archivo, $sha) {
+                // Mientras se esperaba el cerrojo pudo confirmarse ESTE mismo intento (doble clic / reintento): se devuelve el mismo pago.
+                if ($existente = $this->resolverRepeticion($mecanismo, $clave, $huella)) {
+                    return $this->resultadoExistente($existente, $orderId);
+                }
+
+                $ruta = $archivo ? $archivo->store('ventas-asesor/pagos', 'private') : null;
+                if ($archivo && ! $ruta) {
+                    throw new \RuntimeException('No se pudo guardar el comprobante. Intenta de nuevo.');
+                }
+                $guardado = false;
+                try {
+                    $resultado = DB::transaction(
+                        function () use ($actor, $orderId, $customerId, $solicitud, $clave, $huella, $mecanismo, $ruta, $archivo, $sha) {
+                            // La autoridad: justo antes de crear el pago, con el cerrojo tomado y viendo lo ya confirmado.
+                            $this->exigirNoDuplicado($actor, $solicitud, $sha, $customerId, ['pedido_id' => $orderId, 'clave' => $clave]);
+
+                            $resultado = $this->registrarBajoBloqueo($actor, $orderId, $customerId, $solicitud, $clave, $huella, $mecanismo);
+                            if ($ruta) {
+                                PagoEvento::query()->create([
+                                    'pago_id' => $resultado->pagoId, 'tipo' => TipoEventoPago::EVIDENCIA_AGREGADA->value,
+                                    'actor_admin_id' => (int) $actor->id, 'mecanismo' => $mecanismo,
+                                    'datos' => ['ruta' => $ruta, 'nombre' => basename($archivo->getClientOriginalName()), 'mime' => $archivo->getMimeType(), 'sha256' => $sha],
+                                ]);
+                                app(DetectorPagoDuplicadoService::class)->registrarHuella($sha, $resultado->pagoId, (int) $actor->id, ! empty($solicitud['guia_id']));
+                            }
+
+                            return $resultado;
+                        },
+                        self::INTENTOS,
+                    );
+                    $guardado = true;
 
                     return $resultado;
-                },
-                self::INTENTOS,
-            );
-            $guardado = true;
+                } catch (QueryException $e) {
+                    // Carrera: otra peticion con la misma clave confirmo entre la lectura y el INSERT.
+                    if ($this->esClaveDuplicada($e) && ($existente = $this->resolverRepeticion($mecanismo, $clave, $huella))) {
+                        return $this->resultadoExistente($existente, $orderId);
+                    }
 
-            return $resultado;
-        } catch (QueryException $e) {
-            // Carrera: otra peticion con la misma clave confirmo entre la lectura y el INSERT.
-            if ($this->esClaveDuplicada($e) && ($existente = $this->resolverRepeticion($mecanismo, $clave, $huella))) {
-                return $this->resultadoExistente($existente, $orderId);
+
+                    throw $e;
+                } finally {
+                    if ($ruta && ! $guardado) {
+                        Storage::disk('private')->delete($ruta);
+                    }
+                }
+            },
+        ));
+    }
+
+    /**
+     * Rechaza el registro si el detector dice que el pago ya existe (duplicado exacto o muy probable) y deja la auditoria del
+     * intento bloqueado (regla, pagos coincidentes, usuario, destino). Un POSIBLE duplicado no bloquea: lo muestra el formulario.
+     *
+     * @param  array<string, mixed>  $s  solicitud normalizada
+     * @param  array<string, mixed>  $contexto  destino del intento (pedido_id o cliente_id + distribucion) y clave
+     *
+     * @throws Rechazo
+     */
+    protected function exigirNoDuplicado(AdminContract $actor, array $s, ?string $sha, ?int $customerId, array $contexto): void
+    {
+        $r = app(DetectorPagoDuplicadoService::class)->detectar([
+            'medio' => $s['medio_cobro'], 'plataforma' => $s['plataforma'], 'referencia' => $s['referencia'], 'monto' => $s['monto'],
+            'fecha' => $s['fecha_pago'], 'huellas' => [$sha], 'cliente_id' => $customerId,
+        ]);
+
+        if (! $r['bloquea']) {
+            return;
+        }
+
+        Log::warning('ventas_asesor.pago_duplicado_bloqueado', [
+            'regla' => $r['regla'], 'nivel' => $r['nivel'], 'pagos' => array_column($r['coincidencias'], 'pago_id'),
+            'actor_admin_id' => (int) $actor->id, 'cliente_id' => $customerId, 'sha256' => $sha,
+            'referencia_normalizada' => $s['referencia_normalizada'] ?? null, 'monto' => $s['monto'], 'fecha_pago' => $s['fecha_pago'],
+        ] + $contexto);
+
+        $detector = app(DetectorPagoDuplicadoService::class);
+
+        // El mensaje y las coincidencias que se devuelven respetan lo que el usuario puede ver; la deteccion fue global.
+        throw new Rechazo(Rechazo::PAGO_DUPLICADO, $detector->mensajePara($actor, $r, $s['referencia'] ?? null), ['nivel' => $r['nivel'], 'regla' => $r['regla'], 'coincidencias' => $detector->presentar($actor, $r['coincidencias'])]);
+    }
+
+    /**
+     * Traduce el rechazo del registro global de comprobantes (cerrojo ocupado, o el indice unico que detuvo el mismo archivo
+     * registrado en otro modulo entre la deteccion y el INSERT) al rechazo de pagos de siempre.
+     */
+    protected function traducirComprobante(AdminContract $actor, callable $accion): mixed
+    {
+        try {
+            return $accion();
+        } catch (\ByLopez\VentasAsesor\Exceptions\ComprobanteFinancieroException $e) {
+            if ($e->codigo === \ByLopez\VentasAsesor\Exceptions\ComprobanteFinancieroException::EN_CURSO) {
+                throw new Rechazo(Rechazo::REGISTRO_EN_CURSO, $e->getMessage());
             }
 
-            throw $e;
-        } finally {
-            if ($ruta && ! $guardado) {
-                Storage::disk('private')->delete($ruta);
-            }
+            throw new Rechazo(Rechazo::PAGO_DUPLICADO, $e->getMessage(), ['nivel' => DetectorPagoDuplicadoService::EXACTO, 'regla' => 'mismo_comprobante',
+                'coincidencias' => app(\ByLopez\VentasAsesor\Services\Comprobantes\ComprobanteFinancieroService::class)->presentar($actor, $e->detalles['coincidencias'] ?? [])]);
         }
     }
 
@@ -174,6 +245,7 @@ class RegistrarPagoService
             'grupo_pago' => $s['grupo_pago'],
             'guia_id' => $s['guia_id'] ?? null,
             'fecha_pago' => $s['fecha_pago'],
+            'hora_pago' => $s['hora_pago'] ?? null,
             'referencia' => $s['referencia'],
             'referencia_normalizada' => $s['referencia_normalizada'],
             'observacion' => $s['observacion'],
@@ -230,6 +302,7 @@ class RegistrarPagoService
                 'grupo_pago' => $s['grupo_pago'],
                 'guia_id' => $s['guia_id'] ?? null,
                 'fecha_pago' => $s['fecha_pago'],
+                'hora_pago' => $s['hora_pago'] ?? null,
                 'saldo_antes' => $antes->saldo,
                 'saldo_despues' => $despues->saldo,
                 'huella_solicitud' => $huella,
@@ -331,6 +404,13 @@ class RegistrarPagoService
         }
 
         $fecha = $this->fechaValida((string) ($datos['fecha_pago'] ?? ''));
+        $hora = $this->horaValida($datos['hora_pago'] ?? null, $fecha);
+
+        // Una transferencia sin referencia (p. ej. un pago recibido a una llave Bre-B: solo valor, fecha y hora) se distingue de
+        // otra igual unicamente por la hora del comprobante: en ese caso es obligatoria.
+        if ($hora === null && $referencia === null && $this->medios->exigePlataforma($medio)) {
+            throw new Rechazo(Rechazo::HORA_PAGO_REQUERIDA, 'Sin referencia, indica la hora del pago que aparece en el comprobante.');
+        }
 
         $observacion = trim((string) ($datos['observacion'] ?? ''));
 
@@ -340,6 +420,7 @@ class RegistrarPagoService
             'plataforma' => $plataforma,
             'grupo_pago' => isset($datos['grupo_pago']) ? (string) $datos['grupo_pago'] : null,
             'fecha_pago' => $fecha,
+            'hora_pago' => $hora,
             'referencia' => $referencia,
             'referencia_normalizada' => MediosCobro::normalizarReferencia($referencia),
             'observacion' => $observacion === '' ? null : mb_substr($observacion, 0, 1000),
@@ -359,6 +440,28 @@ class RegistrarPagoService
         }
 
         return $fecha->format('Y-m-d');
+    }
+
+    /** Hora del comprobante normalizada a HH:MM (o null si no se indico). No puede ser futura si la fecha es hoy (tolerancia 10 min). */
+    protected function horaValida(mixed $valor, string $fecha): ?string
+    {
+        $texto = trim((string) ($valor ?? ''));
+
+        if ($texto === '') {
+            return null;
+        }
+
+        if (! preg_match('/^(\d{1,2}):(\d{2})(?::\d{2})?$/', $texto, $m) || (int) $m[1] > 23 || (int) $m[2] > 59) {
+            throw new Rechazo(Rechazo::HORA_PAGO_INVALIDA, 'La hora del pago debe tener el formato HH:MM.');
+        }
+
+        $hora = sprintf('%02d:%02d', (int) $m[1], (int) $m[2]);
+
+        if (CarbonImmutable::createFromFormat('Y-m-d H:i', $fecha.' '.$hora)->isAfter(CarbonImmutable::now()->addMinutes(10))) {
+            throw new Rechazo(Rechazo::HORA_PAGO_INVALIDA, 'La hora del pago no puede ser futura.');
+        }
+
+        return $hora;
     }
 
     /**
@@ -463,7 +566,8 @@ class RegistrarPagoService
 
         $archivosNuevos = [];
         try {
-            return DB::transaction(function () use ($actor, $orderId, $partes, $comunes, $clave, $mecanismo, $grupo, $medio, &$archivosNuevos) {
+            // Los cerrojos que tome cada parte se sueltan al terminar TODO el combinado (despues de su COMMIT), no parte por parte.
+            return app(CerrojoComprobantes::class)->con([], [], function () use ($actor, $orderId, $partes, $comunes, $clave, $mecanismo, $grupo, $medio, &$archivosNuevos) { return DB::transaction(function () use ($actor, $orderId, $partes, $comunes, $clave, $mecanismo, $grupo, $medio, &$archivosNuevos) {
                 $resultados = [];
 
                 foreach (array_values($partes) as $i => $parte) {
@@ -474,6 +578,7 @@ class RegistrarPagoService
                         'referencia' => $parte['referencia'] ?? null,
                         'comprobante' => $parte['comprobante'] ?? null,
                         'fecha_pago' => $comunes['fecha_pago'] ?? '',
+                        'hora_pago' => $parte['hora_pago'] ?? null,
                         'observacion' => $comunes['observacion'] ?? null,
                         'grupo_pago' => $grupo,
                     ], $clave.'-p'.($i + 1), $mecanismo);
@@ -485,7 +590,7 @@ class RegistrarPagoService
                 }
 
                 return ['grupo' => $grupo, 'pagos' => $resultados];
-            });
+            }); });
         } catch (Throwable $e) {
             Storage::disk('private')->delete($archivosNuevos);
             throw $e;
