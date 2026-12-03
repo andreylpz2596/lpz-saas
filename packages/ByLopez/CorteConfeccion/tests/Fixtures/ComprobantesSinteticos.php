@@ -206,4 +206,16 @@ $ * * *",
         'esperado' => ['medio' => 'Bancolombia', 'valor' => '1250000.00', 'fecha' => '2026-11-15', 'hora' => '14:05'],
         'v2_fallaba' => ['valor'],
     ],
+    'bancolombia_correo_llave_ocr_alas_partida' => [
+        'formato' => 'Bancolombia · mismo correo de llave con el OCR pegando «alas» y la hora en la línea siguiente (v3.1 la perdía)',
+        'texto' => "Bancolombia: Comercio Prueba, recibiste un pago de PERSONA FICTICIA NUEVE por \$85,500.00 en tu cuenta\n*1234 conectado a la llave 0011223344 el 01/12/2026 alas\n19:07. Dudas al 018000912345.",
+        'esperado' => ['medio' => 'Bancolombia', 'valor' => '85500.00', 'fecha' => '2026-12-01', 'hora' => '19:07', 'referencia' => null, 'red' => 'Bre-B'],
+        'v2_fallaba' => ['valor', 'hora'],
+    ],
+    'bancolombia_correo_llave_ocr_hora_con_punto' => [
+        'formato' => 'Bancolombia · correo de llave con el OCR leyendo «8.52 a. m.» (punto en vez de dos puntos) justo después de «a las»',
+        'texto' => "~ Bancolombia\niListo!\nBancolombia: Comercio Prueba, recibiste un pago de PERSONA FICTICIA DIEZ por \$120,000.00 en tu cuenta *1234 conectado a la llave 0011223344 el 30/11/2026 a las 8.52 p. m.",
+        'esperado' => ['medio' => 'Bancolombia', 'valor' => '120000.00', 'fecha' => '2026-11-30', 'hora' => '20:52', 'referencia' => null, 'red' => 'Bre-B'],
+        'v2_fallaba' => ['valor', 'hora'],
+    ],
 ];

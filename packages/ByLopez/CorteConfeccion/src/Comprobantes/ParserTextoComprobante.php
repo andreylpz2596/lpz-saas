@@ -15,7 +15,7 @@ use ByLopez\CorteConfeccion\Support\Dinero;
  */
 class ParserTextoComprobante
 {
-    public const VERSION = '3.1';
+    public const VERSION = '3.2';
 
     /** Etiquetas del importe transferido (se prueban en este orden). */
     protected const ETIQUETAS_VALOR = ['usted envio', 'valor de venta', 'valor enviado', 'valor transferido', 'valor pagado', 'valor de la transferencia', 'cuanto', 'valor', 'monto', 'importe', 'total'];
@@ -848,12 +848,13 @@ class ParserTextoComprobante
 
                 if ($f !== null) {
                     $fecha = $f;
-                    $hora = $this->hora($l);
+                    $hora = $this->hora($l) ?? $this->horaTrasALas($l);
                     $origen = $l;
 
                     // v3.1: «…el 02/12/2026 a las» / «08:52.»: el texto del correo partio la hora a la linea siguiente.
-                    if ($hora === null && isset($lineas[$i + 1]) && preg_match('/\b(?:a\s+las?|hora:?)\s*$/iu', $l)) {
-                        $hora = $this->hora($lineas[$i + 1]);
+                    // v3.2: el OCR tambien pega «alas».
+                    if ($hora === null && isset($lineas[$i + 1]) && preg_match('/\b(?:a\s*las?|hora:?)\s*$/iu', $l)) {
+                        $hora = $this->hora($lineas[$i + 1]) ?? $this->horaTrasALas('a las '.$lineas[$i + 1]);
                     }
 
                     break;
@@ -918,6 +919,14 @@ class ParserTextoComprobante
     protected function armar(int $a, int $m, int $d): ?string
     {
         return checkdate($m, $d, $a) ? sprintf('%04d-%02d-%02d', $a, $m, $d) : null;
+    }
+
+    /**
+     * v3.2: «a las 08.52»: el OCR leyo el «:» como punto. Solo justo despues de «a las» (en cualquier otro lugar «3.40» es un importe).
+     */
+    protected function horaTrasALas(string $linea): ?string
+    {
+        return preg_match('/\ba\s*las?\s+(\d{1,2})[.,](\d{2})(?!\d)(.*)$/iu', $linea, $m) ? $this->hora($m[1].':'.$m[2].$m[3]) : null;
     }
 
     protected function hora(string $linea): ?string

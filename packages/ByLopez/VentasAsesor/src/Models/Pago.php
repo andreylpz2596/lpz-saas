@@ -28,6 +28,7 @@ class Pago extends Model
         'grupo_pago',
         'guia_id',
         'fecha_pago',
+        'hora_pago',
         'referencia',
         'referencia_normalizada',
         'observacion',

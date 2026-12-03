@@ -95,7 +95,7 @@ class LecturaComprobantePagoService
         return [
             'monto' => $b->valor === null ? null : rtrim(rtrim(number_format((float) $b->valor, 2, '.', ''), '0'), '.'),
             'fecha' => $b->fecha,
-            'hora' => $b->hora,
+            'hora' => self::horaCorta($b->hora),
             'plataforma' => $plataforma,
             'medio' => $b->medio,
             'banco_origen' => $b->bancoOrigen,
@@ -143,24 +143,42 @@ class LecturaComprobantePagoService
     protected function posiblesDuplicados(AdminContract $actor, BorradorOperacion $b): array
     {
         $referencia = MediosCobro::normalizarReferencia($b->referencia ?? $b->autorizacion);
+        $hora = self::horaCorta($b->hora);
 
-        if ($referencia === null || strlen($referencia) < 5) {
+        $consulta = DB::table('bylopez_va_pagos as p')->whereNotIn('p.estado', ['rechazado', 'reversado']);
+
+        if ($referencia !== null && strlen($referencia) >= 5) {
+            $por = 'referencia';
+            $consulta->where('p.referencia_normalizada', $referencia);
+        } elseif ($b->valor !== null && $b->fecha !== null && $hora !== null) {
+            // Sin referencia (p. ej. pago recibido a una llave): mismo valor, mismo dia y misma hora del comprobante.
+            $por = 'hora';
+            $consulta->where('p.monto', number_format((float) $b->valor, 2, '.', ''))
+                ->where('p.fecha_pago', $b->fecha)
+                ->where('p.hora_pago', $hora.':00');
+        } else {
             return [];
         }
 
-        $consulta = DB::table('bylopez_va_pagos as p')
-            ->where('p.referencia_normalizada', $referencia)
-            ->whereNotIn('p.estado', ['rechazado', 'reversado']);
-
         return $this->alcance->restringir($consulta, $actor)
             ->orderByDesc('p.id')->limit(3)
-            ->get(['p.id', 'p.fecha_pago', 'p.monto', 'p.estado'])
+            ->get(['p.id', 'p.fecha_pago', 'p.hora_pago', 'p.monto', 'p.estado'])
             ->map(fn ($f) => [
                 'pago_id' => (int) $f->id,
                 'fecha' => (string) $f->fecha_pago,
+                'hora' => self::horaCorta($f->hora_pago),
                 'monto' => rtrim(rtrim(number_format((float) $f->monto, 2, '.', ''), '0'), '.'),
                 'estado' => (string) $f->estado,
+                'por' => $por,
             ])->all();
+    }
+
+    /** «8:52», «08:52:10» → «08:52»; cualquier otra cosa → null. */
+    public static function horaCorta(?string $hora): ?string
+    {
+        return $hora !== null && preg_match('/^(\d{1,2}):(\d{2})/', trim($hora), $m) && (int) $m[1] < 24 && (int) $m[2] < 60
+            ? sprintf('%02d:%02d', (int) $m[1], (int) $m[2])
+            : null;
     }
 
     /** @return array{estado: string, mensaje: ?string, lectura: null, posibles_duplicados: list<never>} */

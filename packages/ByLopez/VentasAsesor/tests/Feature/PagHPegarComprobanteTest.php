@@ -28,7 +28,7 @@ beforeEach(function () {
 function pagh_cuerpo(array $extra = []): array
 {
     return array_merge([
-        'monto' => '100000', 'medio_cobro' => 'transferencia', 'plataforma' => 'nequi',
+        'monto' => '100000', 'medio_cobro' => 'transferencia', 'hora_pago' => '00:01', 'plataforma' => 'nequi',
         'fecha_pago' => now()->toDateString(), 'idempotency_key' => 'clave-pegado-0001-'.uniqid(),
     ], $extra);
 }
@@ -116,8 +116,8 @@ test('pago combinado: cada parte lleva su propio soporte y la evidencia se liga 
 
     $r = pagh_enviar($this, $admin, $pedido->id, [
         'partes' => [
-            ['monto' => '100000', 'plataforma' => 'nequi', 'comprobante' => UploadedFile::fake()->image('comprobante-20261129-151000.png', 30, 30)],
-            ['monto' => '150000', 'plataforma' => 'nequi', 'comprobante' => UploadedFile::fake()->image('comprobante-20261129-151001.jpg', 30, 30)],
+            ['monto' => '100000', 'hora_pago' => '00:01', 'plataforma' => 'nequi', 'comprobante' => UploadedFile::fake()->image('comprobante-20261129-151000.png', 30, 30)],
+            ['monto' => '150000', 'hora_pago' => '00:01', 'plataforma' => 'nequi', 'comprobante' => UploadedFile::fake()->image('comprobante-20261129-151001.jpg', 30, 30)],
         ],
         'fecha_pago' => now()->toDateString(), 'idempotency_key' => 'clave-combinado-pegado-01',
     ])->assertCreated();
