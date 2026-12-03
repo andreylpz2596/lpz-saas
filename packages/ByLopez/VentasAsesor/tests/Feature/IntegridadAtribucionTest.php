@@ -389,7 +389,10 @@ test('22. ninguna migracion del modulo altera tablas del core', function () {
     // Fases posteriores (geo DIVIPOLA, pagos, credito, comisiones, cotizaciones, GRP-01...) llevaron el total a 37;
     // revisadas una por una el 2026-11-16. Una migracion nueva obliga a revisarla y a subir este numero.
     // 38: periodo de comision por asesora (bylopez_va_comision_ciclos + bylopez_va_asesores.fecha_ingreso), revisada el 2026-11-16.
-    expect($migraciones)->toHaveCount(38);
+    // 44: precios por grupo, colores de SKU, acceso de clientes, dictado y cupo de cartera (dos), todas bylopez_va_*.
+    // 47 (2026-12-03): huellas de comprobantes (bylopez_va_comprobantes_huellas), hora del pago (bylopez_va_pagos.hora_pago) y
+    // el renombre del permiso de morosos (solo DATOS de roles.permissions, sin cambiar el esquema del core; reversible).
+    expect($migraciones)->toHaveCount(47);
 
     foreach ($migraciones as $archivo) {
         $contenido = file_get_contents($archivo);
