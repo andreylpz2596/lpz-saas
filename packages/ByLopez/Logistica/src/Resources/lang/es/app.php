@@ -1314,4 +1314,23 @@ return [
         'error' => 'No se pudo preparar el mensaje. Intenta de nuevo.',
         'ayuda' => 'Revisa el texto, cópialo y pégalo en WhatsApp.',
     ],
+    // Pendientes de seguimiento en Entregas (solo lectura).
+    'seguimiento' => [
+        'titulo-99' => 'Guías de 99 Envíos sin registrar',
+        'ayuda-99' => 'Salieron por 99 Envíos desde el :fecha, pero su guía no está en ningún despacho del aplicativo. Hay que registrarla en el pedido que corresponde. Desaparecen solas al registrarla.',
+        'historicas' => ':n guías anteriores al :fecha no se muestran (son históricas, de antes del aplicativo).',
+        'titulo-sin-guia' => 'Pedidos de envío nacional sin guía (más de :horas h)',
+        'ayuda-sin-guia' => 'Tienen prendas por despachar y todavía ninguna guía registrada.',
+        'col-guia' => 'Guía',
+        'col-transportadora' => 'Transportadora',
+        'col-fecha' => 'Fecha de envío',
+        'col-estado' => 'Estado en 99',
+        'col-valor' => 'Valor',
+        'col-pedido' => 'Pedido',
+        'col-cliente' => 'Cliente',
+        'col-creado' => 'Creado',
+        'col-unidades' => 'Prendas',
+        'mas' => 'Se muestran :n de :total.',
+        'ninguna' => 'Nada pendiente.',
+    ],
 ];

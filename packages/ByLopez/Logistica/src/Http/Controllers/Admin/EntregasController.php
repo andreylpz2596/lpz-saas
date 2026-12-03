@@ -9,6 +9,7 @@ use ByLopez\Logistica\Services\Entregas\ConsultaEntregaService;
 use ByLopez\Logistica\Services\Entregas\RegistrarEntregaService;
 use ByLopez\Logistica\Services\Stock\ConsultaDefectuosasService;
 use ByLopez\Logistica\Services\Entregas\RegistrarRetornoTransportadoraService;
+use ByLopez\Logistica\Services\Entregas\SeguimientoPendientesService;
 use ByLopez\Logistica\Services\Transportadoras\TransportadorasService;
 use ByLopez\Logistica\Support\AutorizacionLogistica;
 use ByLopez\Logistica\Support\FuentePanel;
@@ -35,6 +36,7 @@ class EntregasController extends Controller
         protected TransportadorasService $transportadoras,
         protected FuentePanel $fuentes,
         protected ConsultaDefectuosasService $defectuosas,
+        protected SeguimientoPendientesService $seguimiento,
     ) {}
 
     public function index(Request $request): View
@@ -97,6 +99,9 @@ class EntregasController extends Controller
             'filtros' => $filtros,
             'transportadorasFiltro' => $transportadoras,
             'alertas99' => array_map('count', $alertas),
+            // Pendientes de seguimiento (solo lectura): guias de 99 Envios sin registrar y pedidos de envio nacional sin guia.
+            'guias99' => $this->seguimiento->guias99SinRegistrar(),
+            'sinGuia' => $this->seguimiento->pedidosSinGuia(),
             'sinTransportadora' => ConsultaEntregaService::SIN_TRANSPORTADORA,
             'indicadores' => $this->consulta->indicadores(),
             'nombres' => $this->transportadoras->todas()->pluck('nombre', 'codigo'),

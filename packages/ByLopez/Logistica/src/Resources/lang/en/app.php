@@ -1316,4 +1316,23 @@ return [
         'error' => 'Could not prepare the message. Try again.',
         'ayuda' => 'Review the text, copy it and paste it into WhatsApp.',
     ],
+    // Pendientes de seguimiento en Entregas (solo lectura).
+    'seguimiento' => [
+        'titulo-99' => '99 Envíos waybills not registered',
+        'ayuda-99' => 'They were shipped through 99 Envíos since :fecha, but the waybill is not in any dispatch of the app. Register it on the matching order. They disappear once registered.',
+        'historicas' => ':n waybills before :fecha are hidden (historical, before the app).',
+        'titulo-sin-guia' => 'National shipping orders without a waybill (over :horas h)',
+        'ayuda-sin-guia' => 'They have items to dispatch and no waybill registered yet.',
+        'col-guia' => 'Waybill',
+        'col-transportadora' => 'Carrier',
+        'col-fecha' => 'Ship date',
+        'col-estado' => '99 status',
+        'col-valor' => 'Value',
+        'col-pedido' => 'Order',
+        'col-cliente' => 'Customer',
+        'col-creado' => 'Created',
+        'col-unidades' => 'Items',
+        'mas' => 'Showing :n of :total.',
+        'ninguna' => 'Nothing pending.',
+    ],
 ];

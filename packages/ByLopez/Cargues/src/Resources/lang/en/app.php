@@ -245,6 +245,8 @@ return [
         'direccion_pendiente' => 'Address pending completion',
         'sin_equivalencia' => '«:valor» has no active equivalence',
         'sin_guia' => 'no waybill with that number',
+        'res_historica' => 'Historical',
+        'historica_texto' => 'shipped before the app went live (:fecha): not expected in Logistics',
         'ninguno' => 'none',
         'res_transportadora_efectiva' => 'Effective carrier',
         'res_guia_logistica' => 'Waybill in Logistics',
