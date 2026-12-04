@@ -43,11 +43,86 @@
     $ok = request('ok');
     $urlPago = fn (int $id) => route('admin.ventas_asesor.cartera.index', ['pago' => $id]);
     $urlCliente = fn (int $id) => route('admin.ventas_asesor.cartera.index', ['cliente' => $id]);
+
+    // Solo visual: cada medio de cobro con su color e icono para distinguir efectivo de transferencia de un vistazo.
+    $tonoMedio = ['efectivo' => 'efectivo', 'transferencia' => 'transferencia', 'contraentrega_recaudo' => 'contraentrega', 'credito_cliente' => 'credito'];
+    $iconoMedio = [
+        'efectivo' => '<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/>',
+        'transferencia' => '<path d="M4 8h14l-3.5-3.5"/><path d="M20 16H6l3.5 3.5"/>',
+        'contraentrega' => '<path d="M3 7h11v9H3z"/><path d="M14 10h4l3 3v3h-7"/><circle cx="7" cy="17.5" r="1.5"/><circle cx="17" cy="17.5" r="1.5"/>',
+        'credito' => '<path d="M12 3v18M7 8h7a3 3 0 0 1 0 6H8"/>',
+    ];
+    $tonoDe = fn (object $p) => $tonoMedio[(string) $p->medio_cobro] ?? 'credito';
+
+    // «Transferencia · Nequi» → chip del medio + plataforma aparte (la etiqueta ya viene traducida del servicio).
+    $chipMedio = function (object $p) use ($tonoDe, $iconoMedio): string {
+        $tono = $tonoDe($p);
+        $partes = explode(' · ', (string) $p->medio_etiqueta, 2);
+        $html = '<span class="va-medio va-medio--'.$tono.'" data-medio="'.e($p->medio_cobro).'"><svg viewBox="0 0 24 24" aria-hidden="true">'.$iconoMedio[$tono].'</svg><span>'.e($partes[0]).'</span></span>';
+
+        if (isset($partes[1]) && $partes[1] !== '') {
+            $html .= '<span class="va-plataforma">'.e($partes[1]).'</span>';
+        }
+
+        return $html;
+    };
+
+    // Quien registro: iniciales con un color estable por persona (mismo nombre, mismo color en toda la lista).
+    $paletaPersona = ['#2563eb', '#db2777', '#ea580c', '#0d9488', '#7c3aed', '#ca8a04', '#0891b2', '#dc2626'];
+    $avatar = function (?string $nombre) use ($paletaPersona): string {
+        $nombre = trim((string) $nombre);
+
+        if ($nombre === '') {
+            return '<span class="va-quien"><span class="va-quien__nombre">—</span></span>';
+        }
+
+        $palabras = preg_split('/\s+/u', $nombre);
+        $iniciales = mb_strtoupper(mb_substr($palabras[0], 0, 1).(count($palabras) > 1 ? mb_substr(end($palabras), 0, 1) : ''));
+        $color = $paletaPersona[crc32(mb_strtolower($nombre)) % count($paletaPersona)];
+
+        return '<span class="va-quien" data-registrado-por><span class="va-quien__ini" style="background:'.$color.'" aria-hidden="true">'.e($iniciales).'</span><span class="va-quien__nombre">'.e(mb_convert_case(mb_strtolower($nombre), MB_CASE_TITLE)).'</span></span>';
+    };
 @endphp
 
 @once
     @push('styles')
         @include('ventasasesor::admin.cartera.estilos')
+        <style>
+            /* Bandeja de pagos: medio de cobro por color (esquinas rectas para no confundirse con el estado, que es pildora). */
+            .va-medio { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 6px; font-size: 12px; font-weight: 700; line-height: 1.2; color: #fff; }
+            .va-medio svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+            .va-medio--efectivo { background: #047857; }
+            .va-medio--transferencia { background: #2563eb; }
+            .va-medio--contraentrega { background: #7c3aed; }
+            .va-medio--credito { background: #64748b; }
+            .va-plataforma { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 6px; border: 1px solid #bfdbfe; background: #eff6ff; color: #1e40af; font-size: 12px; font-weight: 600; line-height: 1.2; }
+            .va-medio-fila { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
+            .va-ref { margin-top: 4px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: #475569; overflow-wrap: anywhere; }
+            .va-ref b { font-family: inherit; font-weight: 600; color: #94a3b8; }
+
+            /* Franja izquierda de la tarjeta (movil) y de la fila (escritorio) con el color del medio. */
+            .va-panel.va-pago-card { border-left-width: 5px; }
+            .va-panel.va-pago-card--efectivo { border-left-color: #047857; }
+            .va-panel.va-pago-card--transferencia { border-left-color: #2563eb; }
+            .va-panel.va-pago-card--contraentrega { border-left-color: #7c3aed; }
+            .va-panel.va-pago-card--credito { border-left-color: #94a3b8; }
+            tr.va-pago-fila > td:first-child { box-shadow: inset 4px 0 0 var(--va-tono, transparent); }
+            tr.va-pago-fila--efectivo { --va-tono: #047857; }
+            tr.va-pago-fila--transferencia { --va-tono: #2563eb; }
+            tr.va-pago-fila--contraentrega { --va-tono: #7c3aed; }
+            tr.va-pago-fila--credito { --va-tono: #94a3b8; }
+
+            /* Quien registro. */
+            .va-quien { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+            .va-quien__ini { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; flex: none; border-radius: 999px; color: #fff; font-size: 11px; font-weight: 800; letter-spacing: .02em; }
+            .va-quien__nombre { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 600; color: #1e293b; }
+            .va-registro { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; padding-top: 10px; border-top: 1px dashed #e2e8f0; }
+
+            .dark .va-plataforma { background: #172554; border-color: #1e40af; color: #bfdbfe; }
+            .dark .va-ref { color: #cbd5e1; }
+            .dark .va-quien__nombre { color: #e5e7eb; }
+            .dark .va-registro { border-top-color: #374151; }
+        </style>
     @endpush
 @endonce
 
@@ -236,7 +311,7 @@
                                 $detallePago = $estructuraPago($pago);
                             @endphp
 
-                            <tr data-pago="{{ $pago->id }}">
+                            <tr data-pago="{{ $pago->id }}" class="va-pago-fila va-pago-fila--{{ $tonoDe($pago) }}">
                                 <td>
                                     <p class="va-order-id text-gray-900 dark:text-white">#{{ $pago->id }}</p>
                                     <p class="va-sub">{{ core()->formatDate($pago->created_at, 'd/m/Y') }} &middot; {{ core()->formatDate($pago->created_at, 'h:i A') }}</p>
@@ -247,11 +322,11 @@
                                         <p class="truncate text-xs text-slate-500 dark:text-gray-400">{{ $pago->phone ?: trans('ventasasesor::app.pedidos.sin-telefono') }}</p>
                                     </a>
                                 </td>
-                                <td class="text-sm text-gray-700 dark:text-gray-300">{{ $pago->registrado_por ?: '—' }}</td>
+                                <td>{!! $avatar($pago->registrado_por) !!}</td>
                                 <td>
-                                    <p class="text-sm font-medium text-gray-800 dark:text-gray-200">{{ $pago->medio_etiqueta }}</p>
+                                    <div class="va-medio-fila" style="margin-top:0">{!! $chipMedio($pago) !!}</div>
                                     @if ($pago->referencia)
-                                        <p class="va-sub truncate">{{ $pago->referencia }}</p>
+                                        <p class="va-ref truncate">{{ $pago->referencia }}</p>
                                     @endif
                                 </td>
                                 <td class="va-money--strong text-right text-gray-900 dark:text-white">{{ $dinero($pago->monto) }}</td>
@@ -291,7 +366,7 @@
                                 $detallePago = $estructuraPago($pago);
                     @endphp
 
-                    <div class="va-panel p-4">
+                    <div class="va-panel va-pago-card va-pago-card--{{ $tonoDe($pago) }} p-4" data-pago-card="{{ $pago->id }}">
                         <div class="flex items-start justify-between gap-3">
                             <div>
                                 <p class="va-order-id text-gray-900 dark:text-white">#{{ $pago->id }}</p>
@@ -310,7 +385,10 @@
                             <div>
                                 <p class="va-caption">@lang('ventasasesor::app.cartera.pagos.col-monto')</p>
                                 <p class="va-money--strong text-gray-900 dark:text-white">{{ $dinero($pago->monto) }}</p>
-                                <p class="va-sub">{{ $pago->medio_etiqueta }}@if ($pago->referencia) · {{ $pago->referencia }}@endif</p>
+                                <div class="va-medio-fila">{!! $chipMedio($pago) !!}</div>
+                                @if ($pago->referencia)
+                                    <p class="va-ref"><b>Ref.</b> {{ $pago->referencia }}</p>
+                                @endif
                             </div>
 
                             <div class="text-right">
@@ -320,7 +398,10 @@
                             </div>
                         </div>
 
-                        <p class="va-sub mt-2">@lang('ventasasesor::app.cartera.pagos.col-registrado'): {{ $pago->registrado_por ?: '—' }}</p>
+                        <div class="va-registro">
+                            <span class="va-caption">@lang('ventasasesor::app.cartera.pagos.col-registrado')</span>
+                            {!! $avatar($pago->registrado_por) !!}
+                        </div>
 
                         <div class="va-acciones mt-3">
                             <a href="{{ $urlPago($pago->id) }}" class="va-btn">@lang('ventasasesor::app.cartera.pagos.ver')</a>
