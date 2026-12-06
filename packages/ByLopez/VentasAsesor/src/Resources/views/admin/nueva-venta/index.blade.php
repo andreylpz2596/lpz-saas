@@ -2045,7 +2045,7 @@
                                                 <span class="font-medium text-gray-800 dark:text-white">@{{ precio(linea.subtotal) }}</span>
                                             </div>
                                             <p v-if="faltanteDe(linea) > 0" class="nv-res-sin-stock__nota">
-                                                @{{ linea.stockVendible > 0 ? 'Stock insuficiente' : 'Agotada' }}: pides @{{ linea.cantidad }}, hay @{{ Math.max(0, linea.stockVendible) }}.
+                                                @{{ notaSinStock(linea) }}
                                             </p>
                                         </div>
                                     </div>
@@ -5418,7 +5418,22 @@
 
                     /** Unidades de la linea que el stock vendible actual no cubre (dato del servidor; 0 si no gestiona stock). */
                     faltanteDe(linea) {
+                        // Autoservicio: el servidor no envia cifras, solo la marca sinStockSuficiente (Doc. 33 D-CF-08).
+                        if (! linea?.abastecimiento && linea?.sinStockSuficiente) {
+                            return 1;
+                        }
+
                         return Number(linea?.abastecimiento?.faltanteInmediato || 0);
+                    },
+
+                    /** Nota de la talla sin stock: asesor con cifra exacta; cliente con la disponibilidad limitada. */
+                    notaSinStock(linea) {
+                        const agotada = linea.disponibilidad ? linea.disponibilidad.nivel === 'agotado' : linea.stockVendible <= 0;
+                        const hay = linea.disponibilidad
+                            ? (agotada ? 'no hay disponibles' : linea.disponibilidad.texto.toLowerCase())
+                            : 'hay ' + Math.max(0, linea.stockVendible);
+
+                        return (agotada ? 'Agotada' : 'Stock insuficiente') + ': pides ' + linea.cantidad + ', ' + hay + '.';
                     },
 
                     /** «Rojo · L» de cada talla sin stock suficiente, para nombrarla en «Falta completar». */
