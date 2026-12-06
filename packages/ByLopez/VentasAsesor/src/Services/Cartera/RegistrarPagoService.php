@@ -118,12 +118,15 @@ class RegistrarPagoService
 
         $archivo = ($datos['comprobante'] ?? null) instanceof UploadedFile ? $datos['comprobante'] : null;
         $sha = $archivo ? hash_file('sha256', $archivo->getRealPath()) : null;
+        // Solo el comprobante de una transferencia entra al control de comprobante repetido. La foto del efectivo es un
+        // recordatorio (puede repetirse): se guarda con el pago, sin huella ni cerrojo.
+        $shaControl = $this->medios->exigePlataforma($solicitud['medio_cobro']) ? $sha : null;
 
         // Mismo comprobante o misma referencia: se serializa con cualquier otro registro (otro pedido, cliente o usuario).
         return $this->traducirComprobante($actor, fn () => app(CerrojoComprobantes::class)->con(
-            [$sha],
+            [$shaControl],
             [DetectorPagoDuplicadoService::claveReferencia($solicitud['medio_cobro'], $solicitud['plataforma'], $solicitud['referencia'])],
-            function () use ($actor, $orderId, $customerId, $solicitud, $clave, $huella, $mecanismo, $archivo, $sha) {
+            function () use ($actor, $orderId, $customerId, $solicitud, $clave, $huella, $mecanismo, $archivo, $sha, $shaControl) {
                 // Mientras se esperaba el cerrojo pudo confirmarse ESTE mismo intento (doble clic / reintento): se devuelve el mismo pago.
                 if ($existente = $this->resolverRepeticion($mecanismo, $clave, $huella)) {
                     return $this->resultadoExistente($existente, $orderId);
@@ -136,9 +139,9 @@ class RegistrarPagoService
                 $guardado = false;
                 try {
                     $resultado = DB::transaction(
-                        function () use ($actor, $orderId, $customerId, $solicitud, $clave, $huella, $mecanismo, $ruta, $archivo, $sha) {
+                        function () use ($actor, $orderId, $customerId, $solicitud, $clave, $huella, $mecanismo, $ruta, $archivo, $sha, $shaControl) {
                             // La autoridad: justo antes de crear el pago, con el cerrojo tomado y viendo lo ya confirmado.
-                            $this->exigirNoDuplicado($actor, $solicitud, $sha, $customerId, ['pedido_id' => $orderId, 'clave' => $clave]);
+                            $this->exigirNoDuplicado($actor, $solicitud, $shaControl, $customerId, ['pedido_id' => $orderId, 'clave' => $clave]);
 
                             $resultado = $this->registrarBajoBloqueo($actor, $orderId, $customerId, $solicitud, $clave, $huella, $mecanismo);
                             if ($ruta) {
@@ -147,7 +150,9 @@ class RegistrarPagoService
                                     'actor_admin_id' => (int) $actor->id, 'mecanismo' => $mecanismo,
                                     'datos' => ['ruta' => $ruta, 'nombre' => basename($archivo->getClientOriginalName()), 'mime' => $archivo->getMimeType(), 'sha256' => $sha],
                                 ]);
-                                app(DetectorPagoDuplicadoService::class)->registrarHuella($sha, $resultado->pagoId, (int) $actor->id, ! empty($solicitud['guia_id']));
+                                if ($shaControl) {
+                                    app(DetectorPagoDuplicadoService::class)->registrarHuella($shaControl, $resultado->pagoId, (int) $actor->id, ! empty($solicitud['guia_id']));
+                                }
                             }
 
                             return $resultado;

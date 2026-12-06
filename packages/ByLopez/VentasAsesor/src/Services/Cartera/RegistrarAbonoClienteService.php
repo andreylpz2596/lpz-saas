@@ -87,15 +87,18 @@ class RegistrarAbonoClienteService extends RegistrarPagoService
             $huella = hash('sha256', $huella.'|'.$sha);
         }
 
+        // La foto del efectivo es un recordatorio: se guarda, pero no entra al control de comprobante repetido.
+        $shaControl = $this->medios->exigePlataforma($solicitud['medio_cobro']) ? $sha : null;
+
         if ($existente = $this->resolverRepeticion($mecanismo, $clave, $huella)) {
             return $this->resultadoDeAbono($existente, true);
         }
 
         // Mismo comprobante o misma referencia: se serializa con cualquier otro registro (pago de pedido, abono, otro cliente).
         return $this->traducirComprobante($actor, fn () => app(CerrojoComprobantes::class)->con(
-            [$sha],
+            [$shaControl],
             [DetectorPagoDuplicadoService::claveReferencia($solicitud['medio_cobro'], $solicitud['plataforma'], $solicitud['referencia'])],
-            function () use ($actor, $customerId, $solicitud, $lineas, $clave, $huella, $mecanismo, $archivo, $sha) {
+            function () use ($actor, $customerId, $solicitud, $lineas, $clave, $huella, $mecanismo, $archivo, $sha, $shaControl) {
                 if ($existente = $this->resolverRepeticion($mecanismo, $clave, $huella)) {
                     return $this->resultadoDeAbono($existente, true);
                 }
@@ -111,9 +114,9 @@ class RegistrarAbonoClienteService extends RegistrarPagoService
 
                 try {
                     $resultado = DB::transaction(
-                        function () use ($actor, $customerId, $solicitud, $lineas, $clave, $huella, $mecanismo, $ruta, $archivo, $sha, $contexto) {
+                        function () use ($actor, $customerId, $solicitud, $lineas, $clave, $huella, $mecanismo, $ruta, $archivo, $sha, $shaControl, $contexto) {
                             // UN dinero repartido entre varios pedidos es UN pago: se revisa una sola vez, con el monto total.
-                            $this->exigirNoDuplicado($actor, $solicitud, $sha, $customerId, $contexto);
+                            $this->exigirNoDuplicado($actor, $solicitud, $shaControl, $customerId, $contexto);
 
                             $resultado = $this->abonarBajoBloqueo($actor, $customerId, $solicitud, $lineas, $clave, $huella, $mecanismo);
 
@@ -124,7 +127,9 @@ class RegistrarAbonoClienteService extends RegistrarPagoService
                                     'actor_admin_id' => (int) $actor->id, 'mecanismo' => $mecanismo,
                                     'datos' => ['ruta' => $ruta, 'nombre' => basename($archivo->getClientOriginalName()), 'mime' => $archivo->getMimeType(), 'sha256' => $sha],
                                 ]);
-                                app(DetectorPagoDuplicadoService::class)->registrarHuella($sha, $resultado->pagoId, (int) $actor->id);
+                                if ($shaControl) {
+                                    app(DetectorPagoDuplicadoService::class)->registrarHuella($shaControl, $resultado->pagoId, (int) $actor->id);
+                                }
                             }
 
                             return $resultado;

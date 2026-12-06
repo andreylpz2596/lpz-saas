@@ -74,6 +74,12 @@ Todo está en `ParserTextoComprobante` (listas de constantes al inicio). **No ha
 - **Fecha y hora**: etiqueta («Fecha», «Fecha y hora de la transacción») o, si el OCR la perdió, la primera línea que sea una fecha completa; formatos `30 de septiembre de 2026`, `Octubre 19 de 2026`, `26/10/2026`, `2026-10-30`; horas `08:59 a. m.`, `12:18 p.m.`, `10:10:40`.
 - **Origen / destino**: secciones «Origen» y «Destino» (Dueño, Banco/Entidad); «Desde», «Banco destino», «Para», «Beneficiario»; DaviPlata («Pasaste Plata a otro DaviPlata» → «A <nombre>»). La entidad que *recibe* no se toma como medio de pago.
 - **Medio**: lista `MEDIOS` (Nequi, DaviPlata, Bancolombia, Davivienda, BBVA…), el primero que aparece; tolera una letra mal leída (`Negui` → Nequi).
+- **v3.3 · Nu (Bre-B a una llave)**, 2026-12-05:
+  - Con el **impuesto 4x1.000** visible, el «Monto total» (incluye el impuesto, que paga quien envía) no es el valor: se toma el «Monto», que es lo que llega a la cuenta. Sin impuesto visible, «Monto total» sigue valiendo.
+  - «Para» y «De» abren los bloques de destino y origen **solo** si debajo viene «Nombre», «Entidad», «Banco», «Titular» o «Llave». Si debajo viene el nombre directamente, «Para» sigue siendo la etiqueta del destinatario.
+  - La etiqueta «Número de comprobante (ID MOL)» y el ID MOL partidos en dos líneas se unen. El OCR lee «(1D» y se corrige a «(ID». El tipo del identificador es `id_mol`.
+  - «Nu C.F.» se muestra como «Nu».
+  - Resultado con el comprobante real: $54.500, fecha y hora, Nu → Bancolombia, ID MOL de 35 caracteres y Bre-B, sin advertencias. En Cartera la plataforma queda en Bancolombia.
 
 **Para sumar un formato**: (1) correr `php packages/ByLopez/CorteConfeccion/tests/Demo/evaluar_comprobantes.php <carpeta> <esperados.json>` y ver el texto/campos; (2) agregar la etiqueta o el medio faltante a la constante correspondiente; (3) subir `VERSION`; (4) agregar un caso con datos inventados en `tests/Feature/CarteraLecturaFormatosTest.php`; (5) volver a evaluar con el comprobante real.
 
