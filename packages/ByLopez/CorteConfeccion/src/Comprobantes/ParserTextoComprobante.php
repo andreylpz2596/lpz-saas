@@ -15,13 +15,13 @@ use ByLopez\CorteConfeccion\Support\Dinero;
  */
 class ParserTextoComprobante
 {
-    public const VERSION = '3.1';
+    public const VERSION = '3.3';
 
     /** Etiquetas del importe transferido (se prueban en este orden). */
     protected const ETIQUETAS_VALOR = ['usted envio', 'valor de venta', 'valor enviado', 'valor transferido', 'valor pagado', 'valor de la transferencia', 'cuanto', 'valor', 'monto', 'importe', 'total'];
 
     /** Identificador de la operacion. */
-    protected const ETIQUETAS_REFERENCIA = ['referencia no', 'referencia nro', 'referencia', 'rrn', 'numero de referencia', 'id de la transaccion', 'id de transaccion', 'id transaccion', 'numero de transaccion', 'no de transaccion', 'numero de comprobante', 'comprobante no', 'comprobante n', 'numero de operacion', 'codigo de transaccion', 'codigo de la transaccion', 'codigo de operacion', 'id de la operacion', 'numero de movimiento', 'id de movimiento', 'cus'];
+    protected const ETIQUETAS_REFERENCIA = ['numero de comprobante id mol', 'id mol', 'referencia no', 'referencia nro', 'referencia', 'rrn', 'numero de referencia', 'id de la transaccion', 'id de transaccion', 'id transaccion', 'numero de transaccion', 'no de transaccion', 'numero de comprobante', 'comprobante no', 'comprobante n', 'numero de operacion', 'codigo de transaccion', 'codigo de la transaccion', 'codigo de operacion', 'id de la operacion', 'numero de movimiento', 'id de movimiento', 'cus'];
 
     /**
      * v3: lo que va bajo estas etiquetas NUNCA es el identificador de la operacion (celulares, llaves Bre-B, cuentas, codigo del
@@ -30,7 +30,7 @@ class ParserTextoComprobante
     protected const ETIQUETAS_NO_REFERENCIA = ['llave', 'tipo de llave', 'codigo del comercio', 'numero de cuenta', 'n cuenta', 'no cuenta', 'cuenta', 'c unico', 'ip del dispositivo', 'numero nequi', 'numero daviplata', 'numero de celular', 'celular', 'telefono', 'desde donde se hizo el envio', 'linea de atencion personalizada', 'linea de atencion'];
 
     /** v3: tipo de identificador segun la etiqueta que lo acompana. */
-    protected const TIPO_POR_ETIQUETA = ['rrn' => 'rrn', 'cus' => 'cus', 'comprobante' => 'comprobante', 'operacion' => 'operacion', 'movimiento' => 'movimiento', 'transaccion' => 'id_transaccion', 'referencia' => 'referencia'];
+    protected const TIPO_POR_ETIQUETA = ['mol' => 'id_mol', 'rrn' => 'rrn', 'cus' => 'cus', 'comprobante' => 'comprobante', 'operacion' => 'operacion', 'movimiento' => 'movimiento', 'transaccion' => 'id_transaccion', 'referencia' => 'referencia'];
 
     /** Codigo de autorizacion o aprobacion (puede venir ademas del ID). */
     protected const ETIQUETAS_AUTORIZACION = ['numero de aprobacion', 'no de aprobacion', 'codigo de aprobacion', 'cod autorizacion', 'codigo de autorizacion', 'numero de autorizacion', 'autorizacion', 'aprobacion', 'aprob'];
@@ -44,7 +44,7 @@ class ParserTextoComprobante
     protected const ETIQUETAS_BANCO_ORIGEN = ['banco origen', 'entidad origen', 'desde'];
 
     /** Cualquier linea cuya etiqueta contenga una de estas palabras NUNCA es el importe transferido. */
-    protected const NO_VALOR = ['saldo', 'comision', 'costo', 'cupo', 'limite', 'disponible', 'gmf', 'iva', 'cuenta', 'celular', 'telefono', 'llave'];
+    protected const NO_VALOR = ['saldo', 'comision', 'costo', 'cupo', 'limite', 'disponible', 'gmf', 'iva', 'impuesto', '4x1', 'cuenta', 'celular', 'telefono', 'llave'];
 
     /** v3: palabras de OTRAS etiquetas que cortan un valor cuando un recibo pone varios campos en la misma linea. */
     protected const CORTE_DE_CAMPO = ['aprob', 'aprobacion', 'autorizacion', 'unico', 'ter', 'recibo', 'rrn', 'fecha', 'hora', 'valor', 'monto', 'titular', 'cuenta'];
@@ -57,7 +57,8 @@ class ParserTextoComprobante
         'nequi' => 'Nequi', 'daviplata' => 'DaviPlata', 'bancolombia' => 'Bancolombia', 'davivienda' => 'Davivienda',
         'bbva' => 'BBVA', 'banco de bogota' => 'Banco de Bogotá', 'banco popular' => 'Banco Popular', 'av villas' => 'AV Villas',
         'scotiabank' => 'Scotiabank Colpatria', 'colpatria' => 'Scotiabank Colpatria', 'banco agrario' => 'Banco Agrario',
-        'bancoomeva' => 'Bancoomeva', 'itau' => 'Itaú', 'lulo bank' => 'Lulo Bank', 'nubank' => 'Nu', 'movii' => 'Movii',
+        'bancoomeva' => 'Bancoomeva', 'itau' => 'Itaú', 'lulo bank' => 'Lulo Bank', 'nubank' => 'Nu', 'nu c f' => 'Nu', 'nuc f' => 'Nu',
+        'nu colombia' => 'Nu', 'movii' => 'Movii',
         'bold' => 'Bold',
     ];
 
@@ -133,7 +134,43 @@ class ParserTextoComprobante
             }
         }
 
-        return $lineas;
+        return $this->unirPartidas($lineas);
+    }
+
+    /**
+     * v3.3: la pantalla del banco parte en dos lineas lo que es UNO:
+     *  - una etiqueta con parentesis: «Número de comprobante (ID» / «MOL)» → una sola linea (solo si la siguiente es corta y cierra);
+     *  - el ID MOL de Bre-B, demasiado largo para el ancho: «20261205…151426» / «245» → un solo codigo, solo justo debajo de la
+     *    etiqueta «ID MOL», con un primer tramo de 20+ caracteres y un segundo tramo corto con digitos.
+     *
+     * @param  list<string>  $lineas
+     * @return list<string>
+     */
+    protected function unirPartidas(array $lineas): array
+    {
+        $res = [];
+
+        for ($i = 0, $n = count($lineas); $i < $n; $i++) {
+            $l = $lineas[$i];
+            $sig = $lineas[$i + 1] ?? null;
+
+            if ($sig !== null && substr_count($l, '(') > substr_count($l, ')') && mb_strlen($sig) <= 20
+                && str_contains($sig, ')') && ! str_contains($sig, '(')) {
+                $l .= ' '.$sig;
+                $i++;
+            }
+
+            $res[] = $l;
+
+            if (preg_match('/(?:^| )id mol$/', $this->plano($l)) && isset($lineas[$i + 1], $lineas[$i + 2])
+                && preg_match('/^[A-Za-z0-9]{20,}$/', $lineas[$i + 1]) && preg_match('/^[A-Za-z0-9]{1,20}$/', $lineas[$i + 2])
+                && preg_match('/\d/', $lineas[$i + 2])) {
+                $res[] = $lineas[$i + 1].$lineas[$i + 2];
+                $i += 2;
+            }
+        }
+
+        return $res;
     }
 
     /**
@@ -143,6 +180,8 @@ class ParserTextoComprobante
     protected function corregirEtiquetasOcr(string $l): string
     {
         $l = preg_replace('/^[1lI|]D(?=\s+de\s+(?:la\s+)?transacc)/u', 'ID', $l) ?? $l;
+        // v3.3: «(1D MOL)» → «(ID MOL)» (solo dentro del parentesis de la etiqueta).
+        $l = preg_replace('/\(\s*[1lI|]D(?=\s+MOL\b|\s*$)/u', '(ID', $l) ?? $l;
         $l = preg_replace('/\bNEGUI\b/u', 'NEQUI', preg_replace('/\bNegui\b/u', 'Nequi', $l) ?? $l) ?? $l;
 
         return preg_replace('/\bValor\s?de\s?venta\b|\bValordeventa\b/iu', 'Valor de venta', $l) ?? $l;
@@ -235,7 +274,15 @@ class ParserTextoComprobante
      */
     protected function valor(array $lineas): array
     {
+        // v3.3: si el comprobante muestra el impuesto 4x1.000 (lo paga quien envia), el «Monto total» incluye ese impuesto: lo que
+        // llega a la cuenta es el «Monto» sin el. El total no se toma como valor transferido.
+        $conImpuesto = preg_match('/\bimpuesto\b|\b4 ?x ?1 ?000\b|\bgmf\b/', $this->plano(implode(' ', $lineas))) === 1;
+
         foreach ($this->candidatos($lineas, self::ETIQUETAS_VALOR) as $c) {
+            if ($conImpuesto && str_starts_with($this->plano($c), 'total')) {
+                continue;
+            }
+
             $r = $this->importeDe($c);
 
             if ($r !== null) {
@@ -544,11 +591,19 @@ class ParserTextoComprobante
         $res = ['origen' => [], 'destino' => []];
         $actual = null;
 
-        foreach ($lineas as $l) {
+        foreach ($lineas as $i => $l) {
             $p = $this->plano($l);
 
             if ($p === 'origen' || $p === 'destino' || $p === 'producto origen' || $p === 'producto destino') {
                 $actual = str_replace('producto ', '', $p);
+
+                continue;
+            }
+
+            // v3.3: «Para» / «De» solos como encabezado de bloque (Nu): solo si debajo viene un rotulo del bloque («Nombre»,
+            // «Entidad»...). Si debajo viene directamente el nombre, «Para» sigue siendo la etiqueta del destinatario.
+            if (($p === 'para' || $p === 'de') && in_array($this->plano($lineas[$i + 1] ?? ''), ['nombre', 'entidad', 'banco', 'titular', 'llave'], true)) {
+                $actual = $p === 'para' ? 'destino' : 'origen';
 
                 continue;
             }
@@ -578,7 +633,11 @@ class ParserTextoComprobante
             $b = $this->limpiarEntidad($c);
 
             if ($b !== null) {
-                return $b;
+                // v3.3: «Nu C.F.» → «Nu»: solo cuando lo leido trae algo mas que el nombre de una entidad conocida; si es el
+                // nombre mismo («Daviplata») o algo desconocido, queda como se leyo.
+                $e = $this->entidadConocida($b);
+
+                return $e !== null && str_replace(' ', '', $this->plano($e)) !== str_replace(' ', '', $this->plano($b)) ? $e : $b;
             }
         }
 
@@ -848,12 +907,13 @@ class ParserTextoComprobante
 
                 if ($f !== null) {
                     $fecha = $f;
-                    $hora = $this->hora($l);
+                    $hora = $this->hora($l) ?? $this->horaTrasALas($l);
                     $origen = $l;
 
                     // v3.1: «…el 02/12/2026 a las» / «08:52.»: el texto del correo partio la hora a la linea siguiente.
-                    if ($hora === null && isset($lineas[$i + 1]) && preg_match('/\b(?:a\s+las?|hora:?)\s*$/iu', $l)) {
-                        $hora = $this->hora($lineas[$i + 1]);
+                    // v3.2: el OCR tambien pega «alas».
+                    if ($hora === null && isset($lineas[$i + 1]) && preg_match('/\b(?:a\s*las?|hora:?)\s*$/iu', $l)) {
+                        $hora = $this->hora($lineas[$i + 1]) ?? $this->horaTrasALas('a las '.$lineas[$i + 1]);
                     }
 
                     break;
@@ -918,6 +978,14 @@ class ParserTextoComprobante
     protected function armar(int $a, int $m, int $d): ?string
     {
         return checkdate($m, $d, $a) ? sprintf('%04d-%02d-%02d', $a, $m, $d) : null;
+    }
+
+    /**
+     * v3.2: «a las 08.52»: el OCR leyo el «:» como punto. Solo justo despues de «a las» (en cualquier otro lugar «3.40» es un importe).
+     */
+    protected function horaTrasALas(string $linea): ?string
+    {
+        return preg_match('/\ba\s*las?\s+(\d{1,2})[.,](\d{2})(?!\d)(.*)$/iu', $linea, $m) ? $this->hora($m[1].':'.$m[2].$m[3]) : null;
     }
 
     protected function hora(string $linea): ?string

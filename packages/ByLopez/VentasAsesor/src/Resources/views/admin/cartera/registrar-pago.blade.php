@@ -152,8 +152,11 @@
                             <p v-if="marca('unico', 'referencia')" class="mt-1 text-xs font-semibold" :style="marca('unico', 'referencia') === 'ok' ? 'color:#15803d' : 'color:#b91c1c'" data-marca-referencia>@{{ marca('unico', 'referencia') === 'ok' ? textos.modal['campo-leido'] : textos.modal['campo-no-leido'] }}</p>
                         </div>
 
-                        <div v-if="esTransferencia" class="grid gap-2">
-                            <label class="text-gray-600 dark:text-gray-300">@{{ textos.modal.comprobante }}</label>
+                        <div v-if="esTransferencia || esFotoEfectivo" class="grid gap-2" :data-foto-efectivo="esFotoEfectivo ? 1 : null">
+                            <label class="text-gray-600 dark:text-gray-300">
+                                @{{ esFotoEfectivo ? textos.modal['foto-efectivo'] : textos.modal.comprobante }}
+                                <span v-if="esFotoEfectivo" class="text-xs">(@{{ textos.modal.opcional }})</span>
+                            </label>
                             <div class="flex flex-wrap items-center gap-2" style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">
                                 <label class="secondary-button relative cursor-pointer">
                                     @{{ textos.modal['comprobante-adjuntar'] }}
@@ -169,7 +172,8 @@
                                     <button type="button" class="text-xs font-semibold text-red-600" :disabled="enviando" @click="quitarComprobante('unico')">@{{ textos.modal['quitar-comprobante'] }}</button>
                                 </div>
                             </div>
-                            <div v-if="lecturas.unico" style="display:grid;gap:4px">
+                            <p v-if="esFotoEfectivo" class="text-xs text-gray-500 dark:text-gray-400" data-foto-efectivo-ayuda>@{{ textos.modal['foto-efectivo-ayuda'] }}</p>
+                            <div v-if="lecturas.unico && ! esFotoEfectivo" style="display:grid;gap:4px">
                                 <p v-if="lecturas.unico.cargando" class="text-xs font-semibold text-blue-600">@{{ textos.modal.leyendo }}</p>
                                 <template v-else>
                                     <p v-if="lecturas.unico.completados.length" class="text-xs font-semibold" style="color:#15803d">@{{ textos.modal['lectura-completado'].replace(':campos', lecturas.unico.completados.join(', ')) }}</p>
@@ -179,9 +183,11 @@
                                     <button type="button" class="text-xs font-semibold text-blue-600" style="text-align:left" :disabled="enviando" @click="leerComprobante('unico')">@{{ textos.modal['volver-leer'] }}</button>
                                 </template>
                             </div>
-                            <p class="text-xs text-gray-500 dark:text-gray-400">@{{ textos.modal['comprobante-ayuda'] }}</p>
-                            <p class="text-xs text-gray-500 dark:text-gray-400">@{{ textos.modal['lectura-ayuda'] }}</p>
-                            <p v-if="! esTactil" class="text-xs text-gray-500 dark:text-gray-400">@{{ textos.modal['pegar-ayuda'] }}</p>
+                            <template v-if="esTransferencia">
+                                <p class="text-xs text-gray-500 dark:text-gray-400">@{{ textos.modal['comprobante-ayuda'] }}</p>
+                                <p class="text-xs text-gray-500 dark:text-gray-400">@{{ textos.modal['lectura-ayuda'] }}</p>
+                                <p v-if="! esTactil" class="text-xs text-gray-500 dark:text-gray-400">@{{ textos.modal['pegar-ayuda'] }}</p>
+                            </template>
                         </div>
                         <div>
                             <label class="text-gray-600 dark:text-gray-300">
@@ -311,6 +317,17 @@
                         this.proponer(false);
                     }
                 },
+
+                // Al pasar a efectivo, la imagen ya adjunta queda solo como foto (sin lectura). Al volver a transferencia se lee.
+                esFotoEfectivo(efectivo) {
+                    if (! this.comprobante) return;
+                    if (efectivo) {
+                        const { unico: _l, ...lecturas } = this.lecturas;
+                        this.lecturas = lecturas;
+                    } else if (this.esTransferencia) {
+                        this.fijarComprobante('unico', this.comprobante);
+                    }
+                },
             },
 
             mounted() {
@@ -339,6 +356,12 @@
 
                 esTransferencia() {
                     return !! (this.medios.find(m => m.codigo === this.form.medio_cobro) || {}).plataforma;
+                },
+
+                // Efectivo: se puede adjuntar una foto (p. ej. de los billetes recibidos) solo como recordatorio. No se lee y no
+                // reemplaza nada: el pago se diligencia igual.
+                esFotoEfectivo() {
+                    return ! this.esCombinado && this.form.medio_cobro === 'efectivo';
                 },
 
                 sumaPartes() {
@@ -493,6 +516,12 @@
                     else this.partes[destino].comprobante = archivo;
                     if (archivo.type.startsWith('image/')) this.vistas[destino] = URL.createObjectURL(archivo);
                     this.error = null;
+
+                    // Foto del efectivo: solo se guarda con el pago (sin lectura).
+                    if (destino === 'unico' && this.esFotoEfectivo) {
+                        return true;
+                    }
+
                     this.leerComprobante(destino);
 
                     return true;
@@ -713,7 +742,7 @@
                         return this.destino !== null && this.partes[this.destino] ? this.destino : null;
                     }
 
-                    return this.esTransferencia ? 'unico' : false;
+                    return this.esTransferencia || this.esFotoEfectivo ? 'unico' : false;
                 },
 
                 // Evento «paste» del documento: solo actua con la modal abierta y solo si el portapapeles trae un archivo.
@@ -925,7 +954,7 @@
                             }));
                         } else if (valor !== null && valor !== undefined) datos.append(clave, valor);
                     });
-                    if (this.esTransferencia && this.comprobante) datos.append('comprobante', this.comprobante);
+                    if ((this.esTransferencia || this.esFotoEfectivo) && this.comprobante) datos.append('comprobante', this.comprobante);
 
                     // Abono: la distribucion entre pedidos (solo las lineas con monto) y la ruta del abono del cliente.
                     if (this.abono) {

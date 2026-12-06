@@ -206,4 +206,71 @@ $ * * *",
         'esperado' => ['medio' => 'Bancolombia', 'valor' => '1250000.00', 'fecha' => '2026-11-15', 'hora' => '14:05'],
         'v2_fallaba' => ['valor'],
     ],
+    'bancolombia_correo_llave_ocr_alas_partida' => [
+        'formato' => 'Bancolombia · mismo correo de llave con el OCR pegando «alas» y la hora en la línea siguiente (v3.1 la perdía)',
+        'texto' => "Bancolombia: Comercio Prueba, recibiste un pago de PERSONA FICTICIA NUEVE por \$85,500.00 en tu cuenta\n*1234 conectado a la llave 0011223344 el 01/12/2026 alas\n19:07. Dudas al 018000912345.",
+        'esperado' => ['medio' => 'Bancolombia', 'valor' => '85500.00', 'fecha' => '2026-12-01', 'hora' => '19:07', 'referencia' => null, 'red' => 'Bre-B'],
+        'v2_fallaba' => ['valor', 'hora'],
+    ],
+    'bancolombia_correo_llave_ocr_hora_con_punto' => [
+        'formato' => 'Bancolombia · correo de llave con el OCR leyendo «8.52 a. m.» (punto en vez de dos puntos) justo después de «a las»',
+        'texto' => "~ Bancolombia\niListo!\nBancolombia: Comercio Prueba, recibiste un pago de PERSONA FICTICIA DIEZ por \$120,000.00 en tu cuenta *1234 conectado a la llave 0011223344 el 30/11/2026 a las 8.52 p. m.",
+        'esperado' => ['medio' => 'Bancolombia', 'valor' => '120000.00', 'fecha' => '2026-11-30', 'hora' => '20:52', 'referencia' => null, 'red' => 'Bre-B'],
+        'v2_fallaba' => ['valor', 'hora'],
+    ],
+    // ---- v3.3 (2026-12-05): comprobante real de Nu reproducido con datos ficticios (texto tal como lo entrega Tesseract) ----
+    'nu_bre_b_llave_con_4x1000' => [
+        'formato' => 'Nu · «Comprobante de transferencia» por Bre-B a una llave: «Monto total» incluye el 4x1.000 (lo paga quien envía; llega el «Monto»), bloques «Para»/«De» con «Nombre»/«Entidad», etiqueta «Número de comprobante (ID MOL)» y el ID partidos en dos líneas, OCR «(1D»',
+        'texto' => "nu
+Comprobante de
+transferencia
+05 DIC 2026 - 13:27:25
+Monto total \$54.718,00
+Monto
+\$54.500,00
+Impuesto 4x1.000
+\$218,00
+Vía
+Bre-B
+Número de comprobante (1D
+MOL)
+20261205900000001ENT100000000000
+001
+Para
+Nombre
+Comercio Prueba
+Entidad
+Bancolombia
+Llave
+0011223344
+Estado
+Completada
+De
+Nombre
+Persona Ficticia Once
+Entidad
+Nu C.F.
+Número de cuenta
+....0000
+NuC.F.
+NIT: 900.000.000-1
+Referencia interna
+a1b2c3d4-0000-4000-8000-
+000000000001
+Más información >",
+        'esperado' => ['medio' => 'Nu', 'valor' => '54500.00', 'fecha' => '2026-12-05', 'hora' => '13:27:25', 'referencia' => '20261205900000001ENT100000000000001', 'origen' => 'Nu', 'destino' => 'Bancolombia', 'red' => 'Bre-B'],
+        'v2_fallaba' => ['medio', 'valor', 'referencia', 'origen', 'destino'],
+    ],
+    'monto_total_sin_impuesto' => [
+        'formato' => 'Control v3.3: sin impuesto 4x1.000 visible, «Monto total» sigue siendo el valor',
+        'texto' => "Transferencia exitosa\nMonto total \$80.000\nFecha 01/12/2026 10:00\nReferencia 99887766",
+        'esperado' => ['valor' => '80000.00', 'referencia' => '99887766'],
+        'v2_fallaba' => [],
+    ],
+    'para_seguido_del_nombre' => [
+        'formato' => 'Control v3.3: «Para» seguido directamente del nombre sigue siendo la etiqueta del destinatario (no abre bloque)',
+        'texto' => "Envío realizado\nNequi\nPara\nPersona Ficticia Doce\n¿Cuánto?\n\$ 25.000,00\nFecha\n01 de diciembre de 2026 a las 09:15 a. m.\nReferencia\nM00000614",
+        'esperado' => ['medio' => 'Nequi', 'valor' => '25000.00', 'fecha' => '2026-12-01', 'referencia' => 'M00000614', 'destino' => null],
+        'v2_fallaba' => [],
+    ],
 ];
