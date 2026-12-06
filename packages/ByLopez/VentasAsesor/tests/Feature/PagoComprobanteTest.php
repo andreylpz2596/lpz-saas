@@ -114,3 +114,37 @@ test('un segundo abono tiene soporte propio y cambiar archivo con la misma clave
     }
     expect(Storage::disk('private')->allFiles())->toHaveCount(2);
 });
+
+test('efectivo con foto: se guarda como soporte, no entra al control de comprobante repetido y la misma foto sirve en otro pago', function () {
+    $servicio = app(RegistrarPagoService::class);
+    $efectivo = array_replace($this->datos, ['medio_cobro' => 'efectivo', 'plataforma' => null, 'hora_pago' => null]);
+    // Contenido unico por corrida (la base exclusiva conserva huellas de otras pruebas): JPEG real + bytes al final.
+    $img = imagecreatetruecolor(8, 8);
+    ob_start();
+    imagejpeg($img);
+    $jpeg = ob_get_clean().uniqid('foto-', true);
+    $foto = fn () => UploadedFile::fake()->createWithContent('billetes.jpg', $jpeg);
+    $muestra = $foto();
+    $shaFoto = hash_file('sha256', $muestra->getRealPath());
+
+    $a = $servicio->registrar($this->actor, $this->pedido->id, $efectivo + ['comprobante' => $foto()], 'prueba-foto-efectivo-0001');
+    $b = $servicio->registrar($this->actor, $this->pedido->id, array_replace($efectivo, ['monto' => '12000']) + ['comprobante' => $foto()], 'prueba-foto-efectivo-0002');
+
+    foreach ([$a, $b] as $r) {
+        $ev = PagoEvento::where('pago_id', $r->pagoId)->where('tipo', TipoEventoPago::EVIDENCIA_AGREGADA->value)->firstOrFail();
+        Storage::disk('private')->assertExists($ev->datos['ruta']);
+        expect(Pago::findOrFail($r->pagoId)->estado->value)->toBe('sin_revisar');
+    }
+
+    expect($a->pagoId)->not->toBe($b->pagoId)
+        ->and(\Illuminate\Support\Facades\DB::table('bylopez_va_comprobantes_huellas')->where('sha256', $shaFoto)->count())->toBe(0);
+
+    // Una transferencia con un comprobante repetido sigue bloqueada (el control no cambia para transferencias).
+    $pdf = "%PDF-1.4
+".uniqid('comp-', true)."
+%%EOF";
+    $comp = fn () => UploadedFile::fake()->createWithContent('comp.pdf', $pdf);
+    $servicio->registrar($this->actor, $this->pedido->id, $this->datos + ['comprobante' => $comp()], 'prueba-foto-efectivo-0003');
+    expect(fn () => $servicio->registrar($this->actor, $this->pedido->id, array_replace($this->datos, ['monto' => '13000']) + ['comprobante' => $comp()], 'prueba-foto-efectivo-0004'))
+        ->toThrow(RegistroPagoInvalidoException::class);
+});
