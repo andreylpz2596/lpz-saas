@@ -41,6 +41,12 @@ class LimiteInventarioCliente
 
         $salida = [];
 
+        // Linea del carrito con faltante: el cliente solo recibe la marca (sin cifras) para ver la alerta del resumen;
+        // la disponibilidad que la acompana es la limitada de arriba.
+        if (is_array($dato['abastecimiento'] ?? null) && array_key_exists('faltanteInmediato', $dato['abastecimiento'])) {
+            $salida['sinStockSuficiente'] = (int) $dato['abastecimiento']['faltanteInmediato'] > 0;
+        }
+
         foreach ($dato as $clave => $valor) {
             if (is_string($clave) && in_array($clave, self::PROHIBIDAS, true)) {
                 continue;
