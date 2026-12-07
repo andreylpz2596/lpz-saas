@@ -20,6 +20,8 @@ return [
     // v3: lecturas OCR simultaneas por servidor y espera maxima por un turno (segundos).
     'concurrencia' => (int) env('CC_COMPROBANTES_CONCURRENCIA', 1),
     'espera_ocupado' => (int) env('CC_COMPROBANTES_ESPERA_OCUPADO', 15),
+    // Hilos por proceso de Tesseract (OMP_THREAD_LIMIT). 1 = mas rapido en un VPS de pocos nucleos (medido 2026-12-06).
+    'hilos' => (int) env('CC_COMPROBANTES_HILOS', 1),
     // v3: girar la imagen 90 grados cuando falte la plataforma (busca el nombre legal de la entidad emisora).
     'girar' => (bool) env('CC_COMPROBANTES_GIRAR', true),
 
