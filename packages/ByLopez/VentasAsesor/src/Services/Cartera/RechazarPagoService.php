@@ -78,6 +78,16 @@ class RechazarPagoService extends RevisionPagoService
             throw new Rechazo(Rechazo::APLICACIONES_INCONSISTENTES, 'El pago tiene aplicaciones con Transaction enlazada: no es rechazable.');
         }
 
+        // E1 (2026-12-07): el rechazo tambien bloquea los PEDIDOS afectados, en el MISMO orden global que ConfirmarPagoService
+        // (pago → aplicaciones → pedidos por id). Asi no se cruza con una entrega/despacho que esta leyendo el dinero de ese pedido
+        // bajo su bloqueo: o la salida termina antes (y el rechazo queda como incidencia posterior), o el rechazo termina antes y la
+        // salida relee y ve la situacion nueva. Las salidas no bloquean pagos, asi que no hay ciclo de espera.
+        $pedidos = $aplicaciones->pluck('order_id')->map(fn ($id) => (int) $id)->unique()->sort()->values()->all();
+
+        if ($pedidos !== []) {
+            DB::table('orders')->whereIn('id', $pedidos)->orderBy('id')->lockForUpdate()->get(['id']);
+        }
+
         $anuladas = [];
 
         foreach ($aplicaciones as $aplicacion) {

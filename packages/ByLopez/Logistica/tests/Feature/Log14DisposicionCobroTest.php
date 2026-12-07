@@ -52,7 +52,7 @@ test('F6-1 transferencia con saldo y sin decision: el despacho se bloquea (A: es
     $s = app(DisposicionCobroService::class)->situacion((int) $e['pedido']->id, log2_bodega());
 
     expect($s['requiere'])->toBeTrue()->and($s['resuelta'])->toBeFalse()->and($s['por_confirmar'])->toBe(100000.0)
-        ->and($s['permisos'])->toBe(['cobrar_al_entregar' => true, 'credito' => false])
+        ->and($s['permisos'])->toBe(['cobrar_al_entregar' => true, 'credito' => false, 'pago_en_validacion' => true])
         ->and(log2_error(fn () => app(DespachoService::class)->despachar(log2_bodega(), log2_s($e))))->toBe(Invalida::DISPOSICION_COBRO_REQUERIDA)
         ->and(Guia::query()->where('order_id', $e['pedido']->id)->count())->toBe(0)
         ->and(DB::table('shipments')->where('order_id', $e['pedido']->id)->count())->toBe(0);

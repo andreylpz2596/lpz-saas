@@ -115,11 +115,11 @@ class DespachoService
         $observacion = $this->texto($s->observacion, 500);
         $meta = (! $interna && $s->archivo) ? $this->archivos->inspeccionar($s->archivo) : null;
 
-        $huella = hash('sha256', json_encode([
+        $huella = hash('sha256', json_encode(array_merge([
             'despacho', $s->orderId, $transportadora->codigo, $numero, $origen->value, $pagadorPedido, $flete, $recaudoEscrito, $motivoRecaudo,
             $tracking, $observacion, $meta['sha256'] ?? null, $this->ordenado($s->unidades),
             $s->zonaId, $motivoPagador, $motivoCosto,
-        ]));
+        ], $s->pagoEnValidacion !== null ? [$s->pagoEnValidacion->huella()] : [])));
 
         if ($previo = $this->guiaPrevia($clave, $huella)) {
             return $previo;
@@ -143,7 +143,10 @@ class DespachoService
 
                 // F6: un pedido que NO es contra entrega con dinero sin confirmar no sale con «no cobrar nada» sin una decision
                 // vigente (cobrar al entregar o credito autorizado). Se revalida aqui, bajo el bloqueo del pedido.
-                $disposicion = $this->disposiciones->exigirResuelta((int) $pedido->id);
+                // E1: o con «pago en validacion» (cubierto por lo confirmado + lo sin revisar, foto vigente y responsabilidad aceptada);
+                // esa decision se escribe abajo, con el Shipment ya creado, en esta misma transaccion.
+                $fotoPev = $s->pagoEnValidacion !== null ? $this->disposiciones->validarPagoEnValidacion((int) $pedido->id, $s->pagoEnValidacion) : null;
+                $disposicion = $fotoPev === null ? $this->disposiciones->exigirResuelta((int) $pedido->id) : null;
                 $cobrarAlEntregar = $disposicion?->tipo === TipoDisposicionCobro::COBRAR_AL_ENTREGAR;
 
                 // F1: el saldo pendiente no bloquea; un pago EN VALIDACION solo si quien entrega cobra dinero del pedido
@@ -196,6 +199,10 @@ class DespachoService
                 }
 
                 $envio = $this->crearEnvio($pedido, $bodega, $unidades, (string) $transportadora->nombre, $numero, (string) $transportadora->codigo);
+
+                if ($fotoPev !== null) {
+                    $disposicion = $this->disposiciones->registrarPagoEnValidacion($actor, (int) $pedido->id, $fotoPev, (int) $envio->id, null);
+                }
 
                 $guia = Guia::query()->create([
                     'order_id' => (int) $pedido->id,
@@ -277,7 +284,12 @@ class DespachoService
 
             // F6 tambien en la recogida: no sale sin cobrar en silencio. Con saldo o pago sin confirmar hay que decidir (esperar, cobrar al retirar o
             // credito autorizado); no hay transportadora ni guia, el cobro en mostrador va por Cartera (cobrar en Entregas) y la deuda sigue ahi.
-            $this->disposiciones->exigirResuelta((int) $pedido->id);
+            // E1: o «Entregar con pago en validacion» (lo confirmado + lo sin revisar cubren el pedido; foto vigente; responsabilidad aceptada).
+            $fotoPev = $s->pagoEnValidacion !== null ? $this->disposiciones->validarPagoEnValidacion((int) $pedido->id, $s->pagoEnValidacion) : null;
+
+            if ($fotoPev === null) {
+                $this->disposiciones->exigirResuelta((int) $pedido->id);
+            }
 
             $unidades = $this->unidades->normalizar($pedido, $s->unidades);
             $bodega = $this->unidades->elegirBodega($pedido, $unidades);
@@ -299,6 +311,11 @@ class DespachoService
                 idempotencyKey: $claveEntrega,
                 evidenciaReferencia: $s->quienRetira,
             ))->registro;
+
+            // E1: la decision de ESTA salida, con su foto, su Shipment y su entrega (todo en la misma transaccion).
+            if ($fotoPev !== null) {
+                $this->disposiciones->registrarPagoEnValidacion($actor, (int) $pedido->id, $fotoPev, (int) $envio->id, (int) $entrega->id);
+            }
 
             return new ResultadoDespacho((int) $pedido->id, (int) $envio->id, null, $entrega, false);
         });
