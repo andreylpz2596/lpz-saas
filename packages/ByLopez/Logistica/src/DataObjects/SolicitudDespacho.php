@@ -36,5 +36,7 @@ final class SolicitudDespacho
         public readonly ?string $motivoCosto = null,
         // C1: motivo cuando `recaudoEsperado` se aparta del que calcula el servidor para la guia.
         public readonly ?string $motivoRecaudo = null,
+        // E1: presente solo cuando se despacha con «pago en validacion» (lo que vio y acepto quien despacha).
+        public readonly ?ConfirmacionPagoEnValidacion $pagoEnValidacion = null,
     ) {}
 }

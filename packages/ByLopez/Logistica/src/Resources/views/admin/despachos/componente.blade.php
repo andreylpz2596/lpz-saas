@@ -112,6 +112,25 @@
         .lgm-alerta { padding: 10px 12px; border: 1px solid #f59e0b; border-radius: 10px; background: #fffbeb; color: #78350f; }
         .lgm-alerta-tit { display: flex; align-items: center; gap: 6px; margin: 0 0 2px; font-weight: 700; }
         .dark .lgm-alerta { border-color: #b45309; background: #451a03; color: #fef3c7; }
+        /* E1: entregar con pago en validacion (azul: informativo, no es alerta) y efectivo en mostrador. */
+        .lgm-pev, .lgm-efectivo { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid #93c5fd; border-radius: 10px; background: #eff6ff; color: #1e3a8a; }
+        .lgm-efectivo { border-color: #6ee7b7; background: #ecfdf5; color: #064e3b; margin-bottom: 10px; }
+        .lgm-pev-cifras { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 2px 0; }
+        .lgm-pev-cifras > div { padding: 6px 8px; border-radius: 8px; background: #fff; text-align: center; }
+        .lgm-pev-cifras dt { font-size: 11px; color: #475569; }
+        .lgm-pev-cifras dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; color: #0f172a; }
+        .lgm-pev-cifras .lgm-pev-validacion dd { color: #1d4ed8; }
+        .lgm-pev-acepto { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; font-weight: 600; cursor: pointer; }
+        .lgm-pev-acepto input { margin-top: 2px; width: 18px; height: 18px; flex: none; }
+        .lgm-efectivo-fila { display: flex; gap: 8px; }
+        .lgm-efectivo-fila input { flex: 1; min-width: 0; }
+        .dark .lgm-pev { border-color: #1e40af; background: #172554; color: #dbeafe; }
+        .dark .lgm-efectivo { border-color: #047857; background: #022c22; color: #d1fae5; }
+        .dark .lgm-pev-cifras > div { background: #111827; }
+        .dark .lgm-pev-cifras dt { color: #9ca3af; }
+        .dark .lgm-pev-cifras dd { color: #f9fafb; }
+        .dark .lgm-pev-cifras .lgm-pev-validacion dd { color: #93c5fd; }
+        @media (max-width: 420px) { .lgm-pev-cifras { grid-template-columns: 1fr; } .lgm-pev-cifras > div { display: flex; justify-content: space-between; text-align: left; } }
         .lgm-alerta .lgm-nota { color: inherit; }
 
         .lgm-label { display: block; margin-bottom: 4px; font-size: 12px; font-weight: 600; color: #1f2937; }
@@ -183,6 +202,7 @@
     url-despachar="{{ route('admin.logistica.despachos.despachar', ['pedido' => '__ID__']) }}"
     url-bodega="{{ route('admin.logistica.despachos.entregar_bodega', ['pedido' => '__ID__']) }}"
     url-disposicion="{{ route('admin.logistica.despachos.disposicion_cobro', ['pedido' => '__ID__']) }}"
+    url-efectivo="{{ route('admin.logistica.despachos.efectivo_mostrador', ['pedido' => '__ID__']) }}"
     url-cancelar-pendiente="{{ route('admin.logistica.despachos.cancelar_pendiente', ['pedido' => '__ID__']) }}"
     url-archivo-ver="{{ route('admin.logistica.guias.archivo', ['guia' => '__ID__', 'modo' => 'ver']) }}"
     url-archivo-descargar="{{ route('admin.logistica.guias.archivo', ['guia' => '__ID__', 'modo' => 'descargar']) }}"
@@ -425,7 +445,7 @@
                                 <span v-else class="lgm-badge lgm-badge--aviso" data-logistica="pago-validacion">@{{ textos.modal['pago-pendiente-titulo'] }}</span>
 
                                 {{-- Dinero reportado vs saldo: se muestran por separado. Lo reportado sin revisar YA esta descontado del saldo de Cartera aunque aun no este confirmado. --}}
-                                <dl v-if="estadoPago === 'en_validacion' || (estadoPago === 'pendiente' && pagoConfirmado > 0)" class="lgm-fila-completa lgm-estado-pago" data-logistica="pago-desglose">
+                                <dl v-if="! modoPev && (estadoPago === 'en_validacion' || (estadoPago === 'pendiente' && pagoConfirmado > 0))" class="lgm-fila-completa lgm-estado-pago" data-logistica="pago-desglose">
                                     <div v-if="ctx.envio.pago_pendiente.sin_revisar > 0">
                                         <dt>@{{ textos.modal['pago-reportado'] }}</dt>
                                         <dd data-logistica="pago-reportado">@{{ precio(ctx.envio.pago_pendiente.sin_revisar) }}</dd>
@@ -443,7 +463,7 @@
                                 </dl>
 
                                 <p v-if="estadoPago === 'pendiente' && vistaModo === 'entregar_bodega'" class="lgm-nota lgm-fila-completa">@{{ textos.modal['pago-deuda-ayuda'] }}</p>
-                                <p v-if="estadoPago === 'en_validacion' && ! bloqueoPago" class="lgm-nota lgm-fila-completa" data-logistica="pago-validacion-aviso">
+                                <p v-if="estadoPago === 'en_validacion' && ! bloqueoPago && ! modoPev" class="lgm-nota lgm-fila-completa" data-logistica="pago-validacion-aviso">
                                     @{{ textos.modal['pago-validacion-aviso'] }}
                                 </p>
                             </div>
@@ -462,6 +482,40 @@
                                 </p>
 
                                 <template v-else>
+                                    {{-- E1: lo confirmado + lo reportado cubren el pedido. Sin radios: una casilla de responsabilidad y la accion
+                                         principal del pie cambia a «Entregar/Despachar con pago en validacion». El servidor revalida todo. --}}
+                                    <div v-if="modoPev" class="lgm-pev" data-logistica="pev">
+                                        <p class="lgm-alerta-tit"><span class="icon-information"></span>@{{ textos.disposicion['pev-titulo'] }}</p>
+                                        <p class="lgm-nota">@{{ textos.disposicion['pev-explicacion'] }}</p>
+                                        <dl class="lgm-pev-cifras" data-logistica="pev-cifras">
+                                            <div><dt>@{{ textos.disposicion['pev-confirmado'] }}</dt><dd data-logistica="pev-confirmado">@{{ precio(disposicion.pago.verificado || 0) }}</dd></div>
+                                            <div class="lgm-pev-validacion"><dt>@{{ textos.disposicion['pev-en-validacion'] }}</dt><dd data-logistica="pev-en-validacion">@{{ precio(disposicion.pago.sin_revisar) }}</dd></div>
+                                            <div><dt>@{{ textos.disposicion['pev-falta'] }}</dt><dd data-logistica="pev-falta">@{{ precio(disposicion.pago.saldo || 0) }}</dd></div>
+                                        </dl>
+                                        <label v-if="disposicion.permisos.pago_en_validacion" class="lgm-pev-acepto">
+                                            <input type="checkbox" v-model="dispo.pevAcepta" data-logistica="pev-acepto">
+                                            <span>@{{ t(textos.disposicion['pev-acepto'], { actor: ctx.actor_nombre || '' }) }}</span>
+                                        </label>
+                                        <p v-else class="lgm-error" data-logistica="pev-sin-permiso">@{{ textos.disposicion['pev-sin-permiso'] }}</p>
+                                    </div>
+
+                                    <template v-else>
+                                    {{-- E1: falta dinero real. Quien puede registrar en Cartera anota el efectivo recibido (primer paso, con su propia
+                                         clave); al volver, el drawer muestra la situacion nueva. Sin ese permiso, no aparece. --}}
+                                    <div v-if="efectivoDisponible" class="lgm-efectivo" data-logistica="efectivo">
+                                        <p class="lgm-alerta-tit"><span class="icon-information"></span>@{{ textos.disposicion['falta-titulo'] }}</p>
+                                        <p class="lgm-nota">@{{ t(textos.disposicion['falta-explicacion'], { monto: precio(disposicion.pago.saldo || 0) }) }}</p>
+                                        <label class="lgm-label" for="lgm-efe-monto">@{{ textos.disposicion['efectivo-titulo'] }}</label>
+                                        <div class="lgm-efectivo-fila">
+                                            <input id="lgm-efe-monto" type="text" inputmode="numeric" v-model="efe.monto" data-logistica="efectivo-monto" :class="clasesInput">
+                                            <button type="button" class="secondary-button" :disabled="efe.enviando || ! efe.monto" data-logistica="efectivo-registrar" @click="registrarEfectivo">
+                                                @{{ efe.enviando ? textos.disposicion['efectivo-registrando'] : textos.disposicion['efectivo-boton'] }}
+                                            </button>
+                                        </div>
+                                        <p class="lgm-nota">@{{ textos.disposicion['efectivo-ayuda'] }}</p>
+                                        <p v-if="efe.error" class="lgm-error" role="alert" data-logistica="efectivo-error">@{{ efe.error }}</p>
+                                    </div>
+
                                     <div class="lgm-alerta" role="alert">
                                         <p class="lgm-alerta-tit"><span class="icon-information"></span>@{{ textos.disposicion.titulo }}</p>
                                         <p class="lgm-nota">@{{ t(textos.disposicion.explicacion, { monto: precio(disposicion.por_confirmar) }) }}</p>
@@ -502,6 +556,7 @@
                                             @{{ dispo.enviando ? textos.disposicion.guardando : textos.disposicion.guardar }}
                                         </button>
                                     </div>
+                                    </template>
                                 </template>
                             </div>
 
@@ -897,7 +952,7 @@
                             <button type="button" class="transparent-button" :disabled="enviando" @click="cerrar">@{{ textos.modal.cancelar }}</button>
 
                             <button type="button" class="primary-button" :disabled="enviando || ! totalSeleccionado || bloqueoPago || bloqueoDisposicion" data-logistica="guardar" @click="enviar">
-                                @{{ enviando ? textos.modal.guardando : textos.modal['guardar-' + vistaModo] }}
+                                @{{ enviando ? textos.modal.guardando : (modoPev ? textos.disposicion[vistaModo === 'entregar_bodega' ? 'pev-boton-bodega' : 'pev-boton-despacho'] : textos.modal['guardar-' + vistaModo]) }}
                             </button>
                         </div>
                     </div>
@@ -925,7 +980,7 @@
         app.component('v-logistica-despacho', {
             template: '#v-logistica-despacho-template',
 
-            props: ['urlContexto', 'urlDespachar', 'urlBodega', 'urlDisposicion', 'urlCancelarPendiente', 'urlArchivoVer', 'urlArchivoDescargar', 'urlArchivoGuardar', 'urlCorregir', 'urlStockSolicitar', 'urlStockDirecta', 'urlIncidencia', 'urlIncidenciaRegularizar', 'urlIncidenciaRechazar', 'textos', 'nombres'],
+            props: ['urlContexto', 'urlDespachar', 'urlBodega', 'urlDisposicion', 'urlEfectivo', 'urlCancelarPendiente', 'urlArchivoVer', 'urlArchivoDescargar', 'urlArchivoGuardar', 'urlCorregir', 'urlStockSolicitar', 'urlStockDirecta', 'urlIncidencia', 'urlIncidenciaRegularizar', 'urlIncidenciaRechazar', 'textos', 'nombres'],
 
             data() {
                 return {
@@ -959,7 +1014,8 @@
                     correccion: this.correccionVacia(),
                     stockForm: this.stockVacio(),
                     // F6: decision de cobro (esperar / cobrar al entregar / credito). Esperar no se envia: es no despachar todavia.
-                    dispo: { tipo: 'esperar', motivo: '', enviando: false, error: null },
+                    dispo: { tipo: 'esperar', motivo: '', enviando: false, error: null, pevAcepta: false },
+                    efe: { monto: '', clave: null, enviando: false, error: null },
                     canc: { motivo: '', enviando: false, error: null, confirmar: false },
                     clasesInput: 'w-full rounded-md border px-3 py-2 text-sm text-gray-600 transition-all hover:border-gray-400 focus:border-gray-400 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-300',
                 };
@@ -1058,7 +1114,22 @@
 
                 // F6: falta la decision (o quedo vieja porque el pago cambio): no se despacha. El servidor lo exige igual.
                 bloqueoDisposicion() {
+                    if (this.modoPev) {
+                        return ! (this.disposicion.permisos.pago_en_validacion && this.dispo.pevAcepta);
+                    }
+
                     return !! (this.disposicion && this.disposicion.requiere && ! this.disposicion.resuelta);
+                },
+
+                // E1: lo confirmado + lo reportado sin revisar cubren el pedido y falta decidir: una sola accion con responsabilidad.
+                modoPev() {
+                    return !! (this.disposicion && this.disposicion.requiere && ! this.disposicion.resuelta && this.disposicion.escenario === 'pago_en_validacion');
+                },
+
+                // E1: falta dinero real en una recogida y quien opera puede registrar en Cartera (ayuda de interfaz; Cartera lo exige igual).
+                efectivoDisponible() {
+                    return !! (this.ctx && this.ctx.efectivo_mostrador && this.vistaModo === 'entregar_bodega'
+                        && this.disposicion && this.disposicion.escenario === 'falta_dinero');
                 },
 
                 // Dinero CONFIRMADO por Cartera (verificado). Valor del servidor; aqui no se calcula nada.
@@ -1413,7 +1484,7 @@
                     }
 
                     if (this.bloqueoDisposicion) {
-                        return { campo: 'disposicion', mensaje: this.textos.disposicion.titulo };
+                        return { campo: 'disposicion', mensaje: this.modoPev ? this.textos.disposicion['pev-falta-aceptar'] : this.textos.disposicion.titulo };
                     }
 
                     if (! this.form.flete_pagador) {
@@ -1514,7 +1585,7 @@
                     this.pedidoId = pedidoId;
                     this.forzarVer = forzarVer;
                     this.ctx = null;
-                    this.dispo = { tipo: 'esperar', motivo: '', enviando: false, error: null };
+                    this.dispo = { tipo: 'esperar', motivo: '', enviando: false, error: null, pevAcepta: false };
                     this.canc = { motivo: '', enviando: false, error: null, confirmar: false };
                     this.errorCarga = null;
                     this.error = null;
@@ -1673,7 +1744,7 @@
                     this.$axios.post(this.urlDisposicion.replace('__ID__', this.pedidoId), { tipo: d.tipo, motivo: d.motivo })
                         .then(r => {
                             this.$emitter.emit('add-flash', { type: 'success', message: r.data.mensaje });
-                            this.dispo = { tipo: 'esperar', motivo: '', enviando: false, error: null };
+                            this.dispo = { tipo: 'esperar', motivo: '', enviando: false, error: null, pevAcepta: false };
                             this.recargarContexto();
                         })
                         .catch(e => {
@@ -1701,6 +1772,31 @@
                         .catch(e => {
                             c.error = this.mensajeDeError(e);
                             c.enviando = false;
+                        });
+                },
+
+                // E1: efectivo recibido en el mostrador (primer paso). Clave propia por intento: un reintento tras perder la conexion
+                // no duplica el pago. Al volver se recarga la situacion: con el saldo cubierto aparece «Entregar con pago en validacion».
+                registrarEfectivo() {
+                    const f = this.efe;
+
+                    if (f.enviando || ! f.monto) {
+                        return;
+                    }
+
+                    f.clave = f.clave || ('efe-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10));
+                    f.enviando = true;
+                    f.error = null;
+
+                    this.$axios.post(this.urlEfectivo.replace('__ID__', this.pedidoId), { monto: String(f.monto).replace(/[^\d]/g, ''), idempotency_key: f.clave })
+                        .then(r => {
+                            this.$emitter.emit('add-flash', { type: 'success', message: r.data.mensaje });
+                            this.efe = { monto: '', clave: null, enviando: false, error: null };
+                            this.recargarContexto();
+                        })
+                        .catch(e => {
+                            f.error = this.mensajeDeError(e);
+                            f.enviando = false;
                         });
                 },
 
@@ -1887,6 +1983,17 @@
 
                     Object.keys(unidades).forEach(id => datos.append('unidades[' + id + ']', unidades[id]));
 
+                    // E1: lo que vio y acepto (el servidor lo compara con Cartera bajo el bloqueo del pedido).
+                    if (this.modoPev) {
+                        const p = this.disposicion.pago;
+
+                        datos.append('pago_en_validacion', 1);
+                        datos.append('acepta_responsabilidad', this.dispo.pevAcepta ? 1 : 0);
+                        datos.append('visto_verificado', p.verificado === null ? '' : p.verificado);
+                        datos.append('visto_sin_revisar', p.sin_revisar);
+                        datos.append('visto_saldo', p.saldo === null ? '' : p.saldo);
+                    }
+
                     if (this.vistaModo === 'entregar_bodega') {
                         datos.append('quien_retira', this.form.quien_retira || '');
                     } else {
@@ -1971,6 +2078,12 @@
                 alFallo(e) {
                     const mensaje = this.mensajeDeError(e);
                     const codigo = ((e.response || {}).data || {}).codigo || '';
+
+                    // E1: el pago cambio mientras se decidia: se muestran las cifras nuevas y hay que volver a decidir (y aceptar).
+                    if (['situacion_pago_cambio', 'pago_en_validacion_no_aplica', 'disposicion_cobro_requerida'].includes(codigo)) {
+                        this.dispo.pevAcepta = false;
+                        this.recargarContexto();
+                    }
 
                     // Un rechazo del PDF se explica junto al campo (y se lleva a la vista), no solo al final de la modal.
                     if (codigo.indexOf('archivo_') === 0) {

@@ -219,6 +219,16 @@ class OperacionLogisticaInvalidaException extends RuntimeException
     /** El credito autorizado exige un motivo. */
     public const MOTIVO_CREDITO_REQUERIDO = 'motivo_credito_requerido';
 
+    // E1: entregar con pago en validacion.
+    /** «Entregar con pago en validacion» exige aceptar expresamente la responsabilidad operativa. */
+    public const RESPONSABILIDAD_REQUERIDA = 'responsabilidad_requerida';
+
+    /** La accion solo aplica cuando lo confirmado + lo sin revisar cubren el pedido (saldo 0 y algo sin revisar), fuera de contra entrega. */
+    public const PAGO_EN_VALIDACION_NO_APLICA = 'pago_en_validacion_no_aplica';
+
+    /** Lo que vio quien entrega ya no coincide con Cartera (pago confirmado, rechazado o nuevo): `actual` trae las cifras de hoy. */
+    public const SITUACION_PAGO_CAMBIO = 'situacion_pago_cambio';
+
     // Cancelacion de lo pendiente de despacho.
     /** La cancelacion exige un motivo escrito. */
     public const MOTIVO_CANCELACION_REQUERIDO = 'motivo_cancelacion_requerido';

@@ -33,6 +33,7 @@ class BandejaPagosService
         protected AlcanceDePagos $alcance,
         protected CarteraConsultaService $consulta,
         protected MediosCobro $medios,
+        protected EntregasPagoEnValidacionService $entregasPev,
     ) {}
 
     /**
@@ -53,9 +54,11 @@ class BandejaPagosService
         $ids = $paginador->getCollection()->pluck('id')->map(fn ($id) => (int) $id)->all();
         $aplicaciones = $this->aplicacionesDe($ids);
 
-        $paginador->setCollection($paginador->getCollection()->map(function ($fila) use ($aplicaciones) {
+        $paginador->setCollection($paginador->getCollection()->map(function ($fila) use ($aplicaciones, $actor) {
             $fila->aplicaciones = $aplicaciones[(int) $fila->id] ?? [];
             $fila->medio_etiqueta = $this->etiquetaMedio((string) $fila->medio_cobro, $fila->plataforma);
+            // E2: si el pedido salio con «pago en validacion», la tarjeta lo dice (responsable, fecha, estado del seguimiento).
+            $fila->entrega_validacion = collect($fila->aplicaciones)->map(fn ($a) => $this->entregasPev->casoDePedido($actor, (int) $a['order_id']))->filter()->first();
 
             return $fila;
         }));
@@ -78,6 +81,8 @@ class BandejaPagosService
             'monto_sin_revisar' => (float) ($sinRevisar->monto ?? 0),
             'confirmados_hoy' => $this->resumen($this->base($actor), self::RESUMEN_CONFIRMADOS_HOY)->count(),
             'rechazados' => $this->resumen($this->base($actor), self::RESUMEN_RECHAZADOS)->count(),
+            // E2: entregados con pagos pendientes de validacion (derivado; mismo alcance de Cartera del actor).
+            'entregas_validacion' => $this->entregasPev->indicadores($actor),
         ];
     }
 
@@ -246,6 +251,11 @@ class BandejaPagosService
     {
         if (in_array($filtros['resumen'] ?? null, self::RESUMENES, true)) {
             $this->resumen($consulta, $filtros['resumen']);
+        }
+
+        // E2: el filtro usa EL MISMO criterio que el indicador (EntregasPagoEnValidacionService): cifra y lista no divergen.
+        if (in_array($filtros['entrega'] ?? null, EntregasPagoEnValidacionService::FILTROS, true)) {
+            $consulta->whereIn('p.id', $this->entregasPev->pagosDelFiltro($actor, $filtros['entrega']) ?: [0]);
         }
 
         if (($filtros['q'] ?? null) !== null) {

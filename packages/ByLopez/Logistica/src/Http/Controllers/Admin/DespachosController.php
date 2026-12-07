@@ -2,10 +2,12 @@
 
 namespace ByLopez\Logistica\Http\Controllers\Admin;
 
+use ByLopez\Logistica\DataObjects\ConfirmacionPagoEnValidacion;
 use ByLopez\Logistica\DataObjects\SolicitudDespacho;
 use ByLopez\Logistica\DataObjects\SolicitudRecogida;
 use ByLopez\Logistica\Http\Controllers\Concerns\ResponderOperacionesLogisticas;
 use ByLopez\Logistica\Services\Despachos\CancelarPendienteService;
+use ByLopez\Logistica\Services\Despachos\CobroMostradorService;
 use ByLopez\Logistica\Services\Despachos\ConsultaDespachoService;
 use ByLopez\Logistica\Services\Despachos\ContextoDespachoService;
 use ByLopez\Logistica\Services\Despachos\DespachoService;
@@ -98,6 +100,7 @@ class DespachosController extends Controller
                 motivoCosto: $request->input('motivo_costo'),
                 motivoRecaudo: $request->input('motivo_recaudo'),
                 archivo: $request->file('archivo'),
+                pagoEnValidacion: $this->confirmacionPagoEnValidacion($request),
             ));
 
             return [
@@ -148,6 +151,7 @@ class DespachosController extends Controller
                 idempotencyKey: (string) $request->input('idempotency_key'),
                 unidades: (array) $request->input('unidades', []),
                 quienRetira: $request->input('quien_retira'),
+                pagoEnValidacion: $this->confirmacionPagoEnValidacion($request),
             ));
 
             return [
@@ -158,6 +162,35 @@ class DespachosController extends Controller
                 'mensaje' => trans($r->yaExistia ? 'logistica::app.despachos.flash.ya-registrado' : 'logistica::app.despachos.flash.entregado-bodega'),
             ];
         });
+    }
+
+    /**
+     * E1: efectivo recibido en el mostrador (primer paso; la entrega es el segundo, aparte). Cartera valida permiso, monto e idempotencia.
+     */
+    public function registrarEfectivo(int $pedido, Request $request, CobroMostradorService $servicio): JsonResponse
+    {
+        return $this->envolver(function () use ($pedido, $request, $servicio) {
+            $r = $servicio->registrarEfectivo($this->actor(), $pedido, (string) $request->input('monto'), (string) $request->input('idempotency_key'));
+
+            return $r + ['mensaje' => trans('logistica::app.despachos.efectivo.registrado-'.($r['estado'] === 'confirmado' ? 'confirmado' : 'sin-revisar'))];
+        });
+    }
+
+    /** E1: «Entregar con pago en validacion» elegido en el drawer: lo que vio quien entrega y si acepto la responsabilidad. */
+    private function confirmacionPagoEnValidacion(Request $request): ?ConfirmacionPagoEnValidacion
+    {
+        if (! $request->boolean('pago_en_validacion')) {
+            return null;
+        }
+
+        $cifra = fn (string $campo) => is_numeric($request->input($campo)) ? round((float) $request->input($campo), 2) : null;
+
+        return new ConfirmacionPagoEnValidacion(
+            $request->boolean('acepta_responsabilidad'),
+            $cifra('visto_verificado'),
+            $cifra('visto_sin_revisar'),
+            $cifra('visto_saldo'),
+        );
     }
 
     private function actor(): ?Admin

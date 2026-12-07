@@ -121,6 +121,8 @@ class VentasAsesorServiceProvider extends ServiceProvider
         $this->app->bind(ResuelveMunicipio::class, MunicipioDesdeCatalogo::class);
         $this->app->bind(\ByLopez\Logistica\Contracts\BuscaMunicipios::class, \ByLopez\VentasAsesor\Support\Logistica\MunicipiosDesdeCatalogo::class);
         $this->app->bind(PagosPendientesDeConfirmar::class, PagosPendientesDesdeCartera::class);
+        // E1: foto del dinero del pedido (total y pagos activos) para «Entregar con pago en validacion». Solo lectura.
+        $this->app->bind(\ByLopez\Logistica\Contracts\FotoFinancieraPedido::class, \ByLopez\VentasAsesor\Support\Logistica\FotoFinancieraDesdeCartera::class);
         // D10: anular una recepcion C5 no puede dejar credito consumido sin respaldo.
         $this->app->bind(\ByLopez\Logistica\Contracts\GuardaAnulacionRecepcion::class, \ByLopez\VentasAsesor\Support\Logistica\GuardaAnulacionRecepcionConCredito::class);
 

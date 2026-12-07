@@ -13,4 +13,10 @@ enum TipoDisposicionCobro: string
 
     /** Sale sin recaudo: credito autorizado por alguien con `logistica.despachos.autorizar_credito`, con motivo. */
     case CREDITO_AUTORIZADO = 'credito_autorizado';
+
+    /**
+     * E1: lo confirmado + lo reportado SIN REVISAR cubren el pedido (saldo 0) y Bodega entrega o despacha bajo su responsabilidad,
+     * sin confirmar nada. Es una fila POR SALIDA (con su foto financiera y su Shipment): nunca sirve de decision vigente para otra.
+     */
+    case PAGO_EN_VALIDACION = 'pago_en_validacion';
 }
