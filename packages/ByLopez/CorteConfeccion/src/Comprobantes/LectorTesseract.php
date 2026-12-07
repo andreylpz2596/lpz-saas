@@ -70,9 +70,12 @@ class LectorTesseract implements ComprobanteLector
             @unlink($temporal);
 
             // Tiempos de cada lectura (sin datos del comprobante): para saber, con uso real, cuando y por que una lectura tarda.
+            // Los servidores registran desde «warning»: las lecturas lentas, con espera de turno o fallidas suben a warning.
             $tam = $mime === 'application/pdf' ? null : @getimagesizefromstring($contenido);
-            rescue(fn () => Log::info('Lectura de comprobante', [
-                'segundos' => round(microtime(true) - $inicio, 2),
+            $segundos = microtime(true) - $inicio;
+            $nivel = $segundos >= 6 || $espera >= 1 || $resultado === null ? 'warning' : 'info';
+            rescue(fn () => Log::log($nivel, 'Lectura de comprobante', [
+                'segundos' => round($segundos, 2),
                 'espera_turno' => round($espera, 2),
                 'mime' => $mime,
                 'kb' => (int) round(strlen($contenido) / 1024),
@@ -163,6 +166,11 @@ class LectorTesseract implements ComprobanteLector
 
             $entrada = $escala > 1.0 ? $this->ampliar($archivo, $escala) : $archivo;
 
+            // La imagen no se pudo ampliar (ya es grande): repetir la misma pasada sobre la misma imagen no aporta nada.
+            if ($escala > 1.0 && $entrada === $archivo) {
+                continue;
+            }
+
             try {
                 [$texto, $pal] = $this->ocr($entrada, $psm);
             } finally {
@@ -181,7 +189,9 @@ class LectorTesseract implements ComprobanteLector
         }
 
         // v3: plataforma impresa en vertical (texto legal del emisor en el margen).
-        if ($mejor !== null && $mejor->medio === null && ($this->config['girar'] ?? true) && microtime(true) < $limite) {
+        // Solo si ya parece un comprobante (tiene valor o fecha): girar una foto sin datos son dos pasadas mas sin resultado.
+        if ($mejor !== null && $mejor->medio === null && ($mejor->valor !== null || $mejor->fecha !== null)
+            && ($this->config['girar'] ?? true) && microtime(true) < $limite) {
             if (($emisor = $this->emisorEnTextoGirado($archivo, $mejor->bancoDestino)) !== null) {
                 $mejor->medio = $emisor['entidad'];
                 $mejor->advertencias = array_values(array_filter($mejor->advertencias, fn ($a) => $a !== 'medio no identificado'));
