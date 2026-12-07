@@ -19,8 +19,8 @@ use Webkul\User\Contracts\Admin;
  * (CarteraConsultaService::saldosDePedidos), el mismo calculo de la pantalla Cartera del cliente; no se recalcula nada.
  *
  * Reglas aprobadas (2026-11-22):
- *  - Solo lo genera quien ve TODA la cartera (alcance «todos»): con «ver propios» el total saldria incompleto si el cliente le
- *    debe a otra asesora.
+ *  - Lo genera quien ve toda la cartera y, desde 2026-12-07, tambien la asesora con «ver propios» SI el cliente tiene pedidos
+ *    suyos. El texto siempre trae la deuda COMPLETA del cliente (todos sus pedidos), no solo la de la asesora.
  *  - Entran los pedidos dentro de Cartera con saldo > 0 y SIN revision pendiente. Los «por revisar» y los anteriores a la fecha
  *    de corte no salen en el texto: se avisan a quien lo genera (`avisos`, nunca al cliente).
  *  - Los abonos registrados sin confirmar ya los resta Cartera: el texto lo aclara («que estamos verificando»).
@@ -122,10 +122,12 @@ class MensajeCarteraClienteService
         ];
     }
 
-    /** Alcance «todos» antes de revelar si el cliente existe. */
+    /** Alcance antes de revelar si el cliente existe; con «ver propios», solo clientes con pedidos de la asesora (como la ficha). */
     private function autorizar(int $clienteId, Admin $actor): object
     {
-        if ($this->autorizacion->alcanceDeCartera($actor) !== AlcanceVisibilidad::TODOS) {
+        $alcance = $this->autorizacion->alcanceDeCartera($actor);
+
+        if ($alcance === AlcanceVisibilidad::NINGUNO) {
             throw new NoDisponible(NoDisponible::SIN_PERMISO);
         }
 
@@ -133,6 +135,14 @@ class MensajeCarteraClienteService
 
         if ($cliente === null) {
             throw new NoDisponible(NoDisponible::CLIENTE_INEXISTENTE);
+        }
+
+        if ($alcance === AlcanceVisibilidad::PROPIOS) {
+            $propia = $this->cartera->carteraDelCliente($clienteId, $actor);
+
+            if ($propia->pedidos === [] && $propia->fueraDeCartera === 0) {
+                throw new NoDisponible(NoDisponible::CLIENTE_INEXISTENTE);
+            }
         }
 
         return $cliente;
