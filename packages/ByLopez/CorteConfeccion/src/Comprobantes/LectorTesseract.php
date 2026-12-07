@@ -283,10 +283,15 @@ class LectorTesseract implements ComprobanteLector
      * Basta para dejar de repetir pasadas: valor, fecha y algo que distinga la operacion (la referencia, o la HORA cuando el
      * comprobante no trae referencia, como el pago a una llave Bre-B). Antes se exigia siempre la referencia y un comprobante sin
      * ella pasaba por las tres pasadas (la ultima con la imagen ampliada al doble): varios segundos sin ganar nada.
+     * Sin referencia se exige ademas la plataforma (medio): en Nequi sin referencia la segunda pasada es la que la encuentra.
      */
     protected function completo(BorradorOperacion $b): bool
     {
-        return $b->valor !== null && $b->fecha !== null && ($b->referenciaNormalizada() !== null || $b->hora !== null);
+        if ($b->valor === null || $b->fecha === null) {
+            return false;
+        }
+
+        return $b->referenciaNormalizada() !== null || ($b->hora !== null && $b->medio !== null);
     }
 
     /** Completa SOLO los campos vacios de $base con lo que aporta $otro. */
