@@ -2,6 +2,7 @@
 
 namespace ByLopez\CorteConfeccion\Comprobantes;
 
+use Illuminate\Support\Facades\Log;
 use Symfony\Component\Process\Process;
 use Throwable;
 
@@ -29,6 +30,9 @@ class LectorTesseract implements ComprobanteLector
     /** Por debajo de esta confianza (0-100) un codigo se marca para verificar. */
     public const CONFIANZA_MINIMA = 85;
 
+    /** Pasadas de OCR de la lectura en curso («psm4 1.2s»), solo para el registro de tiempos. */
+    protected array $pasadas = [];
+
     public function __construct(protected array $config = [], protected ?ParserTextoComprobante $parser = null)
     {
         $this->parser ??= new ParserTextoComprobante;
@@ -50,16 +54,32 @@ class LectorTesseract implements ComprobanteLector
             throw new LecturaComprobanteException('Tesseract no esta instalado en el servidor.');
         }
 
+        $inicio = microtime(true);
         $turno = $this->ocuparTurno();
+        $espera = microtime(true) - $inicio;
         $limite = microtime(true) + (int) ($this->config['tiempo_max'] ?? 45);
         $temporal = tempnam(sys_get_temp_dir(), 'ccrc');
+        $this->pasadas = [];
+        $resultado = null;
 
         try {
             file_put_contents($temporal, $contenido);
 
-            return $mime === 'application/pdf' ? $this->leerPdf($temporal, $limite) : $this->leerImagen($temporal, $limite, null);
+            return $resultado = $mime === 'application/pdf' ? $this->leerPdf($temporal, $limite) : $this->leerImagen($temporal, $limite, null);
         } finally {
             @unlink($temporal);
+
+            // Tiempos de cada lectura (sin datos del comprobante): para saber, con uso real, cuando y por que una lectura tarda.
+            $tam = $mime === 'application/pdf' ? null : @getimagesizefromstring($contenido);
+            rescue(fn () => Log::info('Lectura de comprobante', [
+                'segundos' => round(microtime(true) - $inicio, 2),
+                'espera_turno' => round($espera, 2),
+                'mime' => $mime,
+                'kb' => (int) round(strlen($contenido) / 1024),
+                'px' => $tam ? $tam[0].'x'.$tam[1] : null,
+                'pasadas' => $this->pasadas,
+                'resultado' => $resultado === null ? 'error' : (count($resultado) ? 'datos' : 'sin_datos'),
+            ]), null, false);
 
             if ($turno !== null) {
                 flock($turno, LOCK_UN);
@@ -259,9 +279,14 @@ class LectorTesseract implements ComprobanteLector
         return $adv;
     }
 
+    /**
+     * Basta para dejar de repetir pasadas: valor, fecha y algo que distinga la operacion (la referencia, o la HORA cuando el
+     * comprobante no trae referencia, como el pago a una llave Bre-B). Antes se exigia siempre la referencia y un comprobante sin
+     * ella pasaba por las tres pasadas (la ultima con la imagen ampliada al doble): varios segundos sin ganar nada.
+     */
     protected function completo(BorradorOperacion $b): bool
     {
-        return $b->valor !== null && $b->fecha !== null && $b->referenciaNormalizada() !== null;
+        return $b->valor !== null && $b->fecha !== null && ($b->referenciaNormalizada() !== null || $b->hora !== null);
     }
 
     /** Completa SOLO los campos vacios de $base con lo que aporta $otro. */
@@ -325,7 +350,9 @@ class LectorTesseract implements ComprobanteLector
         }
 
         // «tsv» trae la confianza por palabra; si la instalacion no tiene esa configuracion se usa texto plano.
+        $t = microtime(true);
         $salida = $this->ejecutar([...$comando, 'tsv'], false) ?? $this->ejecutar($comando);
+        $this->pasadas[] = 'psm'.$psm.' '.round(microtime(true) - $t, 1).'s';
 
         return $this->desdeTsv((string) $salida);
     }
@@ -382,7 +409,8 @@ class LectorTesseract implements ComprobanteLector
 
         imagefilter($grande, IMG_FILTER_GRAYSCALE);
         $destino = tempnam(sys_get_temp_dir(), 'ccra');
-        imagepng($grande, $destino);
+        // Compresion minima: es un temporal que se borra enseguida; la compresion por defecto tardaba ~2 s en una imagen ampliada.
+        imagepng($grande, $destino, 1);
 
         return $destino;
     }
@@ -455,7 +483,9 @@ class LectorTesseract implements ComprobanteLector
     protected function ejecutar(array $comando, bool $lanzar = true): ?string
     {
         try {
-            $proceso = new Process($comando);
+            // Un hilo por proceso (OMP_THREAD_LIMIT): en un servidor de pocos nucleos los hilos de Tesseract compiten entre si y con
+            // PHP/MariaDB; medido en el VPS, un hilo lee ~25 % mas rapido. Configurable con CC_COMPROBANTES_HILOS.
+            $proceso = new Process($comando, null, ['OMP_THREAD_LIMIT' => (string) max(1, (int) ($this->config['hilos'] ?? 1))]);
             $proceso->setTimeout((int) ($this->config['timeout'] ?? 60));
             $proceso->run();
         } catch (Throwable $e) {
