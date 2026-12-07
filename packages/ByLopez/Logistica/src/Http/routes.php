@@ -28,6 +28,8 @@ Route::group(['middleware' => ['admin', NoCacheMiddleware::class], 'prefix' => c
         Route::get('mensajes/{clave}', [MensajesPedidoController::class, 'mensaje'])->where('clave', '[a-z0-9\-]+')->name('admin.logistica.despachos.mensajes.mensaje');
         Route::post('despachar', [DespachosController::class, 'despachar'])->name('admin.logistica.despachos.despachar');
         Route::post('entregar-en-bodega', [DespachosController::class, 'entregarEnBodega'])->name('admin.logistica.despachos.entregar_bodega');
+        // E1: efectivo recibido en el mostrador antes de entregar (registro en Cartera; la entrega va aparte, con su propia clave).
+        Route::post('efectivo-mostrador', [DespachosController::class, 'registrarEfectivo'])->name('admin.logistica.despachos.efectivo_mostrador');
         // F6: decision de cobro de un pedido que no es contra entrega con dinero sin confirmar.
         Route::post('disposicion-cobro', [DespachosController::class, 'disposicionCobro'])->name('admin.logistica.despachos.disposicion_cobro');
 

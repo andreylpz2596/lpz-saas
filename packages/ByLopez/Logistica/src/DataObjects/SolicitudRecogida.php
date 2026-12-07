@@ -14,5 +14,7 @@ final class SolicitudRecogida
         public readonly string $idempotencyKey,
         public readonly array $unidades = [],
         public readonly ?string $quienRetira = null,
+        // E1: presente solo cuando Bodega eligio «Entregar con pago en validacion» (lo que vio y acepto).
+        public readonly ?ConfirmacionPagoEnValidacion $pagoEnValidacion = null,
     ) {}
 }
