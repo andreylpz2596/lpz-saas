@@ -2,6 +2,8 @@
 
 namespace ByLopez\Logistica\Services\Despachos;
 
+use ByLopez\Logistica\Contracts\FotoFinancieraPedido;
+use ByLopez\Logistica\DataObjects\ConfirmacionPagoEnValidacion;
 use ByLopez\Logistica\Enums\TipoDisposicionCobro as Tipo;
 use ByLopez\Logistica\Exceptions\OperacionLogisticaInvalidaException as Invalida;
 use ByLopez\Logistica\Models\DisposicionCobro;
@@ -31,20 +33,36 @@ class DisposicionCobroService
     public function __construct(
         protected CondicionDespacho $condicion,
         protected AutorizacionLogistica $autorizacion,
+        protected FotoFinancieraPedido $foto,
     ) {}
+
+    /** Escenarios (E1) que ve la interfaz; el servidor los vuelve a calcular bajo el bloqueo del pedido. */
+    public const ESCENARIO_PAGADO = 'pagado';
+
+    public const ESCENARIO_PAGO_EN_VALIDACION = 'pago_en_validacion';
+
+    public const ESCENARIO_FALTA_DINERO = 'falta_dinero';
+
+    public const ESCENARIO_CONTRA_ENTREGA = 'contra_entrega';
+
+    public const ESCENARIO_FUERA_CARTERA = 'fuera_cartera';
 
     /**
      * @return array{requiere: bool, resuelta: bool, por_confirmar: float, vigente: ?array<string, mixed>, anterior: ?array<string, mixed>,
-     *               permisos: array{cobrar_al_entregar: bool, credito: bool}}
+     *               escenario: string, pago: array{verificado: ?float, sin_revisar: float, saldo: ?float},
+     *               permisos: array{cobrar_al_entregar: bool, credito: bool, pago_en_validacion: bool}}
      */
     public function situacion(int $orderId, ?Admin $actor = null): array
     {
         $pago = $this->condicion->pagoPendiente($orderId, false);
         $porConfirmar = $pago['saldo'] === null ? 0.0 : round((float) $pago['saldo'] + (float) $pago['sin_revisar'], 2);
-        $requiere = self::activa() && $pago['saldo'] !== null && $porConfirmar > 0.001 && ! $this->condicion->cobraAlEntregar($orderId);
+        $contraEntrega = $this->condicion->cobraAlEntregar($orderId);
+        $requiere = self::activa() && $pago['saldo'] !== null && $porConfirmar > 0.001 && ! $contraEntrega;
 
-        $ultima = DisposicionCobro::query()->where('order_id', $orderId)->orderByDesc('id')->first();
+        // E1: una decision `pago_en_validacion` es de UNA salida (su foto y su Shipment): nunca es la vigente de la siguiente.
+        $ultima = DisposicionCobro::query()->where('order_id', $orderId)->where('tipo', '<>', Tipo::PAGO_EN_VALIDACION->value)->orderByDesc('id')->first();
         $vigente = $requiere && $ultima !== null && $this->sigueVigente($ultima, $pago) ? $ultima : null;
+        $puedeDespachar = $this->autorizacion->tienePermiso($actor, AutorizacionLogistica::PERMISO_DESPACHAR);
 
         return [
             'requiere' => $requiere,
@@ -53,17 +71,115 @@ class DisposicionCobroService
             'vigente' => $vigente ? $this->fila($vigente) : null,
             // La ultima decision ya no vale (el pago cambio): se muestra para que se vea por que hay que decidir de nuevo.
             'anterior' => $requiere && $ultima !== null && $vigente === null ? $this->fila($ultima) : null,
+            'escenario' => $this->escenario($pago, $contraEntrega),
+            'pago' => ['verificado' => $pago['verificado'], 'sin_revisar' => (float) $pago['sin_revisar'], 'saldo' => $pago['saldo']],
             'permisos' => [
-                'cobrar_al_entregar' => $this->autorizacion->tienePermiso($actor, AutorizacionLogistica::PERMISO_DESPACHAR),
+                'cobrar_al_entregar' => $puedeDespachar,
                 'credito' => $this->autorizacion->tienePermiso($actor, AutorizacionLogistica::PERMISO_AUTORIZAR_CREDITO),
+                // E1: los mismos permisos de la salida (despachar; en la recogida tambien registrar entregas, que exige el servicio).
+                'pago_en_validacion' => $puedeDespachar && self::pagoEnValidacionDisponible(),
             ],
         ];
+    }
+
+    /**
+     * E1: comprueba, DENTRO de la transaccion del despacho y con el pedido ya bloqueado, que «Entregar con pago en validacion» aplica
+     * y que lo que vio quien entrega sigue siendo cierto. Devuelve la foto que se guardara con la decision.
+     *
+     * @return array{pago: array{verificado: float, sin_revisar: float, saldo: float}, total: float, pagos: list<array<string, mixed>>}
+     *
+     * @throws Invalida
+     */
+    public function validarPagoEnValidacion(int $orderId, ConfirmacionPagoEnValidacion $c): array
+    {
+        if (! self::pagoEnValidacionDisponible()) {
+            throw new Invalida(Invalida::PAGO_EN_VALIDACION_NO_APLICA);
+        }
+
+        $pago = $this->condicion->pagoPendiente($orderId, false);
+
+        if ($pago['saldo'] === null) {
+            throw new Invalida(Invalida::PAGO_EN_VALIDACION_NO_APLICA);
+        }
+
+        $actual = ['verificado' => $pago['verificado'], 'sin_revisar' => (float) $pago['sin_revisar'], 'saldo' => $pago['saldo']];
+
+        // Foto vieja: cualquier diferencia (pago confirmado, rechazado o nuevo) obliga a ver la situacion actual y decidir otra vez.
+        $igual = fn (?float $visto, ?float $hoy) => $visto !== null && $hoy !== null && abs($visto - $hoy) < 0.01;
+
+        if (! $igual($c->vistoVerificado, $actual['verificado']) || ! $igual($c->vistoSinRevisar, $actual['sin_revisar']) || ! $igual($c->vistoSaldo, $actual['saldo'])) {
+            throw new Invalida(Invalida::SITUACION_PAGO_CAMBIO, ['actual' => $actual]);
+        }
+
+        if ($this->escenario($pago, $this->condicion->cobraAlEntregar($orderId)) !== self::ESCENARIO_PAGO_EN_VALIDACION) {
+            throw new Invalida(Invalida::PAGO_EN_VALIDACION_NO_APLICA, ['actual' => $actual]);
+        }
+
+        if (! $c->aceptaResponsabilidad) {
+            throw new Invalida(Invalida::RESPONSABILIDAD_REQUERIDA);
+        }
+
+        $foto = $this->foto->dePedido($orderId);
+
+        return ['pago' => $actual, 'total' => (float) ($foto['total'] ?? 0), 'pagos' => $foto['pagos']];
+    }
+
+    /**
+     * E1: escribe la decision `pago_en_validacion` de UNA salida, en la misma transaccion que ya creo su Shipment (y su entrega en
+     * la recogida). La foto viene de validarPagoEnValidacion() (misma transaccion, pedido bloqueado).
+     */
+    public function registrarPagoEnValidacion(Admin $actor, int $orderId, array $foto, int $shipmentId, ?int $entregaId): DisposicionCobro
+    {
+        $rol = DB::table('roles')->where('id', (int) $actor->role_id)->value('name');
+
+        return DisposicionCobro::query()->create([
+            'order_id' => $orderId,
+            'tipo' => Tipo::PAGO_EN_VALIDACION->value,
+            'motivo' => null,
+            'saldo_referencia' => (float) $foto['pago']['saldo'],
+            'sin_revisar_referencia' => (float) $foto['pago']['sin_revisar'],
+            'total_referencia' => (float) $foto['total'],
+            'verificado_referencia' => (float) $foto['pago']['verificado'],
+            'pagos_referencia' => $foto['pagos'],
+            'actor_admin_id' => (int) $actor->id,
+            'actor_name_snapshot' => mb_substr((string) $actor->name, 0, 191),
+            'rol_id' => $actor->role_id === null ? null : (int) $actor->role_id,
+            'rol_snapshot' => $rol === null ? null : mb_substr((string) $rol, 0, 120),
+            'responsabilidad_aceptada' => true,
+            'shipment_id' => $shipmentId,
+            'entrega_id' => $entregaId,
+        ]);
+    }
+
+    /** E1: la columna de la foto existe donde se aplico la migracion 2026_12_07_100022 (en cache por proceso). */
+    public static function pagoEnValidacionDisponible(): bool
+    {
+        static $disponible = null;
+
+        return $disponible ??= self::activa() && Schema::hasColumn('bylopez_lg_disposiciones_cobro', 'pagos_referencia');
+    }
+
+    /** @param  array{sin_revisar: float, verificado: ?float, saldo: ?float}  $pago */
+    private function escenario(array $pago, bool $contraEntrega): string
+    {
+        return match (true) {
+            $pago['saldo'] === null => self::ESCENARIO_FUERA_CARTERA,
+            $contraEntrega => self::ESCENARIO_CONTRA_ENTREGA,
+            $pago['saldo'] > 0.001 => self::ESCENARIO_FALTA_DINERO,
+            $pago['sin_revisar'] > 0.001 => self::ESCENARIO_PAGO_EN_VALIDACION,
+            default => self::ESCENARIO_PAGADO,
+        };
     }
 
     /** @throws Invalida */
     public function registrar(?Admin $actor, int $orderId, string $tipo, ?string $motivo): DisposicionCobro
     {
         $elegido = Tipo::tryFrom(trim($tipo)) ?? throw new Invalida(Invalida::DISPOSICION_COBRO_INVALIDA);
+
+        // E1: «pago en validacion» no se decide suelto: nace con la salida misma (DespachoService), con su foto y su Shipment.
+        if ($elegido === Tipo::PAGO_EN_VALIDACION) {
+            throw new Invalida(Invalida::DISPOSICION_COBRO_INVALIDA);
+        }
         $motivo = trim((string) $motivo);
         $motivo = $motivo === '' ? null : mb_substr($motivo, 0, 500);
 

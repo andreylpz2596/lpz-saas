@@ -117,6 +117,10 @@ class ContextoDespachoService
             // C1: base para proponer el recaudo de ESTA guia segun las unidades elegidas (el servidor lo recalcula al despachar).
             'recaudo_guia' => $recaudoGuia,
             'disposicion_cobro' => $disposicion,
+            // E1: nombre de quien opera (texto de la casilla de responsabilidad) y si puede registrar efectivo en el mostrador. Este
+            // ultimo es solo una AYUDA de interfaz: el permiso real lo exige Cartera al registrar (`ventas_asesor.cartera.registrar`).
+            'actor_nombre' => $actor?->name,
+            'efectivo_mostrador' => $modo === 'entregar_bodega' && $this->autorizacion->tienePermiso($actor, 'ventas_asesor.cartera.registrar'),
             // Cancelar lo pendiente de despacho (permiso propio; null en solo lectura).
             'cancelacion' => $modo === 'ver' ? null : $this->cancelaciones->situacion($orderId, $actor),
             'moneda' => $pedido->base_currency_code,

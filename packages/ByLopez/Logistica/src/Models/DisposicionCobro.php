@@ -16,7 +16,11 @@ class DisposicionCobro extends Model
 
     protected $table = 'bylopez_lg_disposiciones_cobro';
 
-    protected $fillable = ['order_id', 'tipo', 'motivo', 'saldo_referencia', 'sin_revisar_referencia', 'actor_admin_id', 'actor_name_snapshot'];
+    // E1: total, verificado, pagos, rol, aceptacion y resultado (Shipment / entrega) de una salida con pago en validacion.
+    protected $fillable = [
+        'order_id', 'tipo', 'motivo', 'saldo_referencia', 'sin_revisar_referencia', 'actor_admin_id', 'actor_name_snapshot',
+        'total_referencia', 'verificado_referencia', 'pagos_referencia', 'rol_id', 'rol_snapshot', 'responsabilidad_aceptada', 'shipment_id', 'entrega_id',
+    ];
 
     protected $casts = [
         'order_id' => 'integer',
@@ -24,6 +28,13 @@ class DisposicionCobro extends Model
         'saldo_referencia' => 'decimal:2',
         'sin_revisar_referencia' => 'decimal:2',
         'actor_admin_id' => 'integer',
+        'total_referencia' => 'decimal:2',
+        'verificado_referencia' => 'decimal:2',
+        'pagos_referencia' => 'array',
+        'rol_id' => 'integer',
+        'responsabilidad_aceptada' => 'boolean',
+        'shipment_id' => 'integer',
+        'entrega_id' => 'integer',
     ];
 
     protected static function booted(): void
