@@ -284,17 +284,18 @@ return [
     ], [
         'key' => 'ventas_asesor.cartera.view_own',
         'name' => 'ventasasesor::app.acl.ver-propios',
-        'route' => $inicio,
-        'sort' => 1,
-    ], [
-        'key' => 'ventas_asesor.cartera.view_all',
-        'name' => 'ventasasesor::app.acl.ver-todos',
-        // Estado de cuenta de WhatsApp del cliente: solo con alcance «todos» ($inicio sigue primero, regla 3).
+        // Estado de cuenta de WhatsApp del cliente (2026-12-07: tambien la asesora con «ver propios»; el servicio exige que el
+        // cliente tenga pedidos suyos). Ningun rol personalizado tiene view_all sin view_own ($inicio sigue primero, regla 3).
         'route' => [
             $inicio,
             'admin.ventas_asesor.cartera.mensajes.opciones',
             'admin.ventas_asesor.cartera.mensajes.mensaje',
         ],
+        'sort' => 1,
+    ], [
+        'key' => 'ventas_asesor.cartera.view_all',
+        'name' => 'ventasasesor::app.acl.ver-todos',
+        'route' => $inicio,
         'sort' => 2,
     ], [
         // Pantalla de control de clientes con saldo pendiente. Hoja propia (hay que asignarla en Roles); el ALCANCE (propios / todos)

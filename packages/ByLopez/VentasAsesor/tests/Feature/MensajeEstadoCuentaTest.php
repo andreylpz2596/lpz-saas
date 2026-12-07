@@ -16,7 +16,8 @@ uses(TestCase::class);
 | aplicaciones reales y se comprueba que el texto dice lo mismo que la pantalla. Solo lpz_saas_testing.
 */
 
-const EC_TODOS = ['ventas_asesor', 'ventas_asesor.cartera', 'ventas_asesor.cartera.view_all'];
+// Las rutas del mensaje cuelgan de view_own (2026-12-07); un rol con «todos» marca tambien «propios», como los de produccion.
+const EC_TODOS = ['ventas_asesor', 'ventas_asesor.cartera', 'ventas_asesor.cartera.view_own', 'ventas_asesor.cartera.view_all'];
 const EC_PROPIOS = ['ventas_asesor', 'ventas_asesor.cartera', 'ventas_asesor.cartera.view_own'];
 
 function ec_corte(?string $fecha): void
@@ -102,7 +103,7 @@ test('cliente al dia; Cartera inactiva no ofrece el mensaje; clave desconocida 4
     expect(fn () => ec_servicio()->generar((int) $cliente->id, 'estado-cuenta', $admin))->toThrow(NoDisponible::class);
 });
 
-test('permisos: solo alcance «todos»; «ver propios» no (ni revela si el cliente existe); HTTP con su ACL; el boton solo con alcance «todos»', function () {
+test('permisos: «todos» y «ver propios» con pedidos del cliente (deuda completa); sin pedidos propios no revela nada; HTTP con su ACL; boton para ambos', function () {
     $e = ec_escenario();
     $todos = pagb_asesor(EC_TODOS);
     $propia = pagb_asesor(EC_PROPIOS);
@@ -111,13 +112,29 @@ test('permisos: solo alcance «todos»; «ver propios» no (ni revela si el clie
 
     expect(array_column(ec_servicio()->opciones($id, $todos), 'clave'))->toBe(['estado-cuenta']);
 
-    foreach ([$id, 999999999] as $cliente) {
+    // 2026-12-07: la asesora con «ver propios» lo genera si el cliente tiene pedidos suyos, con la deuda COMPLETA del cliente.
+    expect(array_column(ec_servicio()->opciones($id, $propia), 'clave'))->toBe(['estado-cuenta']);
+    expect(ec_servicio()->generar($id, 'estado-cuenta', $propia)['texto'])
+        ->toContain('#'.$e['conAbono']->increment_id)
+        ->toContain('#'.$e['enVerificacion']->increment_id)
+        ->toContain('💰 Total pendiente: $ 90.000 (2 pedidos)');
+
+    // Sin pedidos suyos (u otro cliente / inexistente): no revela nada.
+    $ajena = pagb_asesor(EC_PROPIOS);
+    foreach ([[$id, $ajena], [999999999, $propia]] as [$cliente, $actor]) {
         try {
-            ec_servicio()->opciones($cliente, $propia);
-            $this->fail('view_own no debe generar el estado de cuenta');
+            ec_servicio()->opciones($cliente, $actor);
+            $this->fail('sin pedidos propios no debe generar el estado de cuenta');
         } catch (NoDisponible $x) {
-            expect($x->codigo)->toBe(NoDisponible::SIN_PERMISO);
+            expect($x->codigo)->toBe(NoDisponible::CLIENTE_INEXISTENTE);
         }
+    }
+
+    try {
+        ec_servicio()->opciones($id, pagb_asesor(['ventas_asesor']));
+        $this->fail('sin alcance de cartera');
+    } catch (NoDisponible $x) {
+        expect($x->codigo)->toBe(NoDisponible::SIN_PERMISO);
     }
 
     try {
@@ -132,12 +149,14 @@ test('permisos: solo alcance «todos»; «ver propios» no (ni revela si el clie
     expect($opciones->headers->get('Cache-Control'))->toContain('no-store')->toContain('private');
     $this->actingAs($todos, 'admin')->getJson(route('admin.ventas_asesor.cartera.mensajes.mensaje', [$id, 'estado-cuenta']))
         ->assertOk()->assertJsonPath('tipo', 'estado_cuenta')->assertJsonCount(2, 'avisos');
-    $this->actingAs($propia, 'admin')->getJson(route('admin.ventas_asesor.cartera.mensajes.opciones', $id))->assertStatus(401);
+    $this->actingAs($propia, 'admin')->getJson(route('admin.ventas_asesor.cartera.mensajes.opciones', $id))
+        ->assertOk()->assertJsonPath('opciones.0.clave', 'estado-cuenta');
+    $this->actingAs($ajena, 'admin')->getJson(route('admin.ventas_asesor.cartera.mensajes.opciones', $id))->assertStatus(404);
 
-    // Pantalla Cartera del cliente: el boton y el componente solo con alcance «todos».
+    // Pantalla Cartera del cliente: el boton y el componente para «todos» y para la asesora con pedidos del cliente.
     $this->actingAs($todos, 'admin')->get(route('admin.ventas_asesor.cartera.index', ['cliente' => $id]))
         ->assertOk()->assertSee('data-estado-cuenta', false)->assertSee('data-whatsapp-pedido="'.$id.'"', false)
         ->assertSee(str_replace('/', '\/', route('admin.ventas_asesor.cartera.mensajes.opciones', ['cliente' => '__ID__'])), false);
     $this->actingAs($propia, 'admin')->get(route('admin.ventas_asesor.cartera.index', ['cliente' => $id]))
-        ->assertOk()->assertDontSee('data-estado-cuenta', false);
+        ->assertOk()->assertSee('data-estado-cuenta', false)->assertSee('data-whatsapp-pedido="'.$id.'"', false);
 });
