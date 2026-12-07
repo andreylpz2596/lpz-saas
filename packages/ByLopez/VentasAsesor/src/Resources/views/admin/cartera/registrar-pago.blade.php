@@ -180,7 +180,7 @@
                             <p v-if="marca('unico', 'fecha_pago')" class="mt-1 text-xs font-semibold" :style="marca('unico', 'fecha_pago') === 'ok' ? 'color:#15803d' : 'color:#b91c1c'" data-marca-fecha-pago>@{{ marca('unico', 'fecha_pago') === 'ok' ? textos.modal['campo-leido'] : textos.modal['campo-no-leido'] }}</p>
                         </div>
 
-                        <div v-if="! esCombinado" data-campo-hora-pago>
+                        <div v-if="! esCombinado && ! esFotoEfectivo" data-campo-hora-pago>
                             <label class="text-gray-600 dark:text-gray-300">
                                 @{{ textos.modal.hora }}
                                 <span v-if="horaRequerida">*</span>
@@ -396,6 +396,8 @@
                 // Al pasar a efectivo, la imagen ya adjunta queda solo como foto (sin lectura ni huella). Al volver a transferencia
                 // se trata otra vez como comprobante (se lee y se revisa).
                 esFotoEfectivo(efectivo) {
+                    // En efectivo no se pide hora: no hay comprobante bancario que distinguir.
+                    if (efectivo) this.form.hora_pago = '';
                     if (! this.comprobante) return;
                     if (efectivo) {
                         const { unico: _l, ...lecturas } = this.lecturas;
