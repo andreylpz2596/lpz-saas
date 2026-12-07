@@ -185,6 +185,9 @@
                 @include('ventasasesor::admin.cartera.cupo-panel')
             @endif
 
+            {{-- E2: entregados con pagos pendientes de validacion (indicador y filtro de esta misma bandeja). --}}
+            @include('ventasasesor::admin.pagos.entregas-validacion')
+
             @if ($resumenActivo)
                 <div class="va-panel mt-4 flex flex-wrap items-center justify-between gap-3 p-3" data-resumen-activo="{{ $resumenActivo }}">
                     <p class="text-sm text-gray-700 dark:text-gray-300">
@@ -333,6 +336,7 @@
                                 <td>
                                     <p class="text-sm font-medium text-gray-800 dark:text-gray-200">@lang('ventasasesor::app.cartera.pagos.pedidos', ['cantidad' => $cantidad])</p>
                                     <p class="va-sub truncate">{{ $numeros }}</p>
+                                    @include('ventasasesor::admin.pagos.entrega-validacion-marca')
                                 </td>
                                 <td>{!! $pillEstado($pago->estado) !!}</td>
                                 <td>
@@ -395,6 +399,7 @@
                                 <p class="va-caption">@lang('ventasasesor::app.cartera.pagos.col-aplicaciones')</p>
                                 <p class="text-sm font-medium text-gray-800 dark:text-gray-200">@lang('ventasasesor::app.cartera.pagos.pedidos', ['cantidad' => $cantidad])</p>
                                 <p class="va-sub">{{ $numeros }}</p>
+                                @include('ventasasesor::admin.pagos.entrega-validacion-marca')
                             </div>
                         </div>
 
