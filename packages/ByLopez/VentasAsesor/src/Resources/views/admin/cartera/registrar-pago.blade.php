@@ -737,7 +737,7 @@
                     return destino === 'unico' ? this.comprobante : (this.partes[destino] || {}).comprobante;
                 },
 
-                // Copia reducida (lado mayor 2200 px, JPEG) de una imagen pesada, solo para la lectura. Si algo falla se usa el original.
+                // Copia reducida (lado mayor 2200 px, JPEG 0.95) de una imagen pesada Y grande, solo para la lectura. Si algo falla se usa el original.
                 async copiaParaLeer(archivo) {
                     if (! archivo.type || ! archivo.type.startsWith('image/') || archivo.size <= 400 * 1024) {
                         return archivo;
@@ -753,6 +753,11 @@
                             i.src = url;
                         });
                         const escala = Math.min(1, 2200 / Math.max(imagen.naturalWidth, imagen.naturalHeight));
+                        // Si no hay que reducirla se lee el original: recomprimir un pantallazo a JPEG puede borrar un digito
+                        // (pago 168: «$ 238.000,00» se leyo «38.000» en la copia JPEG 0.9 y bien en el original).
+                        if (escala >= 1) {
+                            return archivo;
+                        }
                         const lienzo = document.createElement('canvas');
                         lienzo.width = Math.max(1, Math.round(imagen.naturalWidth * escala));
                         lienzo.height = Math.max(1, Math.round(imagen.naturalHeight * escala));
@@ -760,7 +765,7 @@
                         ctx.fillStyle = '#ffffff';
                         ctx.fillRect(0, 0, lienzo.width, lienzo.height);
                         ctx.drawImage(imagen, 0, 0, lienzo.width, lienzo.height);
-                        const blob = await new Promise(ok => lienzo.toBlob(ok, 'image/jpeg', 0.9));
+                        const blob = await new Promise(ok => lienzo.toBlob(ok, 'image/jpeg', 0.95));
 
                         return blob && blob.size > 0 && blob.size < archivo.size ? new File([blob], 'comprobante-lectura.jpg', { type: 'image/jpeg' }) : archivo;
                     } catch (e) {
