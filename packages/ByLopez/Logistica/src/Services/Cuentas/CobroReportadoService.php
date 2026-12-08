@@ -76,7 +76,7 @@ class CobroReportadoService
         return $guias->map(fn ($g) => [
             'id' => (int) $g->id,
             'pedido' => $g->increment_id,
-            'guia' => $g->numero_guia,
+            'guia' => $g->numero_guia ?? (string) trans('logistica::app.guias.pendiente.badge'),
             'esperado' => round((float) $g->recaudo_esperado, 2),
             'cobrado' => round((float) ($cobrado[$g->id] ?? 0), 2),
         ])->all();

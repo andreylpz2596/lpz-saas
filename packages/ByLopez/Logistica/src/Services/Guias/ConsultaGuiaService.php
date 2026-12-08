@@ -2,6 +2,7 @@
 
 namespace ByLopez\Logistica\Services\Guias;
 
+use ByLopez\Logistica\Support\NivelGuiaPendiente;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -47,6 +48,11 @@ class ConsultaGuiaService
                 'transportadora_codigo' => $f->transportadora_codigo,
                 'transportadora' => $f->transportadora_nombre ?? $f->transportadora_codigo,
                 'numero_guia' => $f->numero_guia,
+                // E3/E4: despachada sin numero (la transportadora lo remite despues) y que tan urgente es agregarlo.
+                'pendiente' => $f->estado_guia === 'pendiente',
+                'pendiente_nivel' => $f->estado_guia === 'pendiente' ? NivelGuiaPendiente::de($f->created_at) : null,
+                'guia_agregada_por' => $f->guia_registrada_por_name_snapshot,
+                'guia_agregada_en' => $f->guia_registrada_en,
                 'tracking' => $f->tracking,
                 'tracking_es_url' => $f->tracking !== null && (bool) preg_match('#^https?://#i', $f->tracking),
                 'origen_guia' => $f->origen_guia,
@@ -83,7 +89,7 @@ class ConsultaGuiaService
     public function correcciones(int $guiaId): array
     {
         return DB::table('bylopez_lg_guia_correcciones')->where('guia_id', $guiaId)->orderByDesc('id')
-            ->get(['numero_anterior', 'numero_nuevo', 'transportadora_anterior', 'transportadora_nueva', 'motivo', 'actor_name_snapshot', 'created_at'])
+            ->get(['tipo', 'flete_anterior', 'flete_nuevo', 'numero_anterior', 'numero_nuevo', 'transportadora_anterior', 'transportadora_nueva', 'motivo', 'actor_name_snapshot', 'created_at'])
             ->map(fn ($c) => (array) $c)->all();
     }
 

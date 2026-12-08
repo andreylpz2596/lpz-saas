@@ -119,7 +119,8 @@ return [
         // Va DESPUES de las que usan la bandeja como relleno: es la que autoriza `despachos` y su contexto.
         'key' => 'logistica.despachos',
         'name' => 'logistica::app.acl.despachos',
-        'route' => [$despachos, 'admin.logistica.despachos.contexto', 'admin.logistica.despachos.mensajes.opciones', 'admin.logistica.despachos.mensajes.mensaje'],
+        // E4: «Agregar guia» la usa quien ve Despachos (el servicio exige despachar, ver guias o la propiedad del pedido).
+        'route' => [$despachos, 'admin.logistica.despachos.contexto', 'admin.logistica.despachos.mensajes.opciones', 'admin.logistica.despachos.mensajes.mensaje', 'admin.logistica.guias.agregar'],
         'sort' => 1,
     ], [
         // ADMIN: cerrar una liquidacion de cuenta corriente (queda a nombre de quien la confirma).

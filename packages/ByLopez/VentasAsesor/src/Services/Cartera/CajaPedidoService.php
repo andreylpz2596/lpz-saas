@@ -65,7 +65,7 @@ class CajaPedidoService
                 $fila['en_custodia'] = round($fila['cobrado'] - $fila['conciliado'], 2);
                 $fila['pendiente_transportador'] = round($fila['pendiente_transportador'] + ($m->estado === 'liquidado' ? max(0.0, $falta) : 0.0), 2);
                 $fila['guias'][] = [
-                    'guia_id' => (int) $m->guia_id, 'guia' => $m->numero_guia, 'transportadora' => $m->transportadora,
+                    'guia_id' => (int) $m->guia_id, 'guia' => $m->numero_guia ?? (string) trans('logistica::app.guias.pendiente.badge'), 'transportadora' => $m->transportadora,
                     'cobrado' => $cobrado, 'efectivo' => $efectivo, 'compensado' => $compensado, 'conciliado' => round($efectivo + $compensado, 2),
                     'en_custodia' => $falta, 'liquidacion' => $c?->consecutivo === null ? null : 'LIQ-'.str_pad((string) $c->consecutivo, 6, '0', STR_PAD_LEFT),
                 ];

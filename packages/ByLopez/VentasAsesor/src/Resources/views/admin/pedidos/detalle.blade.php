@@ -118,7 +118,16 @@
 
                 @forelse ($guias as $g)
                     <div class="mb-2 grid gap-0.5 rounded-lg border p-3 text-sm dark:border-gray-800" data-guia="{{ $g['id'] }}">
-                        <p class="font-bold text-gray-800 dark:text-white">{{ $g['transportadora'] }} &middot; {{ $g['numero_guia'] }}</p>
+                        @if (! empty($g['pendiente']))
+                            {{-- E4: guia que la transportadora aun no remite: aviso y «Agregar guia». --}}
+                            @include('logistica::admin.guias.pendiente-aviso', [
+                                'g' => $g,
+                                'url' => route('admin.ventas_asesor.pedidos.guia.agregar', ['pedido' => $pedido->id, 'guia' => $g['id']]),
+                                'pedido' => $pedido->increment_id,
+                            ])
+                        @else
+                            <p class="font-bold text-gray-800 dark:text-white">{{ $g['transportadora'] }} &middot; {{ $g['numero_guia'] }}</p>
+                        @endif
 
                         @if ($g['tracking'])
                             <p class="text-xs text-gray-600 dark:text-gray-300">
