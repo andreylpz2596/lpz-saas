@@ -4,6 +4,8 @@ namespace ByLopez\Logistica\Http\Controllers\Admin;
 
 use ByLopez\Logistica\Exceptions\OperacionLogisticaInvalidaException as Invalida;
 use ByLopez\Logistica\Http\Controllers\Concerns\ResponderOperacionesLogisticas;
+use ByLopez\Logistica\Models\Guia;
+use ByLopez\Logistica\Services\Guias\AgregarGuiaService;
 use ByLopez\Logistica\Services\Guias\CorregirGuiaService;
 use ByLopez\Logistica\Services\Guias\GuiaArchivoService;
 use Illuminate\Http\JsonResponse;
@@ -60,6 +62,35 @@ class GuiasController extends Controller
                 'mensaje' => trans('logistica::app.guias.flash.corregida', ['anterior' => $c->numero_anterior, 'nuevo' => $c->numero_nuevo]),
             ];
         });
+    }
+
+    /**
+     * E4 «Agregar guia»: el numero que remitio la transportadora para un envio que salio con la guia pendiente (PDF opcional;
+     * flete distinto solo con permiso de corregir guias y motivo). Quien puede y que se escribe lo decide el servicio.
+     */
+    public function agregar(int $guia, Request $request, AgregarGuiaService $servicio): JsonResponse
+    {
+        return $this->envolver(function () use ($guia, $request, $servicio) {
+            $this->exigirCuerpoCompleto($request);
+
+            return self::respuestaAgregar($servicio->agregar(
+                $this->actor(), $guia, $request->input('numero_guia'), $request->file('archivo'),
+                $request->input('valor_flete'), $request->input('motivo_flete'),
+            ));
+        });
+    }
+
+    /** @param  array{guia: Guia, ya_existia: bool, flete_ajustado: bool}  $r */
+    public static function respuestaAgregar(array $r): array
+    {
+        return [
+            'guia_id' => (int) $r['guia']->id,
+            'pedido_id' => (int) $r['guia']->order_id,
+            'numero_guia' => $r['guia']->numero_guia,
+            'ya_existia' => $r['ya_existia'],
+            'flete_ajustado' => $r['flete_ajustado'],
+            'mensaje' => trans($r['ya_existia'] ? 'logistica::app.guias.agregar.ya-agregada' : 'logistica::app.guias.agregar.agregada', ['numero' => $r['guia']->numero_guia]),
+        ];
     }
 
     private function actor(): ?Admin
