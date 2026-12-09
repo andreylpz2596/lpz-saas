@@ -3,44 +3,82 @@
 namespace ByLopez\VentasAsesor\Services\Autoservicio;
 
 use ByLopez\VentasAsesor\DataObjects\ConfirmacionVenta;
+use ByLopez\VentasAsesor\Services\Cartera\CarteraConsultaService;
 use ByLopez\VentasAsesor\Services\Pedidos\ConsultaPedidosAsesorService;
+use ByLopez\VentasAsesor\Support\Cotizaciones\AjustesCotizacion;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Webkul\Customer\Models\Customer;
 
 /**
  * Doc. 33 P5 — «Mis pedidos» del cliente de autoservicio: SOLO los pedidos de su cliente vinculado (orders.customer_id), con
  * la informacion comercial que le corresponde. Reutiliza la lectura del modulo (estado de pago por recaudos CONFIRMADOS,
- * despacho, guias) pero nunca expone propietario/asesor, comisiones, costos, cartera interna, custodia ni archivos.
+ * despacho, guias) pero nunca expone propietario/asesor, comisiones, costos, custodia ni archivos.
+ *
+ * 2026-12-08: el cliente ve SU estado de cuenta (lo mismo que ya recibe por WhatsApp): saldo por pedido, abonado, lo que se
+ * esta verificando y el total que debe. Fuente: Cartera (CarteraConsultaService::saldosDePedidos). Un pedido fuera de Cartera
+ * o con revision pendiente no muestra cifras (saldo null) ni suma al total. `estado_pago` sigue saliendo de recaudos
+ * confirmados (un abono sin confirmar no lo cambia); el saldo ya lo descuenta y lo informa como «por verificar».
  */
 class PedidosClienteService
 {
     public const POR_PAGINA = 15;
+
+    public const FILTROS = ['todos', 'con_saldo', 'pagados', 'por_despachar', 'despachados'];
 
     protected const ESTADOS = [
         'pending' => 'Recibido', 'pending_payment' => 'Recibido', 'processing' => 'En preparación', 'completed' => 'Completado',
         'canceled' => 'Cancelado', 'closed' => 'Cerrado', 'fraud' => 'En revisión',
     ];
 
-    public function __construct(protected ConsultaPedidosAsesorService $consulta) {}
+    protected const SIN_COMPRA = ['canceled', 'closed', 'fraud'];
 
-    /** @return array{data: list<array<string, mixed>>, pagina: int, total: int, por_pagina: int} */
-    public function listar(Customer $cliente, int $pagina = 1, ?string $buscar = null): array
+    public function __construct(
+        protected ConsultaPedidosAsesorService $consulta,
+        protected CarteraConsultaService $cartera,
+        protected AjustesCotizacion $cotizacion,
+    ) {}
+
+    /**
+     * @return array{data: list<array<string, mixed>>, pagina: int, total: int, por_pagina: int, filtro: string, conteos: array<string, int>, cuenta: array<string, mixed>}
+     */
+    public function listar(Customer $cliente, int $pagina = 1, ?string $buscar = null, ?string $filtro = null): array
     {
-        $consulta = DB::table('orders')->where('customer_id', $cliente->id);
+        $filtro = in_array($filtro, self::FILTROS, true) ? $filtro : 'todos';
+        $pedidos = DB::table('orders')->where('customer_id', $cliente->id)->orderByDesc('id')
+            ->get(['id', 'increment_id', 'status', 'grand_total', 'created_at']);
+
+        $cuentas = $this->cuentas($pedidos->pluck('id')->all());
+        $despachos = $this->consulta->estadosDespacho($pedidos->pluck('status', 'id')->all());
+
+        $cumple = [
+            'todos' => fn ($p) => true,
+            'con_saldo' => fn ($p) => ($cuentas[$p->id]['saldo'] ?? 0) > 0,
+            'pagados' => fn ($p) => isset($cuentas[$p->id]) && $cuentas[$p->id]['saldo'] <= 0,
+            'por_despachar' => fn ($p) => in_array($despachos[$p->id] ?? null, ['pendiente', 'parcial'], true),
+            'despachados' => fn ($p) => ($despachos[$p->id] ?? null) === 'despachado',
+        ];
+
+        $conteos = array_map(fn ($regla) => $pedidos->filter($regla)->count(), $cumple);
 
         // Solo por numero de pedido (el cliente ve unos pocos; nada de busquedas por otros campos).
-        if ($buscar !== null && trim($buscar) !== '') {
-            $consulta->where('increment_id', 'like', '%'.str_replace(['%', '_'], '', trim($buscar)).'%');
-        }
+        $termino = $buscar !== null ? str_replace(['%', '_'], '', trim($buscar)) : '';
+        $visibles = $pedidos->filter($cumple[$filtro])
+            ->filter(fn ($p) => $termino === '' || mb_stripos((string) $p->increment_id, $termino) !== false)
+            ->values();
 
-        $total = (clone $consulta)->count();
-        $ids = $consulta->orderByDesc('id')->forPage(max(1, $pagina), self::POR_PAGINA)->pluck('id')->all();
+        $pagina = max(1, $pagina);
+        $ids = $visibles->forPage($pagina, self::POR_PAGINA)->pluck('id')->all();
 
         return [
-            'data' => array_values(array_filter(array_map(fn ($id) => $this->resumen((int) $id, false), $ids))),
-            'pagina' => max(1, $pagina),
-            'total' => $total,
+            'data' => array_values(array_filter(array_map(fn ($id) => $this->resumen((int) $id, false, $cuentas[(int) $id] ?? null), $ids))),
+            'pagina' => $pagina,
+            'total' => $visibles->count(),
             'por_pagina' => self::POR_PAGINA,
+            'filtro' => $filtro,
+            'conteos' => $conteos,
+            'cuenta' => $this->resumenCuenta($pedidos, $cuentas, $conteos['por_despachar']),
         ];
     }
 
@@ -49,10 +87,57 @@ class PedidosClienteService
     {
         $propio = DB::table('orders')->where('id', $orderId)->where('customer_id', $cliente->id)->exists();
 
-        return $propio ? $this->resumen($orderId, true) : null;
+        return $propio ? $this->resumen($orderId, true, $this->cuentas([$orderId])[$orderId] ?? null) : null;
     }
 
-    protected function resumen(int $orderId, bool $conLineas): ?array
+    /**
+     * Cifras de Cartera por pedido. Fuera de Cartera o con revision pendiente: sin entrada (no se muestran cifras).
+     *
+     * @param  list<int>  $ids
+     * @return array<int, array{total: float, abonado: float, por_verificar: float, saldo: float}>
+     */
+    protected function cuentas(array $ids): array
+    {
+        $salida = [];
+
+        foreach ($this->cartera->saldosDePedidos($ids) as $id => $s) {
+            if (! $s->enCartera || $s->requiereRevision || $s->saldo === null) {
+                continue;
+            }
+
+            $salida[(int) $id] = [
+                'total' => round((float) ($s->totalOperativo ?? $s->total), 2),
+                'abonado' => round((float) $s->aplicadoTotal, 2),
+                'por_verificar' => round((float) $s->sinRevisar, 2),
+                'saldo' => round(max(0.0, (float) $s->saldo), 2),
+            ];
+        }
+
+        return $salida;
+    }
+
+    /** Tarjetas de arriba: cuanto debe, que se esta verificando, que falta despachar y lo comprado este mes. */
+    protected function resumenCuenta(Collection $pedidos, array $cuentas, int $porDespachar): array
+    {
+        $conSaldo = array_filter($cuentas, fn ($c) => $c['saldo'] > 0);
+        $deuda = round(array_sum(array_column($conSaldo, 'saldo')), 2);
+        $inicioMes = CarbonImmutable::now(config('app.timezone'))->startOfMonth()->toDateTimeString();
+        $delMes = $pedidos->filter(fn ($p) => (string) $p->created_at >= $inicioMes && ! in_array((string) $p->status, self::SIN_COMPRA, true));
+
+        return [
+            'con_cartera' => $cuentas !== [],
+            'deuda' => $deuda,
+            'pedidos_con_saldo' => count($conSaldo),
+            'por_verificar' => round(array_sum(array_column($cuentas, 'por_verificar')), 2),
+            'por_despachar' => $porDespachar,
+            'mes' => CarbonImmutable::now(config('app.timezone'))->locale('es')->translatedFormat('F'),
+            'compras_mes' => round((float) $delMes->sum('grand_total'), 2),
+            'pedidos_mes' => $delMes->count(),
+            'medios_pago' => $deuda > 0 ? $this->cotizacion->mediosDePago() : [],
+        ];
+    }
+
+    protected function resumen(int $orderId, bool $conLineas, ?array $cuenta = null): ?array
     {
         $d = $this->consulta->detalle($orderId);
 
@@ -71,6 +156,11 @@ class PedidosClienteService
             'moneda' => (string) $p->order_currency_code,
             'estado_despacho' => $this->etiquetaDespacho((string) $d['estado_despacho']),
             'estado_pago' => $this->etiquetaPago((string) $d['estado_pago']),
+            // Estado de cuenta del pedido (null = sin cifras: fuera de Cartera o en revision).
+            'saldo' => $cuenta['saldo'] ?? null,
+            'abonado' => $cuenta['abonado'] ?? null,
+            'por_verificar' => $cuenta['por_verificar'] ?? null,
+            'total_a_pagar' => $cuenta['total'] ?? null,
             'unidades' => (int) collect($d['items'])->sum('qty_ordered'),
             'tipo_entrega' => str_contains((string) $p->shipping_method, 'pickup') ? 'Recogida en tienda' : 'Envío a domicilio',
             'guias' => collect($d['guias'])->map(fn ($g) => [

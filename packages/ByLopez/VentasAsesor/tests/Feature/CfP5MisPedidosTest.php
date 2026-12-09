@@ -72,12 +72,64 @@ test('P5 el detalle trae prendas, estado comercial, despacho y pago pendiente si
         ->and($p['prendas'][0]['cantidad'])->toBe(2)
         ->and($p['unidades'])->toBe(2);
 
-    foreach (['advisor', 'propietario', 'comision', 'costo', 'margen', 'cartera', 'saldo', 'commercial_owner', 'created_by'] as $interno) {
+    // 2026-12-08: el saldo del pedido SI se muestra (es su estado de cuenta); lo interno sigue fuera.
+    foreach (['advisor', 'propietario', 'comision', 'costo', 'margen', 'commercial_owner', 'created_by', 'custodia', 'requiere_revision'] as $interno) {
         expect(strtolower($r->getContent()))->not->toContain($interno);
     }
 });
 
-test('P5 el estado de pago sale de recaudos confirmados: un abono sin confirmar no cambia Pendiente', function () {
+test('P5 estado de cuenta: saldo por pedido, lo que se verifica, total que debe, filtros con conteo y medios de pago', function () {
+    require_once __DIR__.'/../helpersPagB.php';
+    pagb_corte(now()->subDays(10)->toDateString());
+    app()->forgetInstance(ByLopez\VentasAsesor\Support\Cartera\FechaCorteCartera::class);
+    app()->forgetInstance(ByLopez\VentasAsesor\Services\Cartera\CarteraConsultaService::class);
+
+    $conAbono = pagb_pedido($this->clienteA, 100000.0);
+    pagb_aplicar(pagb_pago($this->clienteA, ['monto' => 40000, 'estado' => 'confirmado']), $conAbono, 40000.0);
+    $verificando = pagb_pedido($this->clienteA, 50000.0);
+    pagb_aplicar(pagb_pago($this->clienteA, ['monto' => 20000, 'estado' => 'sin_revisar']), $verificando, 20000.0);
+    $pagado = pagb_pedido($this->clienteA, 30000.0);
+    pagb_aplicar(pagb_pago($this->clienteA, ['monto' => 30000, 'estado' => 'confirmado']), $pagado, 30000.0);
+    pagb_pedido($this->clienteB, 99000.0); // de otro cliente: no suma
+
+    $ruta = route('admin.autoservicio.pedidos.data');
+    $r = $this->actingAs($this->userA, 'admin')->getJson($ruta)->assertOk()->json();
+
+    expect($r['cuenta']['con_cartera'])->toBeTrue()
+        ->and((float) $r['cuenta']['deuda'])->toBe(90000.0)
+        ->and($r['cuenta']['pedidos_con_saldo'])->toBe(2)
+        ->and((float) $r['cuenta']['por_verificar'])->toBe(20000.0)
+        ->and($r['conteos'])->toMatchArray(['todos' => 3, 'con_saldo' => 2, 'pagados' => 1]);
+
+    $porId = collect($r['data'])->keyBy('id');
+    expect((float) $porId[$conAbono->id]['saldo'])->toBe(60000.0)
+        ->and((float) $porId[$conAbono->id]['abonado'])->toBe(40000.0)
+        ->and((float) $porId[$verificando->id]['saldo'])->toBe(30000.0)
+        ->and((float) $porId[$verificando->id]['por_verificar'])->toBe(20000.0)
+        ->and((float) $porId[$pagado->id]['saldo'])->toBe(0.0);
+
+    $conSaldo = $this->actingAs($this->userA, 'admin')->getJson($ruta.'?filtro=con_saldo')->json();
+    expect($conSaldo['total'])->toBe(2)->and(collect($conSaldo['data'])->pluck('id')->sort()->values()->all())->toBe(collect([$conAbono->id, $verificando->id])->sort()->values()->all());
+    expect($this->actingAs($this->userA, 'admin')->getJson($ruta.'?filtro=pagados')->json('data.0.id'))->toBe($pagado->id);
+    expect($this->actingAs($this->userA, 'admin')->getJson($ruta.'?filtro=raro')->json('filtro'))->toBe('todos');
+
+    $d = $this->actingAs($this->userA, 'admin')->getJson(route('admin.autoservicio.pedidos.show', ['pedido' => $verificando->id]))->assertOk()->json();
+    expect((float) $d['saldo'])->toBe(30000.0)->and((float) $d['por_verificar'])->toBe(20000.0);
+});
+
+test('P5 sin Cartera activa no hay cifras de saldo ni tarjeta de deuda', function () {
+    require_once __DIR__.'/../helpersPagB.php';
+    pagb_corte(null);
+    app()->forgetInstance(ByLopez\VentasAsesor\Support\Cartera\FechaCorteCartera::class);
+    app()->forgetInstance(ByLopez\VentasAsesor\Services\Cartera\CarteraConsultaService::class);
+    pagb_pedido($this->clienteA, 50000.0);
+
+    $r = $this->actingAs($this->userA, 'admin')->getJson(route('admin.autoservicio.pedidos.data'))->assertOk()->json();
+    expect($r['cuenta']['con_cartera'])->toBeFalse()->and((float) $r['cuenta']['deuda'])->toBe(0.0)
+        ->and($r['cuenta']['medios_pago'])->toBe([])->and($r['data'][0]['saldo'])->toBeNull();
+});
+
+test('P5 el estado de pago sale de recaudos confirmados: sin pagos queda Pendiente', function () {
     $id = cf5_pedido($this, $this->userA);
     $r = $this->actingAs($this->userA, 'admin')->getJson(route('admin.autoservicio.pedidos.data'))->json('data.0');
 
