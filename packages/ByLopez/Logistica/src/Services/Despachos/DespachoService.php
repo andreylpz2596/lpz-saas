@@ -78,8 +78,8 @@ class DespachoService
         $transportadora = $this->transportadoraValida($s->transportadora);
         // El MODO de guia lo decide la transportadora (capacidad `genera_guia_interna`), nunca el cliente ni su nombre.
         $interna = (bool) $transportadora->genera_guia_interna;
-        // E3: guia que genera la transportadora y llega despues. El paquete sale igual (Shipment, inventario, flete y recaudo
-        // fijados ahora); el numero lo agrega despues cualquier administrador o asesora («Agregar guia»). Nunca GI ni 99 Envios.
+        // E3: guia que genera la transportadora y llega despues. El paquete sale igual (Shipment, inventario y recaudo fijados
+        // ahora); el numero y el flete (si no se conoce aun) los agrega despues cualquier administrador o asesora («Agregar guia»). Nunca GI.
         $pendiente = $s->guiaPendiente;
 
         if ($pendiente && $interna) {
@@ -168,12 +168,8 @@ class DespachoService
                 $pagador = $c['pagador'];
                 $flete = $c['valor_flete'];
 
-                // E3: con la guia pendiente el flete es obligatorio siempre (lo que cobrara la transportadora queda fijado al despachar).
-                if ($pendiente && ($flete === null || $flete <= 0)) {
-                    throw new Invalida(Invalida::FLETE_REQUERIDO_GUIA_PENDIENTE);
-                }
-
-                if ($pagador->exigeValor() && ($flete === null || $flete <= 0)) {
+                // E3: con la guia pendiente el flete puede faltar aqui: es OBLIGATORIO al agregar la guia (AgregarGuiaService).
+                if ($pagador->exigeValor() && ! $pendiente && ($flete === null || $flete <= 0)) {
                     throw new Invalida(Invalida::FLETE_REQUERIDO);
                 }
 
