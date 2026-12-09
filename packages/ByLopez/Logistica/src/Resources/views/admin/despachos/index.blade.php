@@ -43,10 +43,22 @@
             @include('logistica::admin.despachos.incidencias')
         @else
 
-        <div class="lg-kpis lg-kpis--3 mt-5">
+        <div class="lg-kpis mt-5">
             <div class="lg-panel lg-kpi"><p class="lg-kpi-label">@lang('logistica::app.despachos.kpi-sin-despachar')</p><p class="lg-kpi-value" data-kpi="sin-despachar">{{ $indicadores['sin_despachar'] }}</p></div>
             <div class="lg-panel lg-kpi"><p class="lg-kpi-label">@lang('logistica::app.despachos.kpi-parcial')</p><p class="lg-kpi-value" data-kpi="parcial">{{ $indicadores['parcial'] }}</p></div>
             <div class="lg-panel lg-kpi"><p class="lg-kpi-label">@lang('logistica::app.despachos.kpi-hoy')</p><p class="lg-kpi-value" data-kpi="hoy">{{ $indicadores['despachados_hoy'] }}</p></div>
+            {{-- E5: guias que la transportadora aun no remite. Resaltado si hay alguna; un clic lleva a la lista. --}}
+            <a href="{{ route('admin.logistica.despachos.index', ['estado' => 'guia_pendiente']) }}"
+               class="lg-panel lg-kpi {{ $indicadores['guias_pendientes'] > 0 ? 'lag-kpi-activo' : '' }} {{ $indicadores['guias_prioritarias'] > 0 ? 'lag-kpi-prioritaria' : '' }}"
+               data-kpi-enlace="guias-pendientes" title="{{ trans('logistica::app.despachos.kpi-guias-ayuda') }}">
+                <p class="lg-kpi-label">@lang('logistica::app.despachos.kpi-guias-pendientes')</p>
+                <p class="lg-kpi-value" data-kpi="guias-pendientes">{{ $indicadores['guias_pendientes'] }}</p>
+                @if ($indicadores['guias_prioritarias'] > 0)
+                    <p class="lag-kpi-sub" data-kpi="guias-prioritarias">@lang('logistica::app.despachos.kpi-guias-prioritarias', ['n' => $indicadores['guias_prioritarias']])</p>
+                @elseif ($indicadores['guias_pendientes'] > 0)
+                    <p class="lag-kpi-sub">@lang('logistica::app.despachos.kpi-guias-ver') →</p>
+                @endif
+            </a>
         </div>
 
         <form method="GET" action="{{ route('admin.logistica.despachos.index') }}" class="lg-panel lg-filters--4 mt-4 p-4" data-filtros>
@@ -118,7 +130,15 @@
                                     @endif
                                 </td>
                                 <td>
-                                    @if ($g)
+                                    {{-- E4/E5: guia que la transportadora aun no remite: aviso visible con el boton para agregarla. --}}
+                                    @foreach (collect($p->guias)->where('pendiente', true) as $gp)
+                                        <div class="mb-2">@include('logistica::admin.guias.pendiente-aviso', ['g' => $gp, 'url' => route('admin.logistica.guias.agregar', $gp['id']), 'pedido' => $p->increment_id, 'flete' => $gp['valor_flete'], 'puedeFlete' => $puedeCorregirGuia])</div>
+                                    @endforeach
+                                    @if ($g && $g['pendiente'])
+                                        @if ($g['recaudo_esperado'] > 0)
+                                            <p class="lg-sub" data-recaudo>@lang('logistica::app.despachos.por-recaudar', ['monto' => $moneda($g['recaudo_esperado'])])</p>
+                                        @endif
+                                    @elseif ($g)
                                         <p class="font-semibold text-gray-900 dark:text-white" data-guia>{{ $g['transportadora'] }} &middot; {{ $g['numero_guia'] }}</p>
                                         @if (count($p->guias) > 1)
                                             <p class="lg-sub">+{{ count($p->guias) - 1 }}</p>
@@ -160,8 +180,13 @@
                                     <span class="lg-pill lg-pill--amarillo">@lang('logistica::app.despachos.contraentrega')</span>
                                 @endif
                             </p>
+                            @foreach (collect($p->guias)->where('pendiente', true) as $gp)
+                                @include('logistica::admin.guias.pendiente-aviso', ['g' => $gp, 'url' => route('admin.logistica.guias.agregar', $gp['id']), 'pedido' => $p->increment_id, 'flete' => $gp['valor_flete'], 'puedeFlete' => $puedeCorregirGuia])
+                            @endforeach
                             <p><span class="lg-caption">@lang('logistica::app.despachos.col-guia')</span><br>
-                                @if ($g)
+                                @if ($g && $g['pendiente'])
+                                    <span class="lg-sub">@lang('logistica::app.guias.pendiente.badge')</span>
+                                @elseif ($g)
                                     <strong>{{ $g['transportadora'] }} &middot; {{ $g['numero_guia'] }}</strong>
                                     @if ($g['recaudo_esperado'] > 0)
                                         <br><span class="lg-sub">@lang('logistica::app.despachos.por-recaudar', ['monto' => $moneda($g['recaudo_esperado'])])</span>
@@ -183,6 +208,9 @@
 
         {{-- El MISMO componente que usa el listado de Pedidos del Administrador. --}}
         @include('logistica::admin.despachos.componente')
+
+        {{-- E4: ventana «Agregar guia» (botones de las filas y de «Ver envio»). --}}
+        @include('logistica::admin.guias.agregar')
 
         {{-- Mensaje de WhatsApp del pedido (mismo contrato y componente en Pedidos y Entregas). --}}
         @include('logistica::admin.mensajes.whatsapp', [

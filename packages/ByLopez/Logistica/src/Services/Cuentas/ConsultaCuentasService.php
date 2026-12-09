@@ -265,7 +265,7 @@ class ConsultaCuentasService
             'pedido' => $m->increment_id,
             'order_id' => $m->order_id === null ? null : (int) $m->order_id,
             'shipment_id' => $m->shipment_id === null ? null : (int) $m->shipment_id,
-            'guia' => $m->numero_guia,
+            'guia' => $m->numero_guia ?? (string) trans('logistica::app.guias.pendiente.badge'),
             'concepto' => $m->concepto,
             'concepto_texto' => (string) trans('logistica::app.cuentas.conceptos.'.$m->concepto),
             'reverso' => $m->origen_tipo === MovimientoCuenta::ORIGEN_REVERSO,
@@ -312,7 +312,7 @@ class ConsultaCuentasService
             ->whereExists(fn ($q) => $q->from('bylopez_lg_retornos as r')->whereColumn('r.shipment_id', 'g.shipment_id')->where('r.estado', Estado::CONFIRMADO->value))
             ->orderByDesc('g.id')->limit(50)
             ->get(['g.id', 'g.numero_guia', 'o.increment_id'])
-            ->map(fn ($g) => ['id' => (int) $g->id, 'texto' => '#'.$g->increment_id.' · '.$g->numero_guia])->all();
+            ->map(fn ($g) => ['id' => (int) $g->id, 'texto' => '#'.$g->increment_id.' · '.($g->numero_guia ?? (string) trans('logistica::app.guias.pendiente.badge'))])->all();
     }
 
     /** @return list<array<string, mixed>> */

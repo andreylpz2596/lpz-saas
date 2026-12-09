@@ -4,6 +4,7 @@ namespace ByLopez\Logistica\Services\Despachos;
 
 use ByLopez\Logistica\Services\Entregas\ConsultaEntregaService;
 use ByLopez\Logistica\Services\Guias\ConsultaGuiaService;
+use ByLopez\Logistica\Support\NivelGuiaPendiente;
 use ByLopez\Logistica\Support\PuntosRecogida;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Query\Builder;
@@ -22,7 +23,7 @@ class ConsultaDespachoService
 {
     public const POR_PAGINA = 25;
 
-    public const ESTADOS = ['por_despachar', 'sin_despachar', 'parcial', 'despachado', 'todos'];
+    public const ESTADOS = ['por_despachar', 'sin_despachar', 'parcial', 'despachado', 'guia_pendiente', 'todos'];
 
     public const TIPOS = ['todos', 'recogida', 'domicilio', 'nacional'];
 
@@ -44,6 +45,9 @@ class ConsultaDespachoService
             'sin_despachar' => $consulta->whereRaw('i.despachadas <= 0'),
             'parcial' => $consulta->whereRaw('i.despachadas > 0 AND i.despachadas < i.objetivo'),
             'despachado' => $consulta->whereRaw('i.despachadas >= i.objetivo'),
+            // E5: despachados con la guia pendiente (la transportadora aun no remite el numero).
+            'guia_pendiente' => $consulta->whereExists(fn (Builder $g) => $g->selectRaw('1')->from('bylopez_lg_guias as gp')
+                ->whereColumn('gp.order_id', 'o.id')->where('gp.estado_guia', 'pendiente')),
             'todos' => null,
             default => $consulta->whereRaw('i.despachadas < i.objetivo'),
         };
@@ -68,7 +72,7 @@ class ConsultaDespachoService
         }
 
         // Cola de trabajo: lo mas antiguo primero cuando se busca lo pendiente; el historial, lo mas reciente primero.
-        $porHacer = in_array($filtros['estado'] ?? 'por_despachar', ['por_despachar', 'sin_despachar', 'parcial'], true);
+        $porHacer = in_array($filtros['estado'] ?? 'por_despachar', ['por_despachar', 'sin_despachar', 'parcial', 'guia_pendiente'], true);
         $porHacer ? $consulta->orderBy('o.created_at')->orderBy('o.id') : $consulta->orderByDesc('o.created_at')->orderByDesc('o.id');
 
         $paginador = $consulta->paginate(self::POR_PAGINA, ['*'], 'page', max(1, $pagina));
@@ -93,7 +97,7 @@ class ConsultaDespachoService
         return $paginador;
     }
 
-    /** @return array{sin_despachar: int, parcial: int, despachados_hoy: int} */
+    /** @return array{sin_despachar: int, parcial: int, despachados_hoy: int, guias_pendientes: int, guias_seguimiento: int, guias_prioritarias: int} */
     public function indicadores(): array
     {
         $conteo = DB::query()->fromSub($this->base(), 'x')
@@ -104,6 +108,27 @@ class ConsultaDespachoService
             'sin_despachar' => (int) ($conteo->sin ?? 0),
             'parcial' => (int) ($conteo->parcial ?? 0),
             'despachados_hoy' => (int) DB::table('shipments')->whereDate('created_at', now()->toDateString())->count(),
+        ] + $this->guiasPendientes();
+    }
+
+    /**
+     * E5: guias pendientes de la transportadora (todas, sin importar el estado del pedido) por nivel: normal (salio hoy),
+     * seguimiento (desde el dia siguiente) y prioritaria (pasadas 48 horas). Solo un aviso en pantalla: nada se notifica.
+     *
+     * @return array{guias_pendientes: int, guias_seguimiento: int, guias_prioritarias: int}
+     */
+    public function guiasPendientes(): array
+    {
+        $limite = NivelGuiaPendiente::limitePrioritaria();
+        $c = DB::table('bylopez_lg_guias')->where('estado_guia', 'pendiente')
+            ->selectRaw('COUNT(*) as total, COALESCE(SUM(created_at < ? AND created_at > ?), 0) as seguimiento, COALESCE(SUM(created_at <= ?), 0) as prioritarias',
+                [now()->startOfDay(), $limite, $limite])
+            ->first();
+
+        return [
+            'guias_pendientes' => (int) ($c->total ?? 0),
+            'guias_seguimiento' => (int) ($c->seguimiento ?? 0),
+            'guias_prioritarias' => (int) ($c->prioritarias ?? 0),
         ];
     }
 

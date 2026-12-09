@@ -240,7 +240,7 @@ class GuiaArchivoService
             throw new Invalida(Invalida::GUIA_SIN_ARCHIVO);
         }
 
-        $nombre = 'guia-'.Str::slug($guia->transportadora_codigo).'-'.Str::slug($guia->numero_guia).'.pdf';
+        $nombre = 'guia-'.Str::slug($guia->transportadora_codigo).'-'.Str::slug($guia->numero_guia ?? 'pendiente-'.$guia->id).'.pdf';
 
         return $disco->response($archivo->ruta, $nombre, [
             'Content-Type' => 'application/pdf',

@@ -38,5 +38,7 @@ final class SolicitudDespacho
         public readonly ?string $motivoRecaudo = null,
         // E1: presente solo cuando se despacha con «pago en validacion» (lo que vio y acepto quien despacha).
         public readonly ?ConfirmacionPagoEnValidacion $pagoEnValidacion = null,
+        // E3: la guia la genera la transportadora y llega despues: sale sin numero (pendiente), con el flete obligatorio.
+        public readonly bool $guiaPendiente = false,
     ) {}
 }

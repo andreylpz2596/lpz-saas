@@ -70,6 +70,8 @@ class DespachosController extends Controller
             'indicadores' => $this->consulta->indicadores(),
             'puedeDespachar' => $this->autorizacion->tienePermiso($admin, AutorizacionLogistica::PERMISO_DESPACHAR),
             'puedeVerGuia' => $this->autorizacion->tienePermiso($admin, AutorizacionLogistica::PERMISO_GUIAS_VER),
+            // E4: solo quien corrige guias puede ajustar el flete al agregar la guia que remite la transportadora.
+            'puedeCorregirGuia' => $this->autorizacion->tienePermiso($admin, AutorizacionLogistica::PERMISO_GUIAS_CORREGIR),
         ]);
     }
 
@@ -101,14 +103,18 @@ class DespachosController extends Controller
                 motivoRecaudo: $request->input('motivo_recaudo'),
                 archivo: $request->file('archivo'),
                 pagoEnValidacion: $this->confirmacionPagoEnValidacion($request),
+                guiaPendiente: $request->boolean('guia_pendiente'),
             ));
+
+            $pendiente = $r->guia?->estado_guia === 'pendiente';
 
             return [
                 'pedido_id' => $r->orderId,
                 'envio_id' => $r->shipmentId,
                 'guia_id' => $r->guia?->id,
+                'guia_pendiente' => $pendiente,
                 'ya_existia' => $r->yaExistia,
-                'mensaje' => trans($r->yaExistia ? 'logistica::app.despachos.flash.ya-registrado' : 'logistica::app.despachos.flash.despachado', ['guia' => $r->guia?->numero_guia]),
+                'mensaje' => trans($r->yaExistia ? 'logistica::app.despachos.flash.ya-registrado' : ($pendiente ? 'logistica::app.despachos.flash.despachado-guia-pendiente' : 'logistica::app.despachos.flash.despachado'), ['guia' => $r->guia?->numero_guia]),
             ];
         });
     }

@@ -81,6 +81,10 @@ Route::group(['middleware' => ['admin', NoCacheMiddleware::class], 'prefix' => c
             ->whereNumber(['pedido', 'guia'])->where('modo', 'ver|descargar')
             ->name('admin.ventas_asesor.pedidos.guia');
 
+        // E4: la asesora agrega la guia que remitio la transportadora en SUS pedidos (lo valida Logistica en el servicio).
+        Route::post('pedidos/{pedido}/guias/{guia}/agregar', [GuiaPedidoController::class, 'agregar'])
+            ->whereNumber(['pedido', 'guia'])->name('admin.ventas_asesor.pedidos.guia.agregar');
+
         // Mensajes al cliente (WhatsApp, solo lectura): MISMO controlador y servicio que las bandejas de Logistica; aqui la puerta de
         // Ventas (clave view_own). El servicio exige que el pedido sea del asesor (o view_all) y no ofrece mensajes que no correspondan.
         Route::get('pedidos/{pedido}/mensajes', [MensajesPedidoController::class, 'opciones'])

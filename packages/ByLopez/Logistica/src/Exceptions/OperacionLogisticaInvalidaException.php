@@ -150,6 +150,20 @@ class OperacionLogisticaInvalidaException extends RuntimeException
     /** Los numeros GI-… los asigna solo el sistema: una guia externa no puede usarlos. */
     public const GUIA_RESERVADA = 'guia_reservada';
 
+    // ---- E3/E4 guia posterior (la genera la transportadora y llega despues) ----
+
+    /** La guia pendiente solo aplica a guias externas que genera la transportadora (no a guia interna GI). */
+    public const GUIA_PENDIENTE_NO_APLICA = 'guia_pendiente_no_aplica';
+
+    /** Despachar con guia pendiente exige el valor del flete (decision de Camilo, 2026-12-08). */
+    public const FLETE_REQUERIDO_GUIA_PENDIENTE = 'flete_requerido_guia_pendiente';
+
+    /** «Agregar guia» sobre una guia que ya tiene OTRO numero: se cambia con «Corregir guia». */
+    public const GUIA_YA_REGISTRADA = 'guia_ya_registrada';
+
+    /** «Corregir guia» o el PDF sobre una guia que aun no tiene numero: primero se agrega la guia. */
+    public const GUIA_AUN_PENDIENTE = 'guia_aun_pendiente';
+
     // ---- Recepcion fisica de devoluciones + reingreso a inventario ----
 
     /** La devolucion esta anulada: no se puede recibir. */

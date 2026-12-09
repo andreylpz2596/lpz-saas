@@ -59,6 +59,11 @@ class CorregirGuiaService
             return DB::transaction(function () use ($actor, $guiaId, $numeroNuevo, $transportadoraNueva, $motivo) {
                 $guia = Guia::query()->lockForUpdate()->find($guiaId) ?? throw new Invalida(Invalida::GUIA_INEXISTENTE);
 
+                // E4: una guia pendiente aun no tiene numero que corregir: primero se agrega («Agregar guia»).
+                if ($guia->esPendiente()) {
+                    throw new Invalida(Invalida::GUIA_AUN_PENDIENTE);
+                }
+
                 $interna = $guia->esInterna();
                 $numero = $this->numero($numeroNuevo, $guia->numero_guia, $interna);
                 $codigo = $this->transportadora($transportadoraNueva, $guia->transportadora_codigo, $interna);
@@ -75,6 +80,7 @@ class CorregirGuiaService
                     'guia_id' => $guia->id,
                     'order_id' => $guia->order_id,
                     'shipment_id' => $guia->shipment_id,
+                    'tipo' => 'correccion',
                     'numero_anterior' => $guia->numero_guia,
                     'numero_nuevo' => $numero,
                     'transportadora_anterior' => $guia->transportadora_codigo,

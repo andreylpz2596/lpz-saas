@@ -58,6 +58,10 @@ Route::group(['middleware' => ['admin', NoCacheMiddleware::class], 'prefix' => c
     Route::post('guias/{guia}/corregir', [GuiasController::class, 'corregir'])
         ->whereNumber('guia')->name('admin.logistica.guias.corregir');
 
+    // E4: agregar la guia que remitio la transportadora (envio que salio con la guia pendiente). Autoriza el servicio.
+    Route::post('guias/{guia}/agregar', [GuiasController::class, 'agregar'])
+        ->whereNumber('guia')->name('admin.logistica.guias.agregar');
+
     // Bandeja de entregas y, con ?envio=ID, el detalle del envio (historial de entregas y retornos).
     Route::get('entregas', [EntregasController::class, 'index'])->name('admin.logistica.entregas.index');
 
