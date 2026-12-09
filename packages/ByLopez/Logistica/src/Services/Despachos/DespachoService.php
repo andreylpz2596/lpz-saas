@@ -78,8 +78,18 @@ class DespachoService
         $transportadora = $this->transportadoraValida($s->transportadora);
         // El MODO de guia lo decide la transportadora (capacidad `genera_guia_interna`), nunca el cliente ni su nombre.
         $interna = (bool) $transportadora->genera_guia_interna;
+        // E3: guia que genera la transportadora y llega despues. El paquete sale igual (Shipment, inventario y recaudo fijados
+        // ahora); el numero y el flete (si no se conoce aun) los agrega despues cualquier administrador o asesora («Agregar guia»). Nunca GI.
+        $pendiente = $s->guiaPendiente;
 
-        if ($interna) {
+        if ($pendiente && $interna) {
+            throw new Invalida(Invalida::GUIA_PENDIENTE_NO_APLICA);
+        }
+
+        if ($pendiente) {
+            $numero = '';
+            $origen = OrigenGuia::DIRECTA_TRANSPORTADORA;
+        } elseif ($interna) {
             // Guia interna: el numero GI se asigna en el servidor dentro de la transaccion; lo que mande el cliente
             // (numero, origen, tracking, PDF) se ignora.
             $numero = '';
@@ -113,13 +123,13 @@ class DespachoService
 
         $tracking = $interna ? null : $this->texto($s->tracking, 500);
         $observacion = $this->texto($s->observacion, 500);
-        $meta = (! $interna && $s->archivo) ? $this->archivos->inspeccionar($s->archivo) : null;
+        $meta = (! $interna && ! $pendiente && $s->archivo) ? $this->archivos->inspeccionar($s->archivo) : null;
 
         $huella = hash('sha256', json_encode(array_merge([
             'despacho', $s->orderId, $transportadora->codigo, $numero, $origen->value, $pagadorPedido, $flete, $recaudoEscrito, $motivoRecaudo,
             $tracking, $observacion, $meta['sha256'] ?? null, $this->ordenado($s->unidades),
             $s->zonaId, $motivoPagador, $motivoCosto,
-        ], $s->pagoEnValidacion !== null ? [$s->pagoEnValidacion->huella()] : [])));
+        ], $s->pagoEnValidacion !== null ? [$s->pagoEnValidacion->huella()] : [], $pendiente ? ['guia_pendiente'] : [])));
 
         if ($previo = $this->guiaPrevia($clave, $huella)) {
             return $previo;
@@ -128,7 +138,7 @@ class DespachoService
         $rutaEscrita = null;
 
         try {
-            return DB::transaction(function () use ($actor, $s, $clave, $huella, $transportadora, $interna, $numero, $origen, $pagadorPedido, $motivoPagador, $motivoCosto, $flete, $recaudo, $recaudoEscrito, $motivoRecaudo, $tracking, $observacion, $meta, &$rutaEscrita) {
+            return DB::transaction(function () use ($actor, $s, $clave, $huella, $transportadora, $interna, $pendiente,$numero, $origen, $pagadorPedido, $motivoPagador, $motivoCosto, $flete, $recaudo, $recaudoEscrito, $motivoRecaudo, $tracking, $observacion, $meta, &$rutaEscrita) {
                 $pedido = $this->pedidoBloqueado($s->orderId);
 
                 if ($previo = $this->guiaPrevia($clave, $huella)) {
@@ -158,11 +168,12 @@ class DespachoService
                 $pagador = $c['pagador'];
                 $flete = $c['valor_flete'];
 
-                if ($pagador->exigeValor() && ($flete === null || $flete <= 0)) {
+                // E3: con la guia pendiente el flete puede faltar aqui: es OBLIGATORIO al agregar la guia (AgregarGuiaService).
+                if ($pagador->exigeValor() && ! $pendiente && ($flete === null || $flete <= 0)) {
                     throw new Invalida(Invalida::FLETE_REQUERIDO);
                 }
 
-                if (! $interna && Guia::query()->where('transportadora_codigo', $transportadora->codigo)->where('numero_guia', $numero)->exists()) {
+                if (! $interna && ! $pendiente && Guia::query()->where('transportadora_codigo', $transportadora->codigo)->where('numero_guia', $numero)->exists()) {
                     throw new Invalida(Invalida::GUIA_DUPLICADA, ['numero_guia' => $numero]);
                 }
 
@@ -208,7 +219,8 @@ class DespachoService
                     'order_id' => (int) $pedido->id,
                     'shipment_id' => (int) $envio->id,
                     'transportadora_codigo' => $transportadora->codigo,
-                    'numero_guia' => $numero,
+                    'numero_guia' => $pendiente ? null : $numero,
+                    'estado_guia' => $pendiente ? 'pendiente' : 'registrada',
                     'consecutivo_interno' => $consecutivo,
                     'tracking' => $tracking,
                     'origen_guia' => $origen,

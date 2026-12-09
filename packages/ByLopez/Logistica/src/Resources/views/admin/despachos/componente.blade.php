@@ -65,6 +65,16 @@
         .lgm-opcion small { color: #64748b; }
         .lgm-opcion:focus-within { outline: 2px solid #2563eb; outline-offset: 1px; }
         .lgm-opcion--off { opacity: .65; cursor: not-allowed; }
+        /* E3: casilla «la guia la genera la transportadora» (desmarcada por defecto: casi todo sale con guia de 99 Envios). */
+        .lgm-casilla { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid #e5e7eb; border-radius: 8px; cursor: pointer; }
+        .lgm-casilla input { width: 18px; height: 18px; margin-top: 2px; flex: none; accent-color: #d97706; cursor: pointer; }
+        .lgm-casilla small { display: block; font-size: 12px; color: #6b7280; }
+        .lgm-casilla--on { border-width: 2px; border-color: #d97706; background: #fffbeb; }
+        .lgm-casilla:focus-within { outline: 2px solid #2563eb; outline-offset: 1px; }
+        .dark .lgm-casilla { border-color: #374151; }
+        .dark .lgm-casilla small { color: #9ca3af; }
+        .dark .lgm-casilla--on { border-color: #d97706; background: #451a03; }
+        .lgm-pasos { margin: 6px 0 0; padding-left: 20px; display: grid; gap: 4px; font-size: 13px; list-style: decimal; }
         .lgm-nota--ok { padding: 8px 10px; border-radius: 6px; background: #ecfdf5; color: #065f46; }
         .dark .lgm-opcion { border-color: #374151; color: #e5e7eb; }
         .dark .lgm-opcion small { color: #9ca3af; }
@@ -208,12 +218,14 @@
     url-archivo-descargar="{{ route('admin.logistica.guias.archivo', ['guia' => '__ID__', 'modo' => 'descargar']) }}"
     url-archivo-guardar="{{ route('admin.logistica.guias.archivo.guardar', ['guia' => '__ID__']) }}"
     url-corregir="{{ route('admin.logistica.guias.corregir', ['guia' => '__ID__']) }}"
+    url-agregar="{{ route('admin.logistica.guias.agregar', ['guia' => '__ID__']) }}"
     url-stock-solicitar="{{ route('admin.logistica.stock.solicitar', ['pedido' => '__ID__']) }}"
     url-stock-directa="{{ route('admin.logistica.stock.directa', ['pedido' => '__ID__']) }}"
     url-incidencia="{{ route('admin.logistica.incidencias.detalle', ['incidencia' => '__ID__']) }}"
     url-incidencia-regularizar="{{ route('admin.logistica.incidencias.regularizar', ['incidencia' => '__ID__']) }}"
     url-incidencia-rechazar="{{ route('admin.logistica.incidencias.rechazar', ['incidencia' => '__ID__']) }}"
     :textos='@json(trans('logistica::app.despachos'))'
+    :textos-guias='@json(trans('logistica::app.guias'))'
     :nombres='@json($nombresDespacho)'
 ></v-logistica-despacho>
 
@@ -688,6 +700,8 @@
                                         <p v-if="errores.motivo_costo" class="lgm-error" data-logistica="error-motivo-costo"><span class="icon-information"></span>@{{ errores.motivo_costo }}</p>
                                     </div>
 
+                                    <p v-if="guiaPendiente && ! exigeCosto && ! errores.valor_flete && ! errores.costo_adicional" class="lgm-nota lgm-nota--azul" data-logistica="flete-despues-pendiente">@{{ textos.modal['guia-pendiente-flete'] }}</p>
+
                                     <p class="lgm-nota lgm-nota--cursiva" data-logistica="costo-logistico-nota">@{{ textos.modal['costo-logistico-nota'] }}</p>
                                 </div>
 
@@ -738,7 +752,7 @@
                                 <div class="lgm-sec" data-logistica="guia-bloque">
                                     <p class="lgm-tit"><span class="icon-clip"></span>@{{ textos.modal['sec-guia'] }}</p>
 
-                                    <div class="lgm-grid lgm-grid--2">
+                                    <div v-if="! guiaPendiente" class="lgm-grid lgm-grid--2">
                                         <div :class="guiaInterna ? 'lgm-full' : ''">
                                             <label class="lgm-label">@{{ textos.modal.guia }}<template v-if="! guiaInterna"> *</template></label>
 
@@ -769,12 +783,28 @@
                                         </div>
                                     </div>
 
+                                    {{-- E3: casilla (desmarcada = ya tengo la guia). Marcada: el paquete sale y la guia + flete se agregan despues. --}}
+                                    <label v-if="! guiaInterna" class="lgm-casilla" :class="form.guia_pendiente ? 'lgm-casilla--on' : ''" data-logistica="guia-modo">
+                                        <input type="checkbox" v-model="form.guia_pendiente" data-logistica="guia-modo-pendiente">
+                                        <span><b>@{{ textos.modal['guia-modo-pendiente'] }}</b><small>@{{ textos.modal['guia-modo-pendiente-ayuda'] }}</small></span>
+                                    </label>
+
+                                    {{-- E3: paso a paso de la guia pendiente (que hacer ahora y que hacer cuando llegue). --}}
+                                    <div v-if="guiaPendiente" class="lgm-alerta" data-logistica="guia-pendiente-pasos">
+                                        <p class="lgm-alerta-tit"><span class="icon-information"></span>@{{ textos.modal['guia-pendiente-pasos-tit'] }}</p>
+                                        <ol class="lgm-pasos">
+                                            <li>@{{ textos.modal['guia-pendiente-paso-1'] }}</li>
+                                            <li>@{{ textos.modal['guia-pendiente-paso-2'] }}</li>
+                                            <li>@{{ textos.modal['guia-pendiente-paso-3'] }}</li>
+                                        </ol>
+                                    </div>
+
                                     <div v-if="! guiaInterna">
                                         <label class="lgm-label">@{{ textos.modal.tracking }}</label>
                                         <input type="text" maxlength="500" v-model="form.tracking" data-logistica="tracking" :placeholder="textos.modal['tracking-ph']" :class="clasesInput">
                                     </div>
 
-                                    <div v-if="! guiaInterna">
+                                    <div v-if="! guiaInterna && ! guiaPendiente">
                                         <label class="lgm-label">@{{ textos.modal.pdf }}</label>
 
                                         <div class="lgm-archivo">
@@ -819,7 +849,24 @@
                                 </p>
 
                                 <div v-for="g in ctx.guias" :key="g.id" class="mb-3 grid gap-1.5 rounded-lg border p-3 dark:border-gray-800" :data-guia="g.id">
-                                    <p class="font-bold text-gray-800 dark:text-white">@{{ g.transportadora }} &middot; @{{ g.numero_guia }}</p>
+                                    {{-- E4: guia pendiente: aviso visible y «Agregar guia» (la ventana compartida, por delegacion de clics). --}}
+                                    <div v-if="g.pendiente" class="lag-pendiente" :class="g.pendiente_nivel === 'prioritaria' ? 'lag-pendiente--prioritaria' : ''" data-logistica="guia-pendiente" :data-nivel="g.pendiente_nivel">
+                                        <div class="lag-pendiente-fila">
+                                            <p class="lag-pendiente-tit">@{{ textosGuias.pendiente.badge }} &middot; @{{ g.transportadora }}</p>
+                                            <span class="lag-pendiente-nivel">@{{ textosGuias.pendiente.niveles[g.pendiente_nivel] }}</span>
+                                        </div>
+                                        <div class="lag-pendiente-fila">
+                                            <span>@{{ g.falta_flete ? textosGuias.pendiente['aviso-flete'] : textosGuias.pendiente.aviso }}</span>
+                                            <button type="button" class="lag-boton-agregar" data-agregar-guia data-logistica="agregar-guia"
+                                                    :data-url="urlAgregar.replace('__ID__', g.id)" :data-pedido="ctx.pedido.numero" :data-transportadora="g.transportadora"
+                                                    :data-sin-flete="g.falta_flete ? '1' : '0'"
+                                                    :data-puede-flete="ctx.permisos.corregir ? '1' : '0'" :data-flete="g.valor_flete === null ? '' : g.valor_flete">
+                                                + @{{ textosGuias.agregar.boton }}
+                                            </button>
+                                        </div>
+                                    </div>
+                                    <p v-else class="font-bold text-gray-800 dark:text-white">@{{ g.transportadora }} &middot; @{{ g.numero_guia }}</p>
+                                    <p v-if="g.guia_agregada_por" class="text-xs text-gray-500 dark:text-gray-400" data-logistica="guia-agregada-por">@{{ t(textosGuias.agregar['agregada-por'], { nombre: g.guia_agregada_por, fecha: fecha(g.guia_agregada_en) }) }}</p>
                                     <p class="text-xs text-gray-500 dark:text-gray-400">@{{ nombres.origenes[g.origen_guia] }} &middot; @{{ t(textos.modal.registrada, { nombre: g.registrada_por, fecha: fecha(g.registrada_en) }) }}</p>
 
                                     <p v-if="g.tracking" class="text-xs">
@@ -846,10 +893,10 @@
                                             <a :href="urlArchivoDescargar.replace('__ID__', g.id)" class="secondary-button" data-logistica="descargar-pdf">@{{ textos.modal['descargar-pdf'] }}</a>
                                         </template>
 
-                                        <span v-else-if="! g.tiene_pdf" class="text-xs text-gray-500 dark:text-gray-400">@{{ textos.modal['sin-pdf'] }}</span>
+                                        <span v-else-if="! g.tiene_pdf && ! g.pendiente" class="text-xs text-gray-500 dark:text-gray-400">@{{ textos.modal['sin-pdf'] }}</span>
 
                                         <button
-                                            v-if="ctx.permisos.archivo && reemplazo.guiaId !== g.id"
+                                            v-if="ctx.permisos.archivo && ! g.pendiente && reemplazo.guiaId !== g.id"
                                             type="button" class="text-sm font-medium text-blue-600 hover:underline"
                                             data-logistica="abrir-reemplazo" @click="abrirReemplazo(g)"
                                         >
@@ -872,7 +919,7 @@
 
                                     {{-- Corregir guia: accion explicita y auditada; no toca el despacho, el inventario ni Cartera. --}}
                                     <button
-                                        v-if="ctx.permisos.corregir && correccion.guiaId !== g.id"
+                                        v-if="ctx.permisos.corregir && ! g.pendiente && correccion.guiaId !== g.id"
                                         type="button" class="justify-self-start text-sm font-medium text-blue-600 hover:underline"
                                         data-logistica="abrir-correccion" @click="abrirCorreccion(g)"
                                     >
@@ -914,7 +961,11 @@
                                         <summary class="cursor-pointer">@{{ textos.modal.correcciones }} (@{{ g.correcciones.length }})</summary>
                                         <ul class="mt-1 grid gap-1">
                                             <li v-for="(c, i) in g.correcciones" :key="i">
-                                                @{{ t(textos.modal['correccion-item'], { anterior: c.numero_anterior, nuevo: c.numero_nuevo }) }}
+                                                <template v-if="c.tipo === 'incorporacion'">
+                                                    @{{ t(textosGuias.agregar['historial-item'], { nuevo: c.numero_nuevo }) }}
+                                                    <span v-if="c.flete_nuevo !== null"> &middot; @{{ t(textosGuias.agregar['historial-flete'], { anterior: precio(c.flete_anterior), nuevo: precio(c.flete_nuevo) }) }}</span>
+                                                </template>
+                                                <template v-else>@{{ t(textos.modal['correccion-item'], { anterior: c.numero_anterior, nuevo: c.numero_nuevo }) }}</template>
                                                 <span v-if="c.transportadora_anterior !== c.transportadora_nueva"> &middot; @{{ c.transportadora_anterior }} → @{{ c.transportadora_nueva }}</span>
                                                 &middot; @{{ c.motivo }} &middot; @{{ t(textos.modal['correccion-por'], { nombre: c.actor_name_snapshot, fecha: fecha(c.created_at) }) }}
                                             </li>
@@ -952,7 +1003,7 @@
                             <button type="button" class="transparent-button" :disabled="enviando" @click="cerrar">@{{ textos.modal.cancelar }}</button>
 
                             <button type="button" class="primary-button" :disabled="enviando || ! totalSeleccionado || bloqueoPago || bloqueoDisposicion" data-logistica="guardar" @click="enviar">
-                                @{{ enviando ? textos.modal.guardando : (modoPev ? textos.disposicion[vistaModo === 'entregar_bodega' ? 'pev-boton-bodega' : 'pev-boton-despacho'] : textos.modal['guardar-' + vistaModo]) }}
+                                @{{ enviando ? textos.modal.guardando : (modoPev ? textos.disposicion[vistaModo === 'entregar_bodega' ? 'pev-boton-bodega' : 'pev-boton-despacho'] : textos.modal['guardar-' + vistaModo + (guiaPendiente ? '-pendiente' : '')]) }}
                             </button>
                         </div>
                     </div>
@@ -980,7 +1031,7 @@
         app.component('v-logistica-despacho', {
             template: '#v-logistica-despacho-template',
 
-            props: ['urlContexto', 'urlDespachar', 'urlBodega', 'urlDisposicion', 'urlEfectivo', 'urlCancelarPendiente', 'urlArchivoVer', 'urlArchivoDescargar', 'urlArchivoGuardar', 'urlCorregir', 'urlStockSolicitar', 'urlStockDirecta', 'urlIncidencia', 'urlIncidenciaRegularizar', 'urlIncidenciaRechazar', 'textos', 'nombres'],
+            props: ['urlContexto', 'urlDespachar', 'urlBodega', 'urlDisposicion', 'urlEfectivo', 'urlCancelarPendiente', 'urlArchivoVer', 'urlArchivoDescargar', 'urlArchivoGuardar', 'urlCorregir', 'urlAgregar', 'urlStockSolicitar', 'urlStockDirecta', 'urlIncidencia', 'urlIncidenciaRegularizar', 'urlIncidenciaRechazar', 'textos', 'textosGuias', 'nombres'],
 
             data() {
                 return {
@@ -1057,11 +1108,13 @@
                     hay('transportadora', !! this.form.transportadora, m['prep-transportadora'], m['prep-falta-transportadora']);
                     if (this.guiaInterna) {
                         lista.push({ clave: 'guia', estado: 'ok', texto: m['prep-guia-auto'] });
+                    } else if (this.guiaPendiente) {
+                        lista.push({ clave: 'guia', estado: 'ok', texto: m['prep-guia-pendiente'] });
                     } else {
                         hay('guia', String(this.form.numero_guia || '').trim() !== '', m['prep-guia'], m['prep-falta-guia']);
                     }
 
-                    if (! this.guiaInterna) {
+                    if (! this.guiaInterna && ! this.guiaPendiente) {
                         lista.push(this.archivo && this.pdfFirma === 'ok'
                             ? { clave: 'pdf', estado: 'ok', texto: m['prep-pdf'] }
                             : { clave: 'pdf', estado: 'neutro', texto: m['prep-sin-pdf'] });
@@ -1095,6 +1148,11 @@
                 // La guia la generara ByLopez (F2): sin origen, tracking ni PDF externo. Capacidad, nunca nombre.
                 guiaInterna() {
                     return !! (this.transportadoraSel && this.transportadoraSel.genera_guia_interna);
+                },
+
+                // E3: la guia la genera la transportadora y llega despues (nunca con guia interna GI).
+                guiaPendiente() {
+                    return !! (this.form.guia_pendiente && ! this.guiaInterna);
                 },
 
                 // Pago EN VALIDACION que cambia lo que cobra quien entrega (lo decide el servidor): no se despacha hasta que Cartera
@@ -1553,7 +1611,7 @@
                 },
 
                 formVacio() {
-                    return { transportadora: '', numero_guia: '', origen_guia: 'manual', flete_pagador: '', valor_flete: '', recaudo_esperado: '', motivo_recaudo: '', tracking: '', observacion: '', quien_retira: '', zona_id: '', costo_adicional: '', motivo_pagador: '', motivo_costo: '' };
+                    return { transportadora: '', numero_guia: '', origen_guia: 'manual', guia_pendiente: false, flete_pagador: '', valor_flete: '', recaudo_esperado: '', motivo_recaudo: '', tracking: '', observacion: '', quien_retira: '', zona_id: '', costo_adicional: '', motivo_pagador: '', motivo_costo: '' };
                 },
 
                 t(texto, valores) {
@@ -2002,6 +2060,11 @@
                             : ['transportadora', 'numero_guia', 'origen_guia', 'flete_pagador', 'tracking', 'observacion'])
                             .forEach(campo => datos.append(campo, this.form[campo] === null ? '' : this.form[campo]));
 
+                        // E3: guia pendiente (sin numero ni PDF; el servidor fija el origen «la genera la transportadora»).
+                        if (this.guiaPendiente) {
+                            datos.append('guia_pendiente', 1);
+                        }
+
                         // F1: costo FINAL (sugerida + adicional, o el escrito), zona elegida a mano y motivos de las excepciones.
                         datos.append('valor_flete', this.costoFinal === null ? '' : this.costoFinal);
                         datos.append('zona_id', this.ctx.envio.zona_auto ? '' : (this.form.zona_id || ''));
@@ -2014,7 +2077,7 @@
                             datos.append('motivo_recaudo', this.difiereRecaudo ? (this.form.motivo_recaudo || '') : '');
                         }
 
-                        if (this.archivo && ! this.guiaInterna) {
+                        if (this.archivo && ! this.guiaInterna && ! this.guiaPendiente) {
                             datos.append('archivo', this.archivo);
                         }
                     }
@@ -2031,7 +2094,7 @@
                     if (this.vistaModo !== 'entregar_bodega') {
                         guardarPreferencia('transportadora', this.form.transportadora);
 
-                        if (! this.guiaInterna) {
+                        if (! this.guiaInterna && ! this.guiaPendiente) {
                             guardarPreferencia('origen', this.form.origen_guia);
                         }
                     }
@@ -2264,3 +2327,6 @@
         });
     </script>
 @endPushOnce
+
+{{-- E4: ventana «Agregar guia» que abre el boton de las guias pendientes en «Ver envio» (una sola por pantalla). --}}
+@include('logistica::admin.guias.agregar')

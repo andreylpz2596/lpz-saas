@@ -35,6 +35,8 @@ class Guia extends Model
         'recaudo_sugerido', 'motivo_recaudo',
         // F6: decision de cobro con la que salio la guia (cobrar al entregar / credito autorizado), si el pedido la necesitaba.
         'disposicion_cobro_id',
+        // E3/E4: guia pendiente (la genera la transportadora) y quien la agrego despues.
+        'estado_guia', 'guia_registrada_en', 'guia_registrada_por_admin_id', 'guia_registrada_por_name_snapshot',
         'actor_admin_id', 'actor_name_snapshot', 'idempotency_key', 'huella',
     ];
 
@@ -52,6 +54,8 @@ class Guia extends Model
         'costo_adicional' => 'decimal:2',
         'liquida_cuenta_corriente' => 'boolean',
         'zona_id' => 'integer',
+        'guia_registrada_en' => 'datetime',
+        'guia_registrada_por_admin_id' => 'integer',
         'actor_admin_id' => 'integer',
     ];
 
@@ -59,6 +63,26 @@ class Guia extends Model
     private const CORREGIBLES = ['transportadora_codigo', 'numero_guia'];
 
     private static bool $corrigiendo = false;
+
+    /** E4: columnas que escribe «Agregar guia» (el numero que remite la transportadora y, si llego con otro valor, el flete). */
+    private const INCORPORABLES = ['numero_guia', 'estado_guia', 'guia_registrada_en', 'guia_registrada_por_admin_id', 'guia_registrada_por_name_snapshot', 'valor_flete'];
+
+    private static bool $incorporando = false;
+
+    /**
+     * E4: unica ventana en la que una guia PENDIENTE recibe su numero (AgregarGuiaService, con la fila de historial en la misma
+     * transaccion). Fuera de ella el numero sigue siendo inmutable. Solo sobre guias pendientes.
+     */
+    public static function incorporando(callable $operacion): mixed
+    {
+        self::$incorporando = true;
+
+        try {
+            return $operacion();
+        } finally {
+            self::$incorporando = false;
+        }
+    }
 
     /**
      * Abre la unica ventana en la que numero y transportadora pueden cambiar. La usa CorregirGuiaService, que escribe en
@@ -80,6 +104,10 @@ class Guia extends Model
         static::updating(function (self $guia) {
             $permitidos = self::$corrigiendo ? array_merge(self::ACTUALIZABLES, self::CORREGIBLES) : self::ACTUALIZABLES;
 
+            if (self::$incorporando && $guia->getOriginal('estado_guia') === 'pendiente') {
+                $permitidos = array_merge(self::ACTUALIZABLES, self::INCORPORABLES);
+            }
+
             // GI (guia interna): el numero lo asigna el sistema y NUNCA cambia, ni siquiera por una correccion auditada.
             if ($guia->origen_guia === OrigenGuia::INTERNA && $guia->isDirty('numero_guia')) {
                 throw new Invalida(Invalida::GUIA_INTERNA_INMUTABLE, ['guia' => $guia->getKey()]);
@@ -97,6 +125,12 @@ class Guia extends Model
     public function esInterna(): bool
     {
         return $this->origen_guia === OrigenGuia::INTERNA;
+    }
+
+    /** E3: despachada sin numero; la transportadora lo remite despues («Agregar guia»). */
+    public function esPendiente(): bool
+    {
+        return $this->estado_guia === 'pendiente';
     }
 
     public function correcciones(): HasMany

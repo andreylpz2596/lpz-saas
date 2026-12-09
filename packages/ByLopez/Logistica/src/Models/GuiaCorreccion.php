@@ -13,14 +13,16 @@ class GuiaCorreccion extends Model
     protected $table = 'bylopez_lg_guia_correcciones';
 
     protected $fillable = [
-        'guia_id', 'order_id', 'shipment_id', 'numero_anterior', 'numero_nuevo', 'transportadora_anterior',
-        'transportadora_nueva', 'motivo', 'actor_admin_id', 'actor_name_snapshot',
+        'guia_id', 'order_id', 'shipment_id', 'tipo', 'numero_anterior', 'numero_nuevo', 'transportadora_anterior',
+        'transportadora_nueva', 'flete_anterior', 'flete_nuevo', 'motivo', 'actor_admin_id', 'actor_name_snapshot',
     ];
 
     protected $casts = [
         'guia_id' => 'integer',
         'order_id' => 'integer',
         'shipment_id' => 'integer',
+        'flete_anterior' => 'decimal:2',
+        'flete_nuevo' => 'decimal:2',
         'actor_admin_id' => 'integer',
     ];
 
