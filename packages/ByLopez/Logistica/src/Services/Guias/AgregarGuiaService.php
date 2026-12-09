@@ -25,9 +25,9 @@ use Webkul\User\Contracts\Admin;
  *  - quien despacha (`logistica.despachos.despachar`) o ve guias (`logistica.guias.ver`): cualquier pedido;
  *  - la asesora: los pedidos que ya puede ver (contrato AccesoGuiaPedido: propiedad comercial del pedido).
  *
- * Solo escribe el numero (y el PDF opcional, como version 1): NO crea Shipment, no mueve cantidades, inventario, recaudo ni
- * Cartera. Si la guia llego con OTRO flete, ajustarlo exige `logistica.guias.corregir` y motivo; queda en el historial y la
- * cuenta de la transportadora se recalcula con el valor nuevo.
+ * Escribe el numero, el flete (si no se fijo al despachar es OBLIGATORIO y lo escribe quien agrega la guia) y el PDF opcional
+ * como version 1: NO crea Shipment, no mueve cantidades, inventario, recaudo ni Cartera. Cambiar un flete YA fijado al despachar
+ * exige `logistica.guias.corregir` y motivo. El flete queda en el historial y la cuenta de la transportadora se recalcula.
  *
  * Idempotente: repetir con el MISMO numero devuelve lo ya registrado; otro numero sobre una guia ya registrada se rechaza
  * (para eso esta «Corregir guia», con motivo).
@@ -82,9 +82,17 @@ class AgregarGuiaService
                 }
 
                 $fleteAnterior = $guia->valor_flete === null ? null : round((float) $guia->valor_flete, 2);
-                $ajustaFlete = $flete !== null && ($fleteAnterior === null || abs($flete - $fleteAnterior) > 0.004);
+                $sinFlete = $fleteAnterior === null || $fleteAnterior <= 0;
 
-                if ($ajustaFlete) {
+                // Sin flete al despachar: llega con la guia. Es OBLIGATORIO y lo escribe quien agrega la guia (asesora incluida).
+                if ($sinFlete && $flete === null) {
+                    throw new Invalida(Invalida::FLETE_REQUERIDO_GUIA_PENDIENTE);
+                }
+
+                $ajustaFlete = $flete !== null && ($sinFlete || abs($flete - $fleteAnterior) > 0.004);
+
+                // Cambiar un flete YA registrado al despachar: solo con `guias.corregir` y motivo.
+                if ($ajustaFlete && ! $sinFlete) {
                     if (! $this->autorizacion->tienePermiso($actor, AutorizacionLogistica::PERMISO_GUIAS_CORREGIR)) {
                         throw new Invalida(Invalida::SIN_PERMISO);
                     }
@@ -105,7 +113,7 @@ class AgregarGuiaService
                     'transportadora_nueva' => $guia->transportadora_codigo,
                     'flete_anterior' => $ajustaFlete ? $fleteAnterior : null,
                     'flete_nuevo' => $ajustaFlete ? $flete : null,
-                    'motivo' => mb_substr($ajustaFlete ? $motivoFlete : trans('logistica::app.guias.agregar.motivo-historial'), 0, 500),
+                    'motivo' => mb_substr(($ajustaFlete && $motivoFlete !== '') ? $motivoFlete : trans('logistica::app.guias.agregar.motivo-historial'), 0, 500),
                     'actor_admin_id' => (int) $actor->id,
                     'actor_name_snapshot' => mb_substr((string) $actor->name, 0, 191),
                 ]);
