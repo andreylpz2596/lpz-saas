@@ -452,6 +452,24 @@ class ConsultaPedidosAsesorService
     }
 
     /**
+     * Estado de despacho de varios pedidos en una consulta (misma regla de la columna y del detalle).
+     *
+     * @param  array<int, string>  $estadosPorPedido  order_id => status del pedido
+     * @return array<int, string> order_id => no_aplica | pendiente | parcial | despachado
+     */
+    public function estadosDespacho(array $estadosPorPedido): array
+    {
+        $despachos = $this->despachosEnLote(array_map('intval', array_keys($estadosPorPedido)));
+        $salida = [];
+
+        foreach ($estadosPorPedido as $id => $estado) {
+            $salida[(int) $id] = $this->estadoDespacho((string) $estado, $despachos[(int) $id] ?? null);
+        }
+
+        return $salida;
+    }
+
+    /**
      * Unidades objetivo y despachadas por pedido (lineas padre), en UNA consulta.
      *
      * @param  list<int>  $ids
