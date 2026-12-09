@@ -65,16 +65,16 @@
         .lgm-opcion small { color: #64748b; }
         .lgm-opcion:focus-within { outline: 2px solid #2563eb; outline-offset: 1px; }
         .lgm-opcion--off { opacity: .65; cursor: not-allowed; }
-        /* E3: eleccion «ya tengo la guia» / «la genera la transportadora»: la elegida se resalta (borde y fondo, no solo color). */
-        .lgm-guia-modo { margin: 0; }
-        .lgm-guia-modo legend { margin-bottom: 4px; }
-        .lgm-opcion--sel { border-width: 2px; border-color: #2563eb; background: #eff6ff; }
-        .lgm-opcion--pendiente { border-color: #d97706; background: #fffbeb; }
-        .dark .lgm-opcion--sel { border-color: #3b82f6; background: #172554; }
-        .dark .lgm-opcion--pendiente { border-color: #d97706; background: #451a03; }
+        /* E3: casilla «la guia la genera la transportadora» (desmarcada por defecto: casi todo sale con guia de 99 Envios). */
+        .lgm-casilla { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid #e5e7eb; border-radius: 8px; cursor: pointer; }
+        .lgm-casilla input { width: 18px; height: 18px; margin-top: 2px; flex: none; accent-color: #d97706; cursor: pointer; }
+        .lgm-casilla small { display: block; font-size: 12px; color: #6b7280; }
+        .lgm-casilla--on { border-width: 2px; border-color: #d97706; background: #fffbeb; }
+        .lgm-casilla:focus-within { outline: 2px solid #2563eb; outline-offset: 1px; }
+        .dark .lgm-casilla { border-color: #374151; }
+        .dark .lgm-casilla small { color: #9ca3af; }
+        .dark .lgm-casilla--on { border-color: #d97706; background: #451a03; }
         .lgm-pasos { margin: 6px 0 0; padding-left: 20px; display: grid; gap: 4px; font-size: 13px; list-style: decimal; }
-        .lgm-paso-ok { font-weight: 700; color: #166534; }
-        .dark .lgm-paso-ok { color: #86efac; }
         .lgm-nota--ok { padding: 8px 10px; border-radius: 6px; background: #ecfdf5; color: #065f46; }
         .dark .lgm-opcion { border-color: #374151; color: #e5e7eb; }
         .dark .lgm-opcion small { color: #9ca3af; }
@@ -700,7 +700,7 @@
                                         <p v-if="errores.motivo_costo" class="lgm-error" data-logistica="error-motivo-costo"><span class="icon-information"></span>@{{ errores.motivo_costo }}</p>
                                     </div>
 
-                                    <p v-if="guiaPendiente && ! errores.valor_flete && ! errores.costo_adicional" class="lgm-nota lgm-nota--azul" data-logistica="flete-obligatorio-pendiente"><b>@{{ textos.modal['guia-pendiente-flete'] }}</b></p>
+                                    <p v-if="guiaPendiente && ! exigeCosto && ! errores.valor_flete && ! errores.costo_adicional" class="lgm-nota lgm-nota--azul" data-logistica="flete-despues-pendiente">@{{ textos.modal['guia-pendiente-flete'] }}</p>
 
                                     <p class="lgm-nota lgm-nota--cursiva" data-logistica="costo-logistico-nota">@{{ textos.modal['costo-logistico-nota'] }}</p>
                                 </div>
@@ -752,29 +752,6 @@
                                 <div class="lgm-sec" data-logistica="guia-bloque">
                                     <p class="lgm-tit"><span class="icon-clip"></span>@{{ textos.modal['sec-guia'] }}</p>
 
-                                    {{-- E3: ¿ya hay numero de guia? Si la genera la transportadora y llega despues, el paquete sale igual (guia pendiente). --}}
-                                    <fieldset v-if="! guiaInterna" class="lgm-opciones lgm-guia-modo" data-logistica="guia-modo">
-                                        <legend class="lgm-label">@{{ textos.modal['guia-modo-tit'] }}</legend>
-                                        <label class="lgm-opcion" :class="! form.guia_pendiente ? 'lgm-opcion--sel' : ''">
-                                            <input type="radio" :value="false" v-model="form.guia_pendiente" name="lgm-guia-modo" data-logistica="guia-modo-tengo">
-                                            <span><b>@{{ textos.modal['guia-modo-tengo'] }}</b><br><small>@{{ textos.modal['guia-modo-tengo-ayuda'] }}</small></span>
-                                        </label>
-                                        <label class="lgm-opcion" :class="form.guia_pendiente ? 'lgm-opcion--sel lgm-opcion--pendiente' : ''">
-                                            <input type="radio" :value="true" v-model="form.guia_pendiente" name="lgm-guia-modo" data-logistica="guia-modo-pendiente">
-                                            <span><b>@{{ textos.modal['guia-modo-pendiente'] }}</b><br><small>@{{ textos.modal['guia-modo-pendiente-ayuda'] }}</small></span>
-                                        </label>
-                                    </fieldset>
-
-                                    {{-- E3: paso a paso de la guia pendiente (que hacer ahora y que hacer cuando llegue). --}}
-                                    <div v-if="guiaPendiente" class="lgm-alerta" data-logistica="guia-pendiente-pasos">
-                                        <p class="lgm-alerta-tit"><span class="icon-information"></span>@{{ textos.modal['guia-pendiente-pasos-tit'] }}</p>
-                                        <ol class="lgm-pasos">
-                                            <li :class="costoFinal > 0 ? 'lgm-paso-ok' : ''">@{{ textos.modal['guia-pendiente-paso-1'] }}<span v-if="costoFinal > 0"> ✓ @{{ precio(costoFinal) }}</span></li>
-                                            <li>@{{ textos.modal['guia-pendiente-paso-2'] }}</li>
-                                            <li>@{{ textos.modal['guia-pendiente-paso-3'] }}</li>
-                                        </ol>
-                                    </div>
-
                                     <div v-if="! guiaPendiente" class="lgm-grid lgm-grid--2">
                                         <div :class="guiaInterna ? 'lgm-full' : ''">
                                             <label class="lgm-label">@{{ textos.modal.guia }}<template v-if="! guiaInterna"> *</template></label>
@@ -804,6 +781,22 @@
                                                 <option v-for="o in ctx.origenes" :key="o" :value="o">@{{ nombres.origenes[o] }}</option>
                                             </select>
                                         </div>
+                                    </div>
+
+                                    {{-- E3: casilla (desmarcada = ya tengo la guia). Marcada: el paquete sale y la guia + flete se agregan despues. --}}
+                                    <label v-if="! guiaInterna" class="lgm-casilla" :class="form.guia_pendiente ? 'lgm-casilla--on' : ''" data-logistica="guia-modo">
+                                        <input type="checkbox" v-model="form.guia_pendiente" data-logistica="guia-modo-pendiente">
+                                        <span><b>@{{ textos.modal['guia-modo-pendiente'] }}</b><small>@{{ textos.modal['guia-modo-pendiente-ayuda'] }}</small></span>
+                                    </label>
+
+                                    {{-- E3: paso a paso de la guia pendiente (que hacer ahora y que hacer cuando llegue). --}}
+                                    <div v-if="guiaPendiente" class="lgm-alerta" data-logistica="guia-pendiente-pasos">
+                                        <p class="lgm-alerta-tit"><span class="icon-information"></span>@{{ textos.modal['guia-pendiente-pasos-tit'] }}</p>
+                                        <ol class="lgm-pasos">
+                                            <li>@{{ textos.modal['guia-pendiente-paso-1'] }}</li>
+                                            <li>@{{ textos.modal['guia-pendiente-paso-2'] }}</li>
+                                            <li>@{{ textos.modal['guia-pendiente-paso-3'] }}</li>
+                                        </ol>
                                     </div>
 
                                     <div v-if="! guiaInterna">
@@ -863,9 +856,10 @@
                                             <span class="lag-pendiente-nivel">@{{ textosGuias.pendiente.niveles[g.pendiente_nivel] }}</span>
                                         </div>
                                         <div class="lag-pendiente-fila">
-                                            <span>@{{ textosGuias.pendiente.aviso }}</span>
+                                            <span>@{{ g.falta_flete ? textosGuias.pendiente['aviso-flete'] : textosGuias.pendiente.aviso }}</span>
                                             <button type="button" class="lag-boton-agregar" data-agregar-guia data-logistica="agregar-guia"
                                                     :data-url="urlAgregar.replace('__ID__', g.id)" :data-pedido="ctx.pedido.numero" :data-transportadora="g.transportadora"
+                                                    :data-sin-flete="g.falta_flete ? '1' : '0'"
                                                     :data-puede-flete="ctx.permisos.corregir ? '1' : '0'" :data-flete="g.valor_flete === null ? '' : g.valor_flete">
                                                 + @{{ textosGuias.agregar.boton }}
                                             </button>
@@ -1413,7 +1407,7 @@
 
                 // Transportadora con cuenta corriente: su costo real es obligatorio (lo pide tambien el servidor).
                 exigeCosto() {
-                    return !! ((this.transportadoraSel && this.transportadoraSel.liquida_cuenta_corriente) || this.guiaPendiente);
+                    return !! (this.transportadoraSel && this.transportadoraSel.liquida_cuenta_corriente);
                 },
 
                 vistaModo() {
@@ -1557,11 +1551,6 @@
 
                     if (this.pagadorCambiado && ! String(this.form.motivo_pagador || '').trim()) {
                         return { campo: 'motivo_pagador', mensaje: m['error-motivo-pagador'] };
-                    }
-
-                    // E3: con la guia pendiente el flete es obligatorio y mayor que cero (lo exige tambien el servidor).
-                    if (this.guiaPendiente && ! (this.costoFinal > 0)) {
-                        return { campo: this.tarifaSugerida !== null ? 'costo_adicional' : 'valor_flete', mensaje: m['guia-pendiente-flete'] };
                     }
 
                     if (this.exigeCosto && this.costoFinal === null) {

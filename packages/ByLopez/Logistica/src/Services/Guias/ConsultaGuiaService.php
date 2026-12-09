@@ -51,6 +51,8 @@ class ConsultaGuiaService
                 // E3/E4: despachada sin numero (la transportadora lo remite despues) y que tan urgente es agregarlo.
                 'pendiente' => $f->estado_guia === 'pendiente',
                 'pendiente_nivel' => $f->estado_guia === 'pendiente' ? NivelGuiaPendiente::de($f->created_at) : null,
+                // Sin cifras (la asesora no ve costos): la guia pendiente salio sin flete y hay que escribirlo al agregarla.
+                'falta_flete' => $f->estado_guia === 'pendiente' && ! ((float) $f->valor_flete > 0),
                 'guia_agregada_por' => $f->guia_registrada_por_name_snapshot,
                 'guia_agregada_en' => $f->guia_registrada_en,
                 'tracking' => $f->tracking,

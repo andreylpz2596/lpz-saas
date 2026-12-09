@@ -85,13 +85,36 @@ test('GP-1 despachar con la guia pendiente: el paquete sale (Shipment, inventari
         ->and((int) DB::table('product_inventories')->where('product_id', $e['item']->product_id)->sum('qty'))->toBe($inventario - 3);
 });
 
-test('GP-2 el flete es obligatorio con la guia pendiente; sin el no se crea nada', function () {
-    $e = log2_pedido(2);
+test('GP-2 el flete se escribe DESPUES: sale sin flete (aun si lo paga ByLopez) y al agregar la guia es obligatorio para cualquiera, asesora incluida', function () {
+    $asesora = log2_asesor();
+    $e = log2_pedido(1);
+    gp_atribuir((int) $e['pedido']->id, $asesora);
+    $guia = gp_despachar($e, ['valorFlete' => null]);
 
-    expect(log2_error(fn () => gp_despachar($e, ['valorFlete' => null])))->toBe(Invalida::FLETE_REQUERIDO_GUIA_PENDIENTE)
-        ->and(log2_error(fn () => gp_despachar($e, ['valorFlete' => '0'])))->toBe(Invalida::FLETE_REQUERIDO_GUIA_PENDIENTE)
-        ->and(DB::table('shipments')->where('order_id', $e['pedido']->id)->count())->toBe(0)
-        ->and(DB::table('bylopez_lg_guias')->where('order_id', $e['pedido']->id)->count())->toBe(0);
+    expect($guia->esPendiente())->toBeTrue()
+        ->and($guia->valor_flete)->toBeNull()
+        ->and(DB::table('shipments')->where('order_id', $e['pedido']->id)->count())->toBe(1);
+
+    // El flete que paga ByLopez tambien puede llegar con la guia (sin guia pendiente sigue siendo obligatorio al despachar).
+    $bylopez = gp_despachar(log2_pedido(1), ['valorFlete' => null, 'fletePagador' => 'bylopez', 'motivoPagador' => 'Lo asume ByLopez']);
+    expect($bylopez->valor_flete)->toBeNull()
+        ->and(log2_error(fn () => app(DespachoService::class)->despachar(log2_bodega(), log2_s(log2_pedido(1), ['fletePagador' => 'bylopez', 'motivoPagador' => 'Lo asume ByLopez', 'valorFlete' => null]))))->toBe(Invalida::FLETE_REQUERIDO);
+
+    // Agregar sin flete: obligatorio, no escribe nada.
+    $ruta = route('admin.ventas_asesor.pedidos.guia.agregar', ['pedido' => $e['pedido']->id, 'guia' => $guia->id]);
+    $this->actingAs($asesora, 'admin')->postJson($ruta, ['numero_guia' => 'SF-1'])
+        ->assertStatus(422)->assertJson(['codigo' => Invalida::FLETE_REQUERIDO_GUIA_PENDIENTE]);
+    expect($guia->fresh()->esPendiente())->toBeTrue();
+
+    // La asesora (sin permiso de corregir guias) escribe el primer flete: sin motivo; queda en el historial y en la cuenta.
+    $this->actingAs($asesora, 'admin')->postJson($ruta, ['numero_guia' => 'SF-1', 'valor_flete' => '11500'])
+        ->assertOk()->assertJson(['ok' => true, 'numero_guia' => 'SF-1']);
+    $hist = GuiaCorreccion::query()->where('guia_id', $guia->id)->sole();
+
+    expect((float) $guia->fresh()->valor_flete)->toBe(11500.0)
+        ->and($hist->flete_anterior)->toBeNull()
+        ->and((float) $hist->flete_nuevo)->toBe(11500.0)
+        ->and($hist->motivo)->toBe(trans('logistica::app.guias.agregar.motivo-historial'));
 });
 
 test('GP-3 una transportadora con guia interna (GI) no admite guia pendiente; el origen y el numero del cliente se ignoran', function () {
@@ -275,7 +298,7 @@ test('GP-11 Mis ventas y el detalle: la asesora ve el aviso «Guia pendiente» c
     $asesora = log2_asesor();
     $e = log2_pedido(1);
     gp_atribuir((int) $e['pedido']->id, $asesora);
-    $guia = gp_despachar($e);
+    $guia = gp_despachar($e, ['valorFlete' => null]);
     $url = route('admin.ventas_asesor.pedidos.guia.agregar', ['pedido' => $e['pedido']->id, 'guia' => $guia->id]);
 
     $lista = $this->actingAs($asesora, 'admin')->get(route('admin.ventas_asesor.pedidos.index'))->assertOk();
@@ -288,7 +311,9 @@ test('GP-11 Mis ventas y el detalle: la asesora ve el aviso «Guia pendiente» c
             ->toContain('v-logistica-agregar-guia')
             // El codigo de la ventana tambien llega (un pushOnce con id repetido lo descartaba en silencio).
             ->toContain('id="v-logistica-agregar-guia-template"')
-            // La asesora no ve costos logisticos: sin flete en el boton.
+            // Salio sin flete: la ventana se lo pide (sin cifras en el boton); no puede cambiar uno ya fijado.
+            ->toContain('data-sin-flete="1"')
+            ->toContain(trans('logistica::app.guias.pendiente.aviso-flete'))
             ->not->toContain('data-puede-flete="1"');
         // Una sola ventana por pantalla aunque varias vistas incluyan el parcial.
         expect(substr_count($html, '<v-logistica-agregar-guia'))->toBe(1);
@@ -298,5 +323,6 @@ test('GP-11 Mis ventas y el detalle: la asesora ve el aviso «Guia pendiente» c
     $ctx = $this->actingAs(log2_bodega(), 'admin')->getJson(route('admin.logistica.despachos.contexto', $e['pedido']->id))->assertOk()->json('contexto');
     $g = collect($ctx['guias'])->firstWhere('id', $guia->id);
 
-    expect($g['pendiente'])->toBeTrue()->and($g['pendiente_nivel'])->toBe('normal')->and($g['numero_guia'])->toBeNull();
+    expect($g['pendiente'])->toBeTrue()->and($g['pendiente_nivel'])->toBe('normal')->and($g['numero_guia'])->toBeNull()
+        ->and($g['falta_flete'])->toBeTrue();
 });

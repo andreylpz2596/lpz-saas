@@ -9,9 +9,9 @@ Diseño de origen: `DISENO_ENTREGA_RAPIDA_Y_GUIA_POSTERIOR.md` §6–§10. Regla
 |---|---|
 | ¿Qué guías pueden quedar pendientes? | Las que **genera la transportadora** (no 99 Envíos). Aplica a cualquier transportadora con guía externa; nunca a guía interna GI. |
 | ¿El paquete sale? | Sí: Shipment real, inventario descontado, sale de «Sin despachar». |
-| Flete | **Obligatorio** al despachar con guía pendiente (> 0). Flete y recaudo quedan fijados al despachar. |
+| Flete | Se escribe **después**, al agregar la guía: ahí es **obligatorio** (> 0) para quien la agregue, asesora incluida (Camilo, 2026-12-08). Al despachar puede quedar vacío, aun si lo paga ByLopez. El recaudo queda fijado al despachar. |
 | ¿Quién agrega la guía? | Cualquier administrador o asesora: quien despacha o ve guías (todo pedido) y la asesora en los pedidos que ve (`AccesoGuiaPedido`). |
-| ¿Flete distinto al llegar la guía? | Se ajusta en «Agregar guía» solo con `logistica.guias.corregir` y motivo; queda en el historial y la cuenta de la transportadora se recalcula. La asesora no ve ni cambia el flete. |
+| ¿Y si ya tenía flete al despachar? | Cambiarlo en «Agregar guía» exige `logistica.guias.corregir` y motivo. Siempre queda en el historial y la cuenta de la transportadora se recalcula. |
 | Aviso | Indicador «Guías pendientes» en Despachos: normal (salió hoy), seguimiento (desde el día siguiente), prioritaria (> 48 h). Sin notificaciones a nadie. |
 
 ## 2. Esquema (migración `2026_12_08_100023_guia_pendiente_en_guias`)
@@ -34,11 +34,11 @@ Diseño de origen: `DISENO_ENTREGA_RAPIDA_Y_GUIA_POSTERIOR.md` §6–§10. Regla
 
 | Pieza | Qué hace |
 |---|---|
-| `DespachoService::despachar` + `SolicitudDespacho::$guiaPendiente` | Sin número ni PDF y con el origen forzado a `directa_transportadora`. Exige flete > 0 (`FLETE_REQUERIDO_GUIA_PENDIENTE`). Con guía GI → `GUIA_PENDIENTE_NO_APLICA`. La huella de idempotencia incluye la marca. |
-| `AgregarGuiaService` | Bloquea la guía. Si ya está registrada con el mismo número devuelve lo mismo; con otro número, `GUIA_YA_REGISTRADA`. Valida patrón, número reservado GI y duplicado. Escribe el número, `estado_guia`, quién lo agregó, el historial (`incorporacion`) y `shipments.track_number`. El PDF opcional queda como versión 1. Si cambia el flete, llama a `sincronizarEnvio`. No toca Shipment, cantidades, inventario, recaudo ni Cartera. |
+| `DespachoService::despachar` + `SolicitudDespacho::$guiaPendiente` | Sin número ni PDF y con el origen forzado a `directa_transportadora`. El flete puede faltar (tampoco se exige si lo paga ByLopez: llega con la guía). Con guía GI → `GUIA_PENDIENTE_NO_APLICA`. La huella de idempotencia incluye la marca. |
+| `AgregarGuiaService` | Bloquea la guía. Si ya está registrada con el mismo número devuelve lo mismo; con otro número, `GUIA_YA_REGISTRADA`. Valida patrón, número reservado GI y duplicado. Escribe el número, `estado_guia`, quién lo agregó, el historial (`incorporacion`) y `shipments.track_number`. El PDF opcional queda como versión 1. Si la guía salió sin flete, lo exige a cualquiera (`FLETE_REQUERIDO_GUIA_PENDIENTE`), sin motivo; cambiar uno ya fijado exige `guias.corregir` y motivo. Cuando escribe flete, llama a `sincronizarEnvio`. No toca Shipment, cantidades, inventario, recaudo ni Cartera. |
 | `Guia::incorporando()` | Única ventana del modelo en la que una guía **pendiente** recibe el número (y el flete). Fuera de ella sigue siendo inmutable. |
 | `CorregirGuiaService` | Sobre una guía pendiente responde `GUIA_AUN_PENDIENTE` («primero agrega la guía»). |
-| `ConsultaGuiaService` | `pendiente`, `pendiente_nivel` y `guia_agregada_*` por guía; el historial trae `tipo` y flete. |
+| `ConsultaGuiaService` | `pendiente`, `pendiente_nivel`, `falta_flete` (sin cifras) y `guia_agregada_*` por guía; el historial trae `tipo` y flete. |
 | `ConsultaDespachoService` | Filtro `estado=guia_pendiente` e indicadores `guias_pendientes/seguimiento/prioritarias`. |
 | `NivelGuiaPendiente` | Calcula normal, seguimiento o prioritaria según la fecha local y 48 h. |
 | Rutas | `POST admin/logistica/guias/{guia}/agregar` (ACL `logistica.despachos`). `POST admin/ventas-asesor/pedidos/{pedido}/guias/{guia}/agregar` (ACL `ventas_asesor.pedidos.view_own`; la guía debe ser de ese pedido). |
@@ -47,11 +47,10 @@ No se crearon permisos ni se cambiaron los existentes.
 
 ## 4. Pantallas (paso a paso)
 
-1. **Despachar (drawer).** En «Guía y observaciones» aparece la pregunta «¿Ya tienes el número de guía?», con dos opciones grandes:
-   - «Sí, ya tengo la guía»: el flujo de siempre.
-   - «No, la genera la transportadora»: se ocultan número, origen y PDF, y aparece un recuadro amarillo con los 3 pasos. El paso del flete se marca con ✓ al escribirlo.
-   - El flete queda con asterisco. El botón dice «Despachar con guía pendiente».
-   - Sin flete no se envía: lleva al campo con el aviso al lado.
+1. **Despachar (drawer).** Bajo el número de guía hay una casilla, **desmarcada por defecto** (casi todo sale con guía de 99 Envíos): «La guía la genera la transportadora (llega después)».
+   - Desmarcada: el flujo de siempre.
+   - Marcada: se ocultan número, origen y PDF, y aparece un recuadro amarillo con los 3 pasos (despachar; cuando llegue, «Agregar guía»; escribir número y flete).
+   - El flete puede quedar vacío; una nota azul lo explica. El botón dice «Despachar con guía pendiente».
 2. **Despachos.**
    - Cuarta tarjeta «Guías pendientes»: amarilla si hay alguna, roja si alguna pasa de 48 h. Un clic abre el filtro «Con guía pendiente».
    - En cada pedido, el aviso «Guía pendiente · transportadora», con su nivel y el botón «+ Agregar guía».
@@ -59,7 +58,8 @@ No se crearon permisos ni se cambiaron los existentes.
 4. **Mis ventas y el detalle del pedido (asesora).** El mismo aviso, con su propio botón.
 5. **Ventana «Agregar guía».** Una sola por pantalla, montada en `body`.
    - Número grande con el cursor ya puesto y PDF opcional.
-   - Flete solo para quien puede ajustarlo.
+   - Si salió sin flete: campo «Flete que cobró la transportadora», obligatorio para todos (asesora incluida). Si ya tenía flete: solo quien puede corregir guías lo ve y lo cambia con motivo.
+   - El aviso dice «Falta agregar la guía y el flete…» cuando falta el flete.
    - Errores junto al campo; se borran al corregir.
    - Pantalla de éxito «¡Guía agregada!» con un botón «Listo», que recarga la página.
 6. Textos de Cuentas, Cartera y WhatsApp: si no hay número muestran «Guía pendiente» o lo omiten.
@@ -71,7 +71,7 @@ No se crearon permisos ni se cambiaron los existentes.
 | Prueba | Qué verifica |
 |---|---|
 | GP-1 | El despacho pendiente crea Shipment, descuenta inventario y fija flete y recaudo. |
-| GP-2 | Flete obligatorio. |
+| GP-2 | Sale sin flete (también si lo paga ByLopez); al agregar, el flete es obligatorio y la asesora lo escribe sin motivo; historial. |
 | GP-3 | Con guía GI no aplica; un origen de 99 Envíos enviado por el formulario se ignora. |
 | GP-4 | Idempotencia y CHECK de la base. |
 | GP-5 | Agregar la guía no toca nada más; reintento, otro número, duplicado, GI y vacío. |

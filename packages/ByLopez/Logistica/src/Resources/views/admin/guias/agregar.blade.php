@@ -6,6 +6,7 @@
       data-url             endpoint POST (Logistica o la puerta de Ventas Asesor)
       data-pedido          numero visible del pedido (#…)
       data-transportadora  nombre de la transportadora
+      data-sin-flete       "1" si salio sin flete: se pide como OBLIGATORIO a quien agrega la guia (asesora incluida)
       data-flete           flete registrado al despachar (solo si quien abre puede ajustarlo)
       data-puede-flete     "1" si puede ajustar el flete (permiso de corregir guias)
 
@@ -134,8 +135,16 @@
                             <p v-if="errores.archivo" class="lag-error" data-agregar-guia-error="archivo">@{{ errores.archivo }}</p>
                         </div>
 
-                        {{-- Flete: solo quien puede ajustarlo lo ve (la asesora no ve costos logisticos). --}}
-                        <div v-if="datos.puedeFlete" class="lag-flete" data-agregar-guia-flete>
+                        {{-- Salio SIN flete: lo escribe quien agrega la guia (cualquiera, asesora incluida). Obligatorio. --}}
+                        <div v-if="datos.sinFlete" data-agregar-guia-flete-requerido>
+                            <label class="lag-label" for="lag-flete-req">@{{ textos['flete-requerido-l'] }} *</label>
+                            <input id="lag-flete-req" type="text" inputmode="numeric" v-model="flete" data-agregar-guia-flete-nuevo class="lag-input" :class="errores.flete ? 'lag-input--error' : ''" placeholder="$ 0">
+                            <p v-if="errores.flete" class="lag-error" data-agregar-guia-error="flete">@{{ errores.flete }}</p>
+                            <p v-else class="lag-ayuda">@{{ textos['flete-requerido-ayuda'] }}</p>
+                        </div>
+
+                        {{-- Ya tenia flete al despachar: solo quien puede corregir guias lo ve y lo cambia (con motivo). --}}
+                        <div v-else-if="datos.puedeFlete" class="lag-flete" data-agregar-guia-flete>
                             <div class="lag-par"><span>@{{ textos.flete }}</span><b>@{{ datos.flete !== null ? precio(datos.flete) : '—' }}</b></div>
                             <label class="lag-check"><input type="checkbox" v-model="cambiarFlete" data-agregar-guia-cambiar-flete> @{{ textos['flete-cambiar'] }}</label>
                             <template v-if="cambiarFlete">
@@ -207,6 +216,7 @@
                         transportadora: d.transportadora || '',
                         flete: d.flete !== undefined && d.flete !== '' ? parseFloat(d.flete) : null,
                         puedeFlete: d.puedeFlete === '1',
+                        sinFlete: d.sinFlete === '1',
                     };
                     Object.assign(this, { numero: '', archivo: null, cambiarFlete: false, flete: '', motivo: '', enviando: false, error: null, errores: {}, exito: null });
                     this.abierta = true;
@@ -245,7 +255,11 @@
                         errores.numero = this.textos['numero-requerido'];
                     }
 
-                    if (this.cambiarFlete) {
+                    if (this.datos.sinFlete) {
+                        if (! (parseFloat(this.limpiarMonto(this.flete)) > 0)) {
+                            errores.flete = this.textos['flete-requerido'];
+                        }
+                    } else if (this.cambiarFlete) {
                         if (! (parseFloat(this.limpiarMonto(this.flete)) > 0)) {
                             errores.flete = this.textos['flete-nuevo'];
                         }
@@ -280,7 +294,9 @@
                         datos.append('archivo', this.archivo);
                     }
 
-                    if (this.cambiarFlete) {
+                    if (this.datos.sinFlete) {
+                        datos.append('valor_flete', this.limpiarMonto(this.flete));
+                    } else if (this.cambiarFlete) {
                         datos.append('valor_flete', this.limpiarMonto(this.flete));
                         datos.append('motivo_flete', this.motivo.trim());
                     }
@@ -297,7 +313,7 @@
                     const mensaje = d.mensaje || (d.errors ? Object.values(d.errors)[0][0] : null) || this.textos['error-red'];
                     const campo = {
                         guia_requerida: 'numero', guia_duplicada: 'numero', guia_reservada: 'numero', datos_invalidos: 'numero', guia_ya_registrada: 'numero',
-                        flete_invalido: 'flete', motivo_requerido: 'motivo',
+                        flete_invalido: 'flete', flete_requerido_guia_pendiente: 'flete', motivo_requerido: 'motivo',
                         archivo_invalido: 'archivo', archivo_no_pdf: 'archivo', archivo_muy_grande: 'archivo', archivo_limite_servidor: 'archivo',
                     }[d.codigo];
 
