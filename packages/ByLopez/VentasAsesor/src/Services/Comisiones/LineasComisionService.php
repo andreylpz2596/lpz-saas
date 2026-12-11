@@ -113,6 +113,9 @@ class LineasComisionService
         $vivas = $this->asegurar($orderId);
         $items = DB::table('order_items')->where('order_id', $orderId)->get(['id', 'parent_id', 'qty_canceled'])->keyBy('id');
         $noEntregadas = $this->noEntregadas($orderId, $items);
+        // POSVENTA: unidades que el cliente devolvio DESPUES de recibirlas y Bodega ya recibio. Salen del libro igual que las no
+        // entregadas (mismo tipo de movimiento: «unidad que ya no computa»), pero NUNCA se solapan con una cancelacion (ya salieron).
+        $devueltasPosventa = $this->devueltasPosventa($orderId, $items);
         // Bagisto guarda el envio en el item PADRE (la variante solo actualiza qty_shipped): se cuenta una sola vez.
         $despachadas = DB::table('shipment_items as si')->join('shipments as s', 's.id', '=', 'si.shipment_id')
             ->where('s.order_id', $orderId)->whereIn('si.order_item_id', $vivas->pluck('order_item_id')->all() ?: [0])
@@ -127,7 +130,7 @@ class LineasComisionService
             $solape = max(0, min($retornada, $cancelada - $sinDespachar));
 
             $this->ajustarHasta($linea, UmbralMovimiento::CANCELACION, $cancelada);
-            $this->ajustarHasta($linea, UmbralMovimiento::NO_ENTREGADA, $retornada - $solape);
+            $this->ajustarHasta($linea, UmbralMovimiento::NO_ENTREGADA, $retornada - $solape + (int) ($devueltasPosventa[$linea->order_item_id] ?? 0));
         }
 
         return $vivas;
@@ -212,6 +215,34 @@ class LineasComisionService
         foreach (DB::table('bylopez_lg_retorno_items as ri')->join('bylopez_lg_retornos as r', 'r.id', '=', 'ri.retorno_id')
             ->where('r.order_id', $orderId)->where('r.estado', 'confirmado')
             ->groupBy('ri.order_item_id')->selectRaw('ri.order_item_id, SUM(ri.cantidad) AS u')->get() as $f) {
+            $id = (int) $f->order_item_id;
+            $padre = $items->get($id)?->parent_id;
+            $clave = $padre === null ? $id : (int) $padre;
+            $porItem[$clave] = ($porItem[$clave] ?? 0) + (int) $f->u;
+        }
+
+        return $porItem;
+    }
+
+    /**
+     * Unidades devueltas por posventa y RECIBIDAS en bodega (posventa recibida o completada, no anulada) por item padre.
+     * Sin la migracion de posventa no hay nada que restar.
+     *
+     * @return array<int, int>
+     */
+    protected function devueltasPosventa(int $orderId, Collection $items): array
+    {
+        static $existe = null;
+
+        if (! ($existe ??= \Illuminate\Support\Facades\Schema::hasTable('bylopez_lg_posventa_lineas'))) {
+            return [];
+        }
+
+        $porItem = [];
+
+        foreach (DB::table('bylopez_lg_posventa_lineas as l')->join('bylopez_lg_posventas as p', 'p.id', '=', 'l.posventa_id')
+            ->where('l.order_id', $orderId)->whereIn('p.estado', ['recibida', 'completada'])->whereNotNull('l.recibidas')
+            ->groupBy('l.order_item_id')->selectRaw('l.order_item_id, SUM(l.recibidas) AS u')->get() as $f) {
             $id = (int) $f->order_item_id;
             $padre = $items->get($id)?->parent_id;
             $clave = $padre === null ? $id : (int) $padre;

@@ -81,6 +81,18 @@ class AutorizacionLogistica
     /** Registrar ajustes, costos de devolucion y resolver envios «Requiere revision» (ADMIN). Nunca se edita un saldo. */
     public const PERMISO_CUENTAS_AJUSTAR = 'logistica.cuentas.ajustar';
 
+    /** Posventa: ver el historial (Bodega, administracion y quien consulta). */
+    public const PERMISO_POSVENTA = 'logistica.posventa';
+
+    /** Registrar y recibir devoluciones y cambios dentro de las reglas (Bodega y administracion). */
+    public const PERMISO_POSVENTA_REGISTRAR = 'logistica.posventa.registrar';
+
+    /** Aprobar o rechazar excepciones (fuera de plazo, garantia, retracto, error de despacho) y regularizar lo fiscal: ADMIN. */
+    public const PERMISO_POSVENTA_APROBAR = 'logistica.posventa.aprobar';
+
+    /** Anular una posventa con motivo, solo si nada consumio su efecto: ADMIN. */
+    public const PERMISO_POSVENTA_ANULAR = 'logistica.posventa.anular';
+
     public function tienePermiso(?Admin $admin, string $permiso): bool
     {
         $rol = $admin?->role;

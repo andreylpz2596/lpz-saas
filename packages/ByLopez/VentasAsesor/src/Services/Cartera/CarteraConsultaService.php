@@ -70,10 +70,15 @@ class CarteraConsultaService
      * (`LOCK IN SHARE MODE`), que siempre lee lo ultimo confirmado, sin depender de que no haya lecturas anteriores ni
      * cambiar el aislamiento global. Fuera de una transaccion no aporta nada: las pantallas usan el valor por defecto.
      *
+     * POSVENTA (vista previa): `$devolucionSimulada` suma a lo devuelto de cada pedido un valor HIPOTETICO (order_id => [valor, unidades])
+     * y devuelve la composicion que Cartera tendria si esa devolucion se recibiera. Es la MISMA formula (`componer`): nunca un
+     * calculo paralelo. Solo lectura: no escribe nada. Sin este argumento el comportamiento es identico al de siempre.
+     *
      * @param  list<int|string>  $orderIds
+     * @param  array<int, array{valor: float, unidades: int}>  $devolucionSimulada
      * @return array<int, SaldoPedido> indexado por order_id
      */
-    public function saldosDePedidos(array $orderIds, bool $lecturaActual = false): array
+    public function saldosDePedidos(array $orderIds, bool $lecturaActual = false, array $devolucionSimulada = []): array
     {
         $ids = array_values(array_unique(array_map('intval', $orderIds)));
 
@@ -132,6 +137,14 @@ class CarteraConsultaService
 
         // C5: lo devuelto y RECIBIDO en bodega. Se deriva de las recepciones confirmadas (una consulta agrupada por lote).
         $devuelto = $this->devueltoDePedidos($ids, $lecturaActual);
+
+        foreach ($devolucionSimulada as $orderId => $extra) {
+            $devuelto[(int) $orderId] = [
+                'valor' => round((float) ($devuelto[(int) $orderId]['valor'] ?? 0) + (float) $extra['valor'], 2),
+                'unidades' => (int) ($devuelto[(int) $orderId]['unidades'] ?? 0) + (int) $extra['unidades'],
+            ];
+        }
+
         // Cancelacion del pendiente de despacho (Logistica): su valor tambien deja de exigirse, identificado aparte de lo devuelto.
         $cancelado = $this->canceladoDePedidos($ids, $lecturaActual);
 
@@ -324,6 +337,44 @@ class CarteraConsultaService
             ->groupBy('r.order_id')
             ->selectRaw('r.order_id, SUM(i.valor_devuelto) AS valor, SUM(i.recibidas) AS unidades')
             ->get() as $fila) {
+            $salida[(int) $fila->order_id] = ['valor' => round((float) $fila->valor, 2), 'unidades' => (int) $fila->unidades];
+        }
+
+        // POSVENTA: lo que el cliente regreso DESPUES de recibir la mercancia y Bodega ya recibio. Es otra FUENTE del mismo concepto
+        // («devuelto»), con unidades que NUNCA estan en una recepcion C5 (las de C5 son unidades no entregadas): no se cuenta dos veces.
+        foreach ($this->devueltoPorPosventa($ids, $lecturaActual) as $orderId => $d) {
+            $salida[$orderId] = [
+                'valor' => round(($salida[$orderId]['valor'] ?? 0.0) + $d['valor'], 2),
+                'unidades' => ($salida[$orderId]['unidades'] ?? 0) + $d['unidades'],
+            ];
+        }
+
+        return $salida;
+    }
+
+    /**
+     * Valor y unidades RECIBIDOS por posventa (devolucion o cambio ya recibido en bodega y no anulado) por pedido de origen.
+     * Sin la migracion de posventa no hay nada que sumar.
+     *
+     * @param  list<int>  $ids
+     * @return array<int, array{valor: float, unidades: int}>
+     */
+    private function devueltoPorPosventa(array $ids, bool $lecturaActual = false): array
+    {
+        static $existe = null;
+
+        if (! ($existe ??= Schema::hasTable('bylopez_lg_posventa_lineas'))) {
+            return [];
+        }
+
+        $consulta = DB::table('bylopez_lg_posventa_lineas as l')
+            ->join('bylopez_lg_posventas as p', 'p.id', '=', 'l.posventa_id')
+            ->whereIn('l.order_id', $ids)->whereIn('p.estado', ['recibida', 'completada'])->whereNotNull('l.valor_devuelto');
+
+        $salida = [];
+
+        foreach (($lecturaActual ? $consulta->sharedLock() : $consulta)->groupBy('l.order_id')
+            ->selectRaw('l.order_id, SUM(l.valor_devuelto) AS valor, SUM(l.recibidas) AS unidades')->get() as $fila) {
             $salida[(int) $fila->order_id] = ['valor' => round((float) $fila->valor, 2), 'unidades' => (int) $fila->unidades];
         }
 

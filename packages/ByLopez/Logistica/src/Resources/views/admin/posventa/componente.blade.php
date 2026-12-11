@@ -1,0 +1,546 @@
+{{--
+    POSVENTA · asistente de 4 pasos y detalle, en un solo drawer. Capa de presentacion: cada guardado llama al servicio de dominio (el
+    servidor vuelve a validar permisos, plazo, cantidades, stock e idempotencia). Los botones de la pagina son `data-pv-nueva` y
+    `data-pv-ver="ID"`; sin JavaScript la pagina sigue mostrando el historial.
+--}}
+<v-posventa
+    url-clientes="{{ route('admin.logistica.posventa.clientes') }}"
+    url-devolvibles="{{ route('admin.logistica.posventa.devolvibles', ['cliente' => '__ID__']) }}"
+    url-variantes="{{ route('admin.logistica.posventa.variantes', ['cliente' => '__ID__']) }}"
+    url-previsualizar="{{ route('admin.logistica.posventa.previsualizar') }}"
+    url-guardar="{{ route('admin.logistica.posventa.guardar') }}"
+    url-detalle="{{ route('admin.logistica.posventa.detalle', ['posventa' => '__ID__']) }}"
+    url-recibir="{{ route('admin.logistica.posventa.recibir', ['posventa' => '__ID__']) }}"
+    url-completar="{{ route('admin.logistica.posventa.completar', ['posventa' => '__ID__']) }}"
+    url-aprobar="{{ route('admin.logistica.posventa.aprobar', ['posventa' => '__ID__']) }}"
+    url-rechazar="{{ route('admin.logistica.posventa.rechazar', ['posventa' => '__ID__']) }}"
+    url-anular="{{ route('admin.logistica.posventa.anular', ['posventa' => '__ID__']) }}"
+    url-fiscal="{{ route('admin.logistica.posventa.fiscal', ['posventa' => '__ID__']) }}"
+    :textos='@json(trans("logistica::posventa"))'
+    :permisos='@json($permisos)'
+    :defectos='@json($motivosDefecto)'
+    :medios='@json($medios)'
+    :plazo="{{ (int) $plazo }}"
+></v-posventa>
+
+@pushOnce('scripts')
+    <script type="text/x-template" id="v-posventa-template">
+        <div>
+            <x-admin::drawer ref="drawer" width="760px" @close="alCerrar">
+                <x-slot:header>
+                    <p class="text-lg font-bold text-gray-900 dark:text-white" data-pv="titulo">@{{ modo === 'ver' ? (detalle ? 'Posventa #' + detalle.id : textos.acc.cargando) : textos.nueva }}</p>
+                </x-slot:header>
+
+                <x-slot:content>
+                    <div class="pv-pila" data-pv="contenido">
+                        {{-- ============================ RESULTADO ============================ --}}
+                        <template v-if="resultado">
+                            <div class="pv-aviso info" data-pv="resultado">@{{ resultado.mensaje }}</div>
+                            <div class="pv-sec">
+                                <div class="pv-kv"><span>#@{{ resultado.posventa.id }} · @{{ textos.tipo[resultado.posventa.tipo] }}</span><b>@{{ textos.estado[resultado.posventa.estado] }}</b></div>
+                                <template v-if="resultado.cambio">
+                                    <div class="pv-kv"><span>@{{ textos.p4.valor_nuevas }}</span><b>@{{ mon(resultado.cambio.total_cambio) }}</b></div>
+                                    <div class="pv-kv"><span>@{{ textos.p4.credito_aplicado }}</span><b>@{{ mon(resultado.cambio.credito_aplicado) }}</b></div>
+                                    <div class="pv-kv"><span>@{{ textos.p4.saldo_pendiente }}</span><b>@{{ mon(resultado.cambio.saldo_pendiente) }}</b></div>
+                                </template>
+                            </div>
+                            <div class="pv-barra"><button type="button" class="lg-btn" @click="nueva">@{{ textos.nueva }}</button><button type="button" class="lg-btn lg-btn--ok" @click="cerrarYRecargar">@{{ textos.acc.cerrar }}</button></div>
+                        </template>
+
+                        {{-- ============================ ASISTENTE ============================ --}}
+                        <template v-else-if="modo === 'nueva'">
+                            <ol class="pv-pasos" data-pv="pasos">
+                                <li v-for="(n, i) in pasos" :key="n" :class="{ activo: n === paso, hecho: pasos.indexOf(paso) > i }">@{{ i + 1 }}. @{{ textos.paso[n] }}</li>
+                            </ol>
+
+                            {{-- ---- PASO 1: cliente y prenda ---- --}}
+                            <section v-if="paso === 1" class="pv-pila" data-pv="paso-1">
+                                <div v-if="! cliente" class="pv-sec">
+                                    <input type="search" class="lg-input" style="min-height: 46px; font-size: 15px" v-model="q" :placeholder="textos.p1.buscar" @input="buscarClientes" data-pv="buscar-cliente" autocomplete="off">
+                                    <p v-if="buscando" class="lg-sub mt-2">@{{ textos.acc.cargando }}</p>
+                                    <p v-else-if="q.length >= 2 && ! clientes.length" class="lg-sub mt-2">@{{ textos.p1.sin_clientes }}</p>
+                                    <button v-for="c in clientes" :key="c.id" type="button" class="pv-fila" style="width: 100%; text-align: left; background: none; border-left: 0; border-right: 0; border-bottom: 0; cursor: pointer" @click="elegirCliente(c)" :data-cliente="c.id">
+                                        <span class="pv-cuerpo"><span class="pv-nombre">@{{ c.nombre }}</span><span class="pv-meta" style="display: block">@{{ c.telefono || '—' }} · @{{ c.email || '' }}</span></span>
+                                    </button>
+                                </div>
+
+                                <template v-else>
+                                    <div class="pv-sec">
+                                        <div class="flex items-center justify-between gap-2"><div><span class="pv-nombre">@{{ cliente.nombre }}</span><span class="pv-meta" style="display: block">@{{ cliente.telefono }}</span></div><button type="button" class="lg-btn" @click="cambiarCliente">@{{ textos.p1.cambiar_cliente }}</button></div>
+                                    </div>
+
+                                    <div class="pv-sec">
+                                        <h4>@{{ textos.p1.prendas }}</h4>
+                                        <input type="search" class="lg-input" v-model="filtro" :placeholder="textos.p1.filtrar" @input="cargarDevolvibles" autocomplete="off">
+                                        <p v-if="cargandoLineas" class="lg-sub mt-2">@{{ textos.acc.cargando }}</p>
+                                        <p v-else-if="! lineas.length" class="lg-sub mt-2" data-pv="sin-lineas">@{{ textos.p1.sin_lineas }}</p>
+
+                                        <div v-for="(l, i) in lineas" :key="l.order_item_id" class="pv-fila" :class="{ sel: seleccion[l.order_item_id] }" :data-linea="l.order_item_id">
+                                            <input type="checkbox" class="pv-check" :checked="!! seleccion[l.order_item_id]" @change="alternar(l)" :aria-label="l.nombre">
+                                            <div class="pv-cuerpo">
+                                                <p class="pv-nombre">@{{ l.nombre }}</p>
+                                                <p class="pv-meta">@{{ l.sku }} · @{{ l.pedido }} · @{{ textos.p1.entregado_el }} @{{ l.fecha_entrega }}</p>
+                                                <p class="pv-meta">
+                                                    <span class="lg-pill" :class="l.dentro_de_plazo ? 'lg-pill--verde' : 'lg-pill--amarillo'">@{{ l.dentro_de_plazo ? textos.p1.dentro_plazo : textos.p1.fuera_plazo }}</span>
+                                                    · @{{ textos.p1.precio_hist }} @{{ mon(l.valor_unitario) }} · <b>@{{ l.devolvible }}</b> @{{ textos.p1.devolvible }}
+                                                    <span v-if="i === 0 && lineas.length > 1" class="lg-pill lg-pill--azul">@{{ textos.p1.sugerido }}</span>
+                                                </p>
+                                            </div>
+                                            <div v-if="seleccion[l.order_item_id]" class="pv-paso">
+                                                <button type="button" @click="cambiarCantidad(l, -1)" :disabled="seleccion[l.order_item_id] <= 1">−</button>
+                                                <input type="number" inputmode="numeric" min="1" :max="l.devolvible" :value="seleccion[l.order_item_id]" @change="fijarCantidad(l, $event.target.value)">
+                                                <button type="button" @click="cambiarCantidad(l, 1)" :disabled="seleccion[l.order_item_id] >= l.devolvible">+</button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </template>
+                            </section>
+
+                            {{-- ---- PASO 2: que hace ---- --}}
+                            <section v-else-if="paso === 2" class="pv-pila" data-pv="paso-2">
+                                <div class="pv-sec">
+                                    <h4>@{{ textos.p2.que_hace }}</h4>
+                                    <div class="pv-opciones">
+                                        <button type="button" class="pv-opcion" :class="{ on: tipo === 'devolucion' }" @click="fijarTipo('devolucion')" data-tipo="devolucion">@{{ textos.p2.devolver }}</button>
+                                        <button type="button" class="pv-opcion" :class="{ on: tipo === 'cambio' }" @click="fijarTipo('cambio')" data-tipo="cambio">@{{ textos.p2.cambiar }}</button>
+                                    </div>
+                                </div>
+
+                                <div class="pv-sec">
+                                    <label class="lg-caption" for="pv-cat">@{{ textos.p2.categoria }}</label>
+                                    <select id="pv-cat" class="lg-input" style="min-height: 44px" v-model="categoria">
+                                        <option v-for="c in categoriasDisponibles" :key="c" :value="c">@{{ textos.categoria[c] }}</option>
+                                    </select>
+                                    <p v-if="fueraDePlazoLocal && categoriaSujeta" class="pv-aviso mt-2">@{{ textos.p1.fuera_plazo }} · @{{ textos.p4.requiere_aprobacion }}</p>
+
+                                    <label class="lg-caption mt-3" style="display: block" for="pv-motivo">@{{ textos.p2.motivo }}</label>
+                                    <textarea id="pv-motivo" class="pv-area" v-model="motivo" maxlength="500" :placeholder="textos.p2.motivo_ph" data-pv="motivo"></textarea>
+                                </div>
+
+                                <div class="pv-sec">
+                                    <h4>@{{ textos.p2.canal }}</h4>
+                                    <div class="pv-opciones">
+                                        <button type="button" class="pv-opcion" :class="{ on: canal === 'mostrador' }" @click="canal = 'mostrador'" data-canal="mostrador">@{{ textos.p2.mostrador }}</button>
+                                        <button type="button" class="pv-opcion" :class="{ on: canal === 'envio' }" @click="canal = 'envio'" data-canal="envio">@{{ textos.p2.envio }}</button>
+                                    </div>
+                                    <p v-if="canal === 'envio'" class="lg-sub mt-2">@{{ textos.p2.envio_nota }}</p>
+                                </div>
+
+                                <div v-if="canal === 'mostrador'" class="pv-sec">
+                                    <h4>@{{ textos.p2.estado_fisico }}</h4>
+                                    <div v-for="s in seleccionadas" :key="s.l.order_item_id" class="pv-fila">
+                                        <div class="pv-cuerpo">
+                                            <p class="pv-nombre">@{{ s.l.nombre }} · @{{ s.cantidad }} u.</p>
+                                            <div class="pv-dos mt-2">
+                                                <div><label class="lg-caption">@{{ textos.p2.defectuosa }}</label>
+                                                    <div class="pv-paso"><button type="button" @click="cambiarNovedad(s, -1)" :disabled="(fisico[s.l.order_item_id].novedad || 0) <= 0">−</button><input type="number" readonly :value="fisico[s.l.order_item_id].novedad || 0"><button type="button" @click="cambiarNovedad(s, 1)" :disabled="(fisico[s.l.order_item_id].novedad || 0) >= s.cantidad">+</button></div>
+                                                </div>
+                                                <div v-if="(fisico[s.l.order_item_id].novedad || 0) > 0">
+                                                    <label class="lg-caption">@{{ textos.p2.motivo_defecto }}</label>
+                                                    <select class="lg-input" style="min-height: 44px" v-model="fisico[s.l.order_item_id].motivo_codigo"><option value="">—</option><option v-for="d in defectos" :key="d.codigo" :value="d.codigo">@{{ d.nombre }}</option></select>
+                                                </div>
+                                            </div>
+                                            <p class="pv-meta mt-1">@{{ textos.p2.apta }}: @{{ s.cantidad - (fisico[s.l.order_item_id].novedad || 0) }} · @{{ textos.p2.defectuosa }}: @{{ fisico[s.l.order_item_id].novedad || 0 }}</p>
+                                        </div>
+                                    </div>
+                                </div>
+                            </section>
+
+                            {{-- ---- PASO 3: prenda nueva (solo cambio) ---- --}}
+                            <section v-else-if="paso === 3" class="pv-pila" data-pv="paso-3">
+                                <div class="pv-sec">
+                                    <h4>@{{ textos.p3.atajos }}</h4>
+                                    <div class="pv-chips">
+                                        <button type="button" class="pv-chip" :class="{ on: atajo === 'talla' }" @click="atajoTalla" data-atajo="talla">@{{ textos.p3.otra_talla }}</button>
+                                        <button type="button" class="pv-chip" :class="{ on: atajo === 'color' }" @click="atajoColor" data-atajo="color">@{{ textos.p3.mismo_color }}</button>
+                                        <button type="button" class="pv-chip" :class="{ on: atajo === 'otro' }" @click="atajo = 'otro'" data-atajo="otro">@{{ textos.p3.otro_color }}</button>
+                                    </div>
+                                    <input type="search" class="lg-input mt-2" style="min-height: 44px" v-model="busqueda" :placeholder="textos.p3.buscar" @input="buscarVariantes" data-pv="buscar-variante" autocomplete="off">
+                                </div>
+
+                                <div class="pv-sec">
+                                    <p v-if="cargandoVar" class="lg-sub">@{{ textos.acc.cargando }}</p>
+                                    <p v-else-if="! variantes.length" class="lg-sub">@{{ textos.p3.sin_resultados }}</p>
+                                    <div v-for="v in variantes" :key="v.product_id" class="pv-fila" :class="{ sel: salidas[v.product_id] }" :data-variante="v.product_id">
+                                        <div class="pv-cuerpo">
+                                            <p class="pv-nombre">@{{ v.nombre }}</p>
+                                            <p class="pv-meta">@{{ v.sku }} · @{{ Object.values(v.opciones || {}).join(' · ') }}</p>
+                                            <p class="pv-meta">
+                                                @{{ textos.p3.precio }}: <b>@{{ mon(v.precio_unitario) }}</b>
+                                                · <span :style="{ color: v.stock_vendible > 0 ? '#166534' : '#9f1239', fontWeight: 700 }">@{{ v.stock_vendible }} @{{ textos.p3.stock }}</span>
+                                                · @{{ textos.p3.diferencia }}: <b>@{{ mon(v.precio_unitario - valorUnitarioDevuelto) }}</b> c/u
+                                            </p>
+                                        </div>
+                                        <div v-if="salidas[v.product_id]" class="pv-paso">
+                                            <button type="button" @click="cambiarSalida(v, -1)">−</button>
+                                            <input type="number" inputmode="numeric" min="1" :value="salidas[v.product_id]" @change="fijarSalida(v, $event.target.value)">
+                                            <button type="button" @click="cambiarSalida(v, 1)" :disabled="salidas[v.product_id] >= v.stock_vendible">+</button>
+                                        </div>
+                                        <button v-if="salidas[v.product_id]" type="button" class="lg-btn" @click="quitarSalida(v)">@{{ textos.p3.quitar }}</button>
+                                        <button v-else type="button" class="lg-btn lg-btn--ok" style="min-height: 44px" :disabled="v.stock_vendible < 1" @click="elegirSalida(v)">@{{ v.stock_vendible < 1 ? textos.p3.sin_stock : textos.p3.elegida }}</button>
+                                    </div>
+                                </div>
+                            </section>
+
+                            {{-- ---- PASO 4: confirmar ---- --}}
+                            <section v-else-if="paso === 4" class="pv-pila" data-pv="paso-4">
+                                <p v-if="calculando" class="lg-sub">@{{ textos.p4.calculando }}</p>
+                                <div v-if="errorPrev" class="pv-aviso error" data-pv="error-previsualizar">@{{ errorPrev }}</div>
+
+                                <template v-if="vista && ! calculando">
+                                    <div class="pv-dos">
+                                        <div class="pv-sec" data-pv="inventario">
+                                            <h4>@{{ textos.p4.inventario }}</h4>
+                                            <p class="lg-caption">@{{ textos.p4.entra }}</p>
+                                            <div v-for="e in vista.inventario.entra" :key="'e' + e.order_item_id" class="pv-kv"><span>@{{ e.cantidad }} × @{{ e.sku }}<span class="pv-meta" style="display: block">@{{ textos.p4.condicion_apta }}</span></span><b>@{{ e.pedido }}</b></div>
+                                            <template v-if="vista.inventario.sale.length">
+                                                <p class="lg-caption mt-2">@{{ textos.p4.sale }}</p>
+                                                <div v-for="s in vista.inventario.sale" :key="'s' + s.product_id" class="pv-kv"><span>@{{ s.cantidad }} × @{{ s.sku }}<span class="pv-meta" style="display: block">@{{ s.stock_vendible }} @{{ textos.p3.stock }}</span></span><b>@{{ mon(s.valor) }}</b></div>
+                                            </template>
+                                        </div>
+
+                                        <div class="pv-sec" data-pv="financiero">
+                                            <h4>@{{ textos.p4.financiero }}</h4>
+                                            <div class="pv-kv"><span>@{{ textos.p4.valor_devuelto }}</span><b>@{{ mon(vista.financiero.valor_historico_devuelto) }}</b></div>
+                                            <template v-for="o in vista.financiero.pedidos_origen" :key="o.order_id">
+                                                <div class="pv-kv"><span>@{{ textos.p4.pagos }} · @{{ o.pedido }}</span><b>@{{ mon(o.pagos_confirmados) }}</b></div>
+                                                <div class="pv-kv"><span>@{{ textos.p4.saldo_antes }}</span><b>@{{ mon(o.saldo_antes) }}</b></div>
+                                                <div class="pv-kv"><span>@{{ textos.p4.saldo_despues }}</span><b>@{{ mon(o.saldo_despues) }}</b></div>
+                                            </template>
+                                            <div class="pv-kv"><span>@{{ textos.p4.credito_real }}</span><b data-pv="credito-real">@{{ mon(vista.financiero.credito_real_generado) }}</b></div>
+                                            <template v-if="tipo === 'cambio'">
+                                                <div class="pv-kv"><span>@{{ textos.p4.valor_nuevas }}</span><b>@{{ mon(vista.financiero.valor_prendas_nuevas) }}</b></div>
+                                                <div class="pv-kv"><span>@{{ textos.p4.credito_aplicado }}</span><b>@{{ mon(vista.financiero.credito_aplicable) }}</b></div>
+                                                <div class="pv-kv"><span>@{{ textos.p4.flete }}</span><b>@{{ mon(vista.financiero.flete_adicional) }}</b></div>
+                                                <div class="pv-kv fuerte"><span>@{{ textos.p4.cobrar_ahora }}</span><b data-pv="saldo-cambio">@{{ mon(vista.financiero.saldo_pendiente_cambio) }}</b></div>
+                                                <div class="pv-kv"><span>@{{ textos.p4.diferencia }}</span><b>@{{ mon(vista.financiero.diferencia_comercial) }}</b></div>
+                                                <p class="pv-meta">@{{ textos.p4.diferencia_ayuda }}</p>
+                                                <div v-if="vista.financiero.credito_sobrante > 0" class="pv-kv"><span>@{{ textos.p4.credito_sobrante }}</span><b>@{{ mon(vista.financiero.credito_sobrante) }}</b></div>
+                                            </template>
+                                        </div>
+                                    </div>
+
+                                    <div v-for="a in vista.advertencias" :key="a.codigo + (a.sku || '')" class="pv-aviso" :data-aviso="a.codigo">@{{ a.detalle }}<template v-if="a.monto"> $ @{{ a.monto.toLocaleString('es-CO') }}</template></div>
+
+                                    <label v-if="hayConteo" class="flex items-start gap-2 text-sm" data-pv="confirmar-conteo"><input type="checkbox" class="pv-check" v-model="confirmarConteo"> @{{ textos.p4.conteo }}</label>
+
+                                    <div v-if="vista.requiere_aprobacion" class="pv-aviso" data-pv="requiere-aprobacion">@{{ textos.p4.requiere_aprobacion }}</div>
+
+                                    <div v-if="! vista.requiere_aprobacion && canal === 'mostrador'" class="pv-sec">
+                                        <label class="flex items-start gap-2 text-sm"><input type="checkbox" class="pv-check" v-model="recibirAhora" data-pv="recibir-ahora"> @{{ textos.p4.recibir_ahora }}</label>
+                                        <template v-if="tipo === 'cambio' && recibirAhora">
+                                            <p class="lg-sub mt-2">@{{ textos.p4.cambio_requiere_permisos }}</p>
+                                            <template v-if="vista.financiero.saldo_pendiente_cambio > 0">
+                                                <label class="flex items-start gap-2 text-sm mt-2"><input type="checkbox" class="pv-check" v-model="cobrar" data-pv="cobrar-ahora"> @{{ textos.p4.cobro_ahora }} (@{{ mon(vista.financiero.saldo_pendiente_cambio) }})</label>
+                                                <div v-if="cobrar" class="mt-2"><label class="lg-caption">@{{ textos.p4.medio }}</label>
+                                                    <select class="lg-input" style="min-height: 44px" v-model="medio" data-pv="medio"><option v-for="m in medios" :key="m.codigo" :value="m.codigo">@{{ m.etiqueta }}</option></select></div>
+                                            </template>
+                                            <label v-if="vista.financiero.saldo_pendiente_cambio <= 0 || cobrar" class="flex items-start gap-2 text-sm mt-2"><input type="checkbox" class="pv-check" v-model="entregarAhora" data-pv="entregar-ahora"> @{{ textos.p4.entregar }}</label>
+                                        </template>
+                                    </div>
+                                </template>
+
+                                <div v-if="error" class="pv-aviso error" data-pv="error">@{{ error }}</div>
+                            </section>
+
+                            <div class="pv-barra" data-pv="barra">
+                                <button type="button" class="lg-btn" @click="atras" :disabled="paso === 1 || enviando">@{{ textos.paso.atras }}</button>
+                                <button v-if="paso < 4" type="button" class="lg-btn lg-btn--ok" @click="siguiente" :disabled="! puedeSeguir" data-pv="siguiente">@{{ textos.paso.siguiente }}</button>
+                                <button v-else type="button" class="lg-btn lg-btn--ok" @click="confirmar" :disabled="! puedeConfirmar || enviando" data-pv="confirmar">@{{ textoConfirmar }}</button>
+                            </div>
+                        </template>
+
+                        {{-- ============================ DETALLE ============================ --}}
+                        <template v-else-if="modo === 'ver'">
+                            <p v-if="! detalle && ! error" class="lg-sub">@{{ textos.acc.cargando }}</p>
+                            <div v-if="error" class="pv-aviso error" data-pv="error">@{{ error }}</div>
+
+                            <template v-if="detalle">
+                                <div class="flex flex-wrap gap-2" data-pv="estados">
+                                    <span class="lg-pill lg-pill--punto lg-pill--azul">@{{ textos.estado[detalle.estado] }}</span>
+                                    <span class="lg-pill lg-pill--gris">@{{ textos.tipo[detalle.tipo] }} · @{{ textos.categoria[detalle.categoria] }}</span>
+                                    <span v-if="detalle.revision_fiscal === 'pendiente_revision'" class="lg-pill lg-pill--amarillo">@{{ textos.fiscal.pendiente_revision }}</span>
+                                </div>
+
+                                <div class="pv-sec">
+                                    <div class="pv-kv"><span>@{{ textos.det.cliente }}</span><b>@{{ detalle.cliente.nombre }}</b></div>
+                                    <div class="pv-kv"><span>@{{ textos.det.motivo }}</span><b style="max-width: 60%">@{{ detalle.motivo }}</b></div>
+                                    <div v-if="detalle.pedido_cambio" class="pv-kv"><span>@{{ textos.det.pedido_cambio }}</span><b>@{{ detalle.pedido_cambio }}</b></div>
+                                </div>
+
+                                <div class="pv-sec">
+                                    <h4>@{{ textos.det.lineas }}</h4>
+                                    <table class="pv-tabla-mini"><thead><tr><th>SKU</th><th>Pedido</th><th class="der">Cant.</th><th class="der">@{{ textos.det.recibidas }}</th><th class="der">$</th></tr></thead>
+                                        <tbody><tr v-for="l in detalle.lineas" :key="l.id"><td>@{{ l.sku }}</td><td>@{{ l.pedido }}</td><td class="der">@{{ l.cantidad }}</td><td class="der">@{{ l.recibidas === null ? '—' : l.aptas + ' ' + textos.det.aptas + ' / ' + l.novedad + ' ' + textos.det.novedad }}</td><td class="der">@{{ mon(l.valor_devuelto === null ? l.valor_unitario * l.cantidad : l.valor_devuelto) }}</td></tr></tbody></table>
+                                </div>
+
+                                <div v-if="detalle.salidas.length" class="pv-sec">
+                                    <h4>@{{ textos.det.salidas }}</h4>
+                                    <div v-for="s in detalle.salidas" :key="s.product_id" class="pv-kv"><span>@{{ s.cantidad }} × @{{ s.sku }}</span><b>@{{ mon(s.precio_unitario * s.cantidad) }}</b></div>
+                                </div>
+
+                                <div v-if="detalle.financiero && detalle.financiero.cambio" class="pv-sec" data-pv="resumen-cambio">
+                                    <div class="pv-kv"><span>@{{ textos.p4.valor_nuevas }}</span><b>@{{ mon(detalle.financiero.cambio.total_cambio) }}</b></div>
+                                    <div class="pv-kv"><span>@{{ textos.det.credito_aplicado }}</span><b>@{{ mon(detalle.financiero.cambio.credito_aplicado) }}</b></div>
+                                    <div class="pv-kv"><span>@{{ textos.det.saldo_cambio }}</span><b>@{{ mon(detalle.financiero.cambio.saldo_pendiente) }}</b></div>
+                                </div>
+
+                                <div v-if="detalle.nota_fiscal" class="pv-aviso">@{{ textos.det.fiscal_nota }}: @{{ detalle.nota_fiscal }}</div>
+
+                                <div class="pv-sec"><h4>@{{ textos.det.historial }}</h4>
+                                    <div v-for="(e, i) in detalle.eventos" :key="i" class="pv-kv"><span>@{{ e.tipo }} <span class="pv-meta">· @{{ e.actor }}</span></span><b>@{{ e.en }}</b></div></div>
+
+                                {{-- Acciones segun estado y permisos (el servidor las vuelve a validar). --}}
+                                <div v-if="accion" class="pv-sec" data-pv="panel-accion">
+                                    <h4>@{{ textos.acc[accion] }}</h4>
+                                    <textarea v-if="accion !== 'recibir' && accion !== 'completar'" class="pv-area" v-model="motivoAccion" maxlength="500" :placeholder="textos.acc.motivo" data-pv="motivo-accion"></textarea>
+                                    <template v-if="accion === 'completar'">
+                                        <div v-if="detalle.financiero && detalle.financiero.pedidos" class="lg-sub mb-2">@{{ textos.p4.cambio_requiere_permisos }}</div>
+                                        <label class="lg-caption">@{{ textos.p4.medio }}</label>
+                                        <select class="lg-input" style="min-height: 44px" v-model="medio"><option value="">—</option><option v-for="m in medios" :key="m.codigo" :value="m.codigo">@{{ m.etiqueta }}</option></select>
+                                        <label class="flex items-start gap-2 text-sm mt-2"><input type="checkbox" class="pv-check" v-model="entregarAhora"> @{{ textos.p4.entregar }}</label>
+                                    </template>
+                                    <label v-if="hayConteoDetalle" class="flex items-start gap-2 text-sm mt-2"><input type="checkbox" class="pv-check" v-model="confirmarConteo"> @{{ textos.p4.conteo }}</label>
+                                    <div class="pv-barra"><button type="button" class="lg-btn" @click="accion = null" :disabled="enviando">@{{ textos.acc.cancelar }}</button><button type="button" class="lg-btn lg-btn--ok" @click="ejecutarAccion" :disabled="enviando" data-pv="ejecutar">@{{ textos.acc.confirmar }}</button></div>
+                                </div>
+
+                                <div v-else class="flex flex-wrap gap-2" data-pv="acciones">
+                                    <button v-if="permisos.registrar && detalle.estado === 'pendiente_recepcion'" type="button" class="lg-btn lg-btn--ok" style="min-height: 44px" @click="abrirAccion('recibir')" data-accion="recibir">@{{ textos.acc.recibir }}</button>
+                                    <button v-if="permisos.registrar && detalle.estado === 'recibida' && detalle.tipo === 'cambio'" type="button" class="lg-btn lg-btn--ok" style="min-height: 44px" @click="abrirAccion('completar')" data-accion="completar">@{{ textos.acc.completar }}</button>
+                                    <button v-if="permisos.aprobar && detalle.estado === 'pendiente_aprobacion'" type="button" class="lg-btn lg-btn--ok" style="min-height: 44px" @click="abrirAccion('aprobar')" data-accion="aprobar">@{{ textos.acc.aprobar }}</button>
+                                    <button v-if="permisos.aprobar && detalle.estado === 'pendiente_aprobacion'" type="button" class="lg-btn lg-btn--no" style="min-height: 44px" @click="abrirAccion('rechazar')" data-accion="rechazar">@{{ textos.acc.rechazar }}</button>
+                                    <button v-if="permisos.aprobar && detalle.revision_fiscal === 'pendiente_revision'" type="button" class="lg-btn lg-btn--aviso" style="min-height: 44px" @click="abrirAccion('fiscal')" data-accion="fiscal">@{{ textos.acc.fiscal }}</button>
+                                    <button v-if="permisos.anular && ['pendiente_aprobacion', 'pendiente_recepcion', 'recibida', 'completada'].includes(detalle.estado)" type="button" class="lg-btn lg-btn--no" style="min-height: 44px" @click="abrirAccion('anular')" data-accion="anular">@{{ textos.acc.anular }}</button>
+                                </div>
+                            </template>
+                        </template>
+                    </div>
+                </x-slot:content>
+            </x-admin::drawer>
+        </div>
+    </script>
+
+    <script type="module">
+        app.component('v-posventa', {
+            template: '#v-posventa-template',
+
+            props: ['urlClientes', 'urlDevolvibles', 'urlVariantes', 'urlPrevisualizar', 'urlGuardar', 'urlDetalle', 'urlRecibir', 'urlCompletar', 'urlAprobar', 'urlRechazar', 'urlAnular', 'urlFiscal', 'textos', 'permisos', 'defectos', 'medios', 'plazo'],
+
+            data() {
+                return {
+                    modo: 'nueva', paso: 1, resultado: null, error: null, enviando: false, clave: null,
+                    q: '', clientes: [], buscando: false, cliente: null,
+                    filtro: '', lineas: [], cargandoLineas: false, seleccion: {}, fisico: {},
+                    tipo: 'devolucion', categoria: 'devolucion_comercial', canal: 'mostrador', motivo: '',
+                    busqueda: '', variantes: [], cargandoVar: false, atajo: '', salidas: {}, salidasInfo: {},
+                    vista: null, calculando: false, errorPrev: null,
+                    confirmarConteo: false, recibirAhora: true, cobrar: false, medio: '', entregarAhora: true,
+                    detalle: null, accion: null, motivoAccion: '', temporizador: null, temporizadorVar: null,
+                };
+            },
+
+            computed: {
+                pasos() { return this.tipo === 'cambio' ? [1, 2, 3, 4] : [1, 2, 4]; },
+                seleccionadas() { return this.lineas.filter(l => this.seleccion[l.order_item_id]).map(l => ({ l, cantidad: this.seleccion[l.order_item_id] })); },
+                unidades() { return this.seleccionadas.reduce((t, s) => t + s.cantidad, 0); },
+                valorUnitarioDevuelto() { const u = this.unidades; return u ? this.seleccionadas.reduce((t, s) => t + s.l.valor_unitario * s.cantidad, 0) / u : 0; },
+                fueraDePlazoLocal() { return this.seleccionadas.some(s => ! s.l.dentro_de_plazo); },
+                categoriaSujeta() { return ['devolucion_comercial', 'cambio_comercial'].includes(this.categoria); },
+                categoriasDisponibles() {
+                    return this.tipo === 'cambio' ? ['cambio_comercial', 'garantia', 'error_despacho'] : ['devolucion_comercial', 'garantia', 'retracto', 'error_despacho'];
+                },
+                hayConteo() { return !! (this.vista && this.vista.advertencias.some(a => a.codigo === 'conteo_posterior')); },
+                hayConteoDetalle() { return this.accion === 'recibir'; },
+                unidadesNuevas() { return Object.values(this.salidas).reduce((t, n) => t + n, 0); },
+                puedeSeguir() {
+                    if (this.paso === 1) return this.unidades > 0;
+                    if (this.paso === 2) return this.motivo.trim().length >= 3 && this.fisicoCompleto;
+                    if (this.paso === 3) return this.unidadesNuevas > 0;
+                    return true;
+                },
+                fisicoCompleto() {
+                    return this.canal !== 'mostrador' || this.seleccionadas.every(s => ! (this.fisico[s.l.order_item_id] && this.fisico[s.l.order_item_id].novedad > 0) || this.fisico[s.l.order_item_id].motivo_codigo);
+                },
+                puedeConfirmar() {
+                    if (! this.vista || this.calculando || this.errorPrev) return false;
+                    if (this.hayConteo && ! this.confirmarConteo) return false;
+                    if (this.tipo === 'cambio' && this.vista.inventario.sale.some(s => ! s.stock_suficiente)) return false;
+                    return true;
+                },
+                textoConfirmar() {
+                    if (this.vista && this.vista.requiere_aprobacion) return this.textos.p4.solo_registrar;
+                    if (this.canal === 'envio' || ! this.recibirAhora) return this.textos.p4.solo_registrar;
+                    return this.tipo === 'cambio' ? this.textos.p4.confirmar_cambio : this.textos.p4.confirmar_devolucion;
+                },
+            },
+
+            mounted() {
+                document.addEventListener('click', e => {
+                    const nueva = e.target.closest('[data-pv-nueva]');
+                    const ver = e.target.closest('[data-pv-ver]');
+                    if (nueva) { e.preventDefault(); this.abrirNueva(); }
+                    if (ver) { e.preventDefault(); this.abrirDetalle(ver.getAttribute('data-pv-ver')); }
+                });
+            },
+
+            methods: {
+                mon(n) { return '$ ' + Math.round(Number(n) || 0).toLocaleString('es-CO'); },
+                url(base, id) { return base.replace('__ID__', id); },
+                mensaje(e) { return (e.response && e.response.data && e.response.data.mensaje) || this.textos.acc.error || 'Error'; },
+                nuevaClave() { return 'pv-' + (window.crypto && crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random().toString(16).slice(2)); },
+
+                // ---------------------------------------------------------------- navegacion del drawer
+                abrirNueva() { this.reiniciar(); this.modo = 'nueva'; this.$refs.drawer.open(); },
+                nueva() { this.reiniciar(); this.modo = 'nueva'; },
+                alCerrar() {},
+                cerrarYRecargar() { window.location.reload(); },
+                reiniciar() {
+                    Object.assign(this.$data, {
+                        modo: 'nueva', paso: 1, resultado: null, error: null, enviando: false, clave: this.nuevaClave(), q: '', clientes: [], buscando: false, cliente: null,
+                        filtro: '', lineas: [], cargandoLineas: false, seleccion: {}, fisico: {}, tipo: 'devolucion', categoria: 'devolucion_comercial', canal: 'mostrador', motivo: '',
+                        busqueda: '', variantes: [], cargandoVar: false, atajo: '', salidas: {}, salidasInfo: {}, vista: null, calculando: false, errorPrev: null,
+                        confirmarConteo: false, recibirAhora: true, cobrar: false, medio: (this.medios[0] && this.medios[0].codigo) || '', entregarAhora: true,
+                        detalle: null, accion: null, motivoAccion: '',
+                    });
+                },
+
+                // ---------------------------------------------------------------- paso 1
+                buscarClientes() {
+                    clearTimeout(this.temporizador);
+                    if (this.q.trim().length < 2) { this.clientes = []; return; }
+                    this.temporizador = setTimeout(() => {
+                        this.buscando = true;
+                        this.$axios.get(this.urlClientes, { params: { q: this.q } }).then(r => { this.clientes = r.data.clientes; }).catch(e => { this.error = this.mensaje(e); }).finally(() => { this.buscando = false; });
+                    }, 250);
+                },
+                elegirCliente(c) { this.cliente = c; this.clientes = []; this.cargarDevolvibles(); },
+                cambiarCliente() { this.cliente = null; this.lineas = []; this.seleccion = {}; this.fisico = {}; },
+                cargarDevolvibles() {
+                    clearTimeout(this.temporizador);
+                    this.temporizador = setTimeout(() => {
+                        this.cargandoLineas = true;
+                        this.$axios.get(this.url(this.urlDevolvibles, this.cliente.id), { params: { q: this.filtro } })
+                            .then(r => { this.lineas = r.data.lineas; })
+                            .catch(e => { this.error = this.mensaje(e); })
+                            .finally(() => { this.cargandoLineas = false; });
+                    }, 200);
+                },
+                alternar(l) {
+                    if (this.seleccion[l.order_item_id]) { delete this.seleccion[l.order_item_id]; delete this.fisico[l.order_item_id]; return; }
+                    this.seleccion[l.order_item_id] = 1;
+                    this.fisico[l.order_item_id] = { novedad: 0, motivo_codigo: '' };
+                },
+                cambiarCantidad(l, d) { this.fijarCantidad(l, (this.seleccion[l.order_item_id] || 1) + d); },
+                fijarCantidad(l, v) {
+                    const n = Math.max(1, Math.min(l.devolvible, parseInt(v, 10) || 1));
+                    this.seleccion[l.order_item_id] = n;
+                    if (this.fisico[l.order_item_id] && this.fisico[l.order_item_id].novedad > n) this.fisico[l.order_item_id].novedad = n;
+                },
+
+                // ---------------------------------------------------------------- paso 2
+                fijarTipo(t) { this.tipo = t; this.categoria = t === 'cambio' ? 'cambio_comercial' : 'devolucion_comercial'; },
+                cambiarNovedad(s, d) {
+                    const f = this.fisico[s.l.order_item_id];
+                    f.novedad = Math.max(0, Math.min(s.cantidad, (f.novedad || 0) + d));
+                    if (f.novedad === 0) f.motivo_codigo = '';
+                },
+
+                // ---------------------------------------------------------------- paso 3
+                atajoTalla() {
+                    const s = this.seleccionadas[0];
+                    if (! s) return;
+                    this.atajo = 'talla'; this.busqueda = '';
+                    this.cargarVariantes({ padre: s.l.padre_id });
+                },
+                atajoColor() {
+                    const s = this.seleccionadas[0];
+                    if (! s) return;
+                    this.atajo = 'color'; this.busqueda = '';
+                    this.cargarVariantes({ color_de: s.l.product_id });
+                },
+                buscarVariantes() {
+                    clearTimeout(this.temporizadorVar);
+                    this.atajo = 'otro';
+                    this.temporizadorVar = setTimeout(() => this.cargarVariantes({ q: this.busqueda }), 300);
+                },
+                cargarVariantes(params) {
+                    this.cargandoVar = true;
+                    this.$axios.get(this.url(this.urlVariantes, this.cliente.id), { params })
+                        .then(r => { this.variantes = r.data.variantes; })
+                        .catch(e => { this.error = this.mensaje(e); })
+                        .finally(() => { this.cargandoVar = false; });
+                },
+                elegirSalida(v) { this.salidasInfo[v.product_id] = v; this.salidas[v.product_id] = Math.min(Math.max(1, this.unidades), Math.max(1, v.stock_vendible)); },
+                quitarSalida(v) { delete this.salidas[v.product_id]; },
+                cambiarSalida(v, d) { this.fijarSalida(v, (this.salidas[v.product_id] || 1) + d); },
+                fijarSalida(v, n) { const x = Math.max(1, Math.min(v.stock_vendible, parseInt(n, 10) || 1)); this.salidas[v.product_id] = x; },
+
+                // ---------------------------------------------------------------- navegacion
+                siguiente() {
+                    this.error = null;
+                    const i = this.pasos.indexOf(this.paso);
+                    this.paso = this.pasos[i + 1];
+                    if (this.paso === 3 && ! this.variantes.length) this.atajoTalla();
+                    if (this.paso === 4) this.previsualizar();
+                },
+                atras() { const i = this.pasos.indexOf(this.paso); if (i > 0) { this.paso = this.pasos[i - 1]; this.error = null; this.errorPrev = null; } },
+
+                // ---------------------------------------------------------------- paso 4
+                cuerpo() {
+                    const lineas = {};
+                    this.seleccionadas.forEach(s => { lineas[s.l.order_item_id] = s.cantidad; });
+                    return { customer_id: this.cliente.id, categoria: this.categoria, lineas, salidas: this.tipo === 'cambio' ? { ...this.salidas } : {} };
+                },
+                previsualizar() {
+                    this.calculando = true; this.vista = null; this.errorPrev = null;
+                    this.$axios.post(this.urlPrevisualizar, this.cuerpo())
+                        .then(r => { this.vista = r.data.vista; this.recibirAhora = ! this.vista.requiere_aprobacion && this.canal === 'mostrador'; })
+                        .catch(e => { this.errorPrev = this.mensaje(e); })
+                        .finally(() => { this.calculando = false; });
+                },
+                confirmar() {
+                    this.enviando = true; this.error = null;
+                    const recepcion = {};
+                    this.seleccionadas.forEach(s => { const f = this.fisico[s.l.order_item_id] || {}; recepcion[s.l.order_item_id] = { novedad: f.novedad || 0, aptas: s.cantidad - (f.novedad || 0), motivo_codigo: f.motivo_codigo || null }; });
+                    const mostradorAhora = this.canal === 'mostrador' && this.recibirAhora && ! this.vista.requiere_aprobacion;
+                    const cuerpo = {
+                        ...this.cuerpo(), tipo: this.tipo, canal: this.canal, motivo: this.motivo, idempotency_key: this.clave,
+                        recibir_ahora: mostradorAhora, recepcion, confirmar_conteo: this.confirmarConteo,
+                        completar_cambio: mostradorAhora && this.tipo === 'cambio', entregar_ahora: this.entregarAhora && (this.vista.financiero.saldo_pendiente_cambio <= 0 || this.cobrar),
+                    };
+                    if (this.cobrar && this.vista.financiero.saldo_pendiente_cambio > 0) cuerpo.cobro = { medio: this.medio, monto: this.vista.financiero.saldo_pendiente_cambio };
+                    this.$axios.post(this.urlGuardar, cuerpo)
+                        .then(r => { this.resultado = r.data; })
+                        .catch(e => { this.error = this.mensaje(e); })
+                        .finally(() => { this.enviando = false; });
+                },
+
+                // ---------------------------------------------------------------- detalle y acciones
+                abrirDetalle(id) {
+                    this.reiniciar(); this.modo = 'ver'; this.$refs.drawer.open();
+                    this.$axios.get(this.url(this.urlDetalle, id)).then(r => { this.detalle = r.data.posventa; }).catch(e => { this.error = this.mensaje(e); });
+                },
+                abrirAccion(a) { this.accion = a; this.error = null; this.motivoAccion = ''; this.confirmarConteo = false; },
+                ejecutarAccion() {
+                    const id = this.detalle.id;
+                    const mapa = { aprobar: this.urlAprobar, rechazar: this.urlRechazar, anular: this.urlAnular, fiscal: this.urlFiscal, recibir: this.urlRecibir, completar: this.urlCompletar };
+                    let cuerpo = { motivo: this.motivoAccion, nota: this.motivoAccion };
+                    if (this.accion === 'recibir') {
+                        const lineas = {};
+                        this.detalle.lineas.forEach(l => { lineas[l.id] = { recibidas: l.cantidad, aptas: l.cantidad, novedad: 0 }; });
+                        cuerpo = { fecha: new Date().toISOString().slice(0, 10), lineas, idempotency_key: this.nuevaClave(), confirmar_conteo: this.confirmarConteo };
+                    }
+                    if (this.accion === 'completar') {
+                        cuerpo = { entregar_ahora: this.entregarAhora };
+                        if (this.medio) cuerpo.cobro = { medio: this.medio };
+                    }
+                    this.enviando = true; this.error = null;
+                    this.$axios.post(this.url(mapa[this.accion], id), cuerpo)
+                        .then(r => { this.detalle = r.data.posventa; this.accion = null; })
+                        .catch(e => { this.error = this.mensaje(e); })
+                        .finally(() => { this.enviando = false; });
+                },
+            },
+        });
+    </script>
+@endPushOnce

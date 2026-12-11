@@ -436,3 +436,13 @@ Migración aditiva `2026_10_15_100015_create_bylopez_lg_estados_proveedor_tables
 - **Transportadoras:** la tabla y el formulario de tarifas se reemplazaron por un aviso con enlace a esta pantalla. La ruta `admin.logistica.tarifas.store` y el POST de casillas `admin.logistica.zonas_locales.guardar` siguen existiendo por compatibilidad.
 - **No cambia:** cálculo de local, origen del despacho, selección de domiciliario, tarifa sugerida al despachar, ajuste del costo con motivo, fletes ya registrados, pagador del flete, servicios externos.
 - **Pruebas:** `Log18ZonasLocalesYTarifasTest` (ZL-1…ZL-9) y regresión `Log06DomiciliosLocalesF1Test`; navegador headless en 375, 430, 768, 1024, 1366 y 1440 px (sin desborde horizontal).
+
+## 17. POSVENTA — devoluciones y cambios DESPUÉS de la entrega (2026-12-08, solo desarrollo)
+
+`/admin/logistica/posventa`. **No es el Retorno de transportadora** (§12, mercancía NO entregada): aquí el cliente ya recibió la prenda y la regresa o la cambia. Diseño en `POSVENTA_DEVOLUCIONES_Y_CAMBIOS.md`; implementación, fórmulas, pruebas y pendientes en `POSVENTA_IMPLEMENTACION.md`.
+
+- **Modelo:** `bylopez_lg_posventas` (cabecera/trazabilidad), `_posventa_lineas` (lo que ENTRA), `_posventa_salidas` (lo que SALE) y `_posventa_eventos` (historial). Migración `2026_12_08_100022`. Más `2026_12_08_000001` en VentasAsesor (CHECK de `bylopez_va_clasificaciones_pedido` admite `cambio`).
+- **Estados:** `pendiente_aprobacion → pendiente_recepcion → recibida → completada` (+ `rechazada`, `anulada`). Registrar NO mueve inventario ni Cartera: el efecto nace al RECIBIR.
+- **Regla financiera:** posventa solo alimenta el «devuelto» de Cartera (`CarteraConsultaService::devueltoPorPosventa`); el crédito D10 se deriva (`min(devuelto, max(0, verificado − totalOperativo))` y solo dinero recibido). Valor devuelto ≠ crédito disponible.
+- **Servicios** (`Services/Posventa`): `ConsultaPosventaService` (clientes, unidades realmente devolvibles = entregado confirmado − comprometido − reembolsado), `RegistrarPosventaService`, `RecibirPosventaService`, `PrevisualizarPosventaService`, `CompletarCambioPosventaService`, `DecidirPosventaService`. Fronteras por contrato: `PosventaFinanciera` y `PedidoDeCambio` (adaptadores `PosventaViaVentasAsesor`, `PedidoDeCambioViaVentas`).
+- **ACL:** `logistica.posventa` (ver), `.registrar`, `.aprobar`, `.anular`. Comisiones: las unidades devueltas salen del libro del umbral como `no_entregada` (D5 recalcula, D6 ajusta el exceso). Tipo de operación nuevo `cambio` (no comisiona; solo lo crea una posventa).

@@ -59,12 +59,12 @@ class CobroViaCartera implements GestionaCobroPedido
         return $salida;
     }
 
-    public function cobrar(Admin $actor, int $orderId, string $monto, string $medio, ?string $referencia, string $fecha, string $clave, ?int $guiaId = null): array
+    public function cobrar(Admin $actor, int $orderId, string $monto, string $medio, ?string $referencia, string $fecha, string $clave, ?int $guiaId = null, ?string $observacion = null): array
     {
         try {
             $r = $this->registrar->registrar($actor, $orderId, [
                 'monto' => $monto, 'medio_cobro' => $medio, 'fecha_pago' => $fecha,
-                'referencia' => $referencia, 'observacion' => 'Cobro contra entrega · validacion de entrega', 'guia_id' => $guiaId,
+                'referencia' => $referencia, 'observacion' => $observacion ?? 'Cobro contra entrega · validacion de entrega', 'guia_id' => $guiaId,
             ], $clave);
         } catch (Rechazo $e) {
             throw new Invalida(Invalida::COBRO_RECHAZADO, ['causa' => $e->getMessage()]);
