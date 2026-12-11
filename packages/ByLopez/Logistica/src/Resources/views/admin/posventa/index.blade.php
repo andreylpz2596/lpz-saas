@@ -26,6 +26,8 @@
             @endif
         </div>
 
+        @include('logistica::admin.posventa.pestanas', ['activa' => 'clientes'])
+
         @include('logistica::admin.flash')
 
         @if (! $disponible)

@@ -49,6 +49,7 @@ return [
         'posventa-registrar' => 'Registrar y recibir devoluciones y cambios',
         'posventa-aprobar' => 'Aprobar o rechazar excepciones de posventa y regularizar lo fiscal',
         'posventa-anular' => 'Anular una posventa',
+        'posventa-intercambiar' => 'Intercambiar prendas con otro negocio',
     ],
 
     'menu' => [
@@ -1282,6 +1283,12 @@ return [
         'posventa_ya_recibida' => 'Esta posventa ya fue recibida.',
         'posventa_no_anulable' => 'No se puede anular: su efecto ya se usó (stock reingresado, crédito aplicado o pedido de cambio creado).',
         'posventa_pedido_no_aplica' => 'El pedido no admite posventa.',
+        'intercambio_tercero_requerido' => 'Escribe el nombre del negocio con el que haces el intercambio.',
+        'intercambio_sin_lineas' => 'Agrega al menos una prenda que sale o que entra.',
+        'intercambio_inexistente' => 'El intercambio no existe.',
+        'intercambio_no_anulable' => 'Ese intercambio ya está anulado.',
+        'intercambio_variante_invalida' => 'Elige la prenda exacta (color y talla), no el producto general.',
+        'intercambio_inventario' => 'No hay stock suficiente para mover esa prenda (o está reservada para pedidos). :causa',
         'error_inesperado' => 'No pudimos completar la operación por un error inesperado. Revisa el estado antes de volver a intentarlo. Referencia: :referencia.',
         'operacion_concurrente' => 'Otra persona estaba registrando una operación sobre lo mismo en este momento. Recarga y revisa el estado antes de intentarlo de nuevo.',
         'sin_permiso' => 'No tienes permiso para esta acción.',

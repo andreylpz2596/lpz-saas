@@ -8,6 +8,7 @@ enum TipoInventarioMovimiento: string
     case AjusteManual = 'ajuste_manual';
     case ReingresoDevolucion = 'reingreso_devolucion';
     case ConteoFisico = 'conteo_fisico';
+    case IntercambioTercero = 'intercambio_tercero';
 
     public function label(): string
     {
@@ -16,6 +17,7 @@ enum TipoInventarioMovimiento: string
             self::AjusteManual => 'Ajuste manual',
             self::ReingresoDevolucion => 'Reingreso por devolucion',
             self::ConteoFisico => 'Conteo fisico (cargue)',
+            self::IntercambioTercero => 'Intercambio con tercero',
         };
     }
 }

@@ -367,6 +367,23 @@ class OperacionLogisticaInvalidaException extends RuntimeException
     /** Pedido que no es de este cliente, esta cancelado/cerrado o no esta en Cartera. */
     public const POSVENTA_PEDIDO_NO_APLICA = 'posventa_pedido_no_aplica';
 
+    /** Intercambio con terceros: falta el nombre del tercero (2 a 120 caracteres). */
+    public const INTERCAMBIO_TERCERO_REQUERIDO = 'intercambio_tercero_requerido';
+
+    /** Intercambio sin ninguna prenda que salga ni que entre. */
+    public const INTERCAMBIO_SIN_LINEAS = 'intercambio_sin_lineas';
+
+    public const INTERCAMBIO_INEXISTENTE = 'intercambio_inexistente';
+
+    /** Ya estaba anulado. */
+    public const INTERCAMBIO_NO_ANULABLE = 'intercambio_no_anulable';
+
+    /** Solo variantes fisicas (talla/color concretos), nunca el producto configurable. */
+    public const INTERCAMBIO_VARIANTE_INVALIDA = 'intercambio_variante_invalida';
+
+    /** El inventario no permitio el movimiento (stock insuficiente o reservado para pedidos). */
+    public const INTERCAMBIO_INVENTARIO = 'intercambio_inventario';
+
     /** @param  array<string, mixed>  $detalles */
     public function __construct(public readonly string $codigo, public readonly array $detalles = [], ?string $mensaje = null)
     {
