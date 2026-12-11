@@ -188,45 +188,89 @@
                                 <div v-if="errorPrev" class="pv-aviso error" data-pv="error-previsualizar">@{{ errorPrev }}</div>
 
                                 <template v-if="vista && ! calculando">
-                                    <div class="pv-dos">
-                                        <div class="pv-sec" data-pv="inventario">
-                                            <h4>@{{ textos.p4.inventario }}</h4>
-                                            <p class="lg-caption">@{{ textos.p4.entra }}</p>
-                                            <div v-for="e in vista.inventario.entra" :key="'e' + e.order_item_id" class="pv-kv"><span>@{{ e.cantidad }} × @{{ e.sku }}<span class="pv-meta" style="display: block">@{{ textos.p4.condicion_apta }}</span></span><b>@{{ e.pedido }}</b></div>
-                                            <template v-if="vista.inventario.sale.length">
-                                                <p class="lg-caption mt-2">@{{ textos.p4.sale }}</p>
-                                                <div v-for="s in vista.inventario.sale" :key="'s' + s.product_id" class="pv-kv"><span>@{{ s.cantidad }} × @{{ s.sku }}<span class="pv-meta" style="display: block">@{{ s.stock_vendible }} @{{ textos.p3.stock }}</span></span><b>@{{ mon(s.valor) }}</b></div>
-                                            </template>
+                                    {{-- 1. La respuesta primero: ¿se cobra, no se cobra o queda a favor? --}}
+                                    <div class="pv-veredicto" :class="veredicto.clase" data-pv="veredicto">
+                                        <div class="pv-veredicto-icono" aria-hidden="true">@{{ veredicto.icono }}</div>
+                                        <div style="min-width: 0">
+                                            <p class="pv-veredicto-titulo">@{{ veredicto.titulo }}</p>
+                                            <p class="pv-veredicto-sub">@{{ veredicto.sub }}</p>
+                                        </div>
+                                        <p v-if="veredicto.monto !== null" class="pv-veredicto-monto" data-pv="veredicto-monto">@{{ mon(veredicto.monto) }}</p>
+                                    </div>
+
+                                    {{-- 2. Qué devuelve y qué se lleva --}}
+                                    <div class="pv-swap" :class="{ solo: ! vista.inventario.sale.length }" data-pv="inventario">
+                                        <div class="pv-swap-col entra">
+                                            <p class="pv-swap-titulo"><span aria-hidden="true">↩</span> @{{ textos.p4.devuelve }}<small>@{{ textos.p4.devuelve_sub }}</small></p>
+                                            <div v-for="e in vista.inventario.entra" :key="'e' + e.order_item_id" class="pv-item">
+                                                <span class="pv-qty">@{{ e.cantidad }}</span>
+                                                <div class="pv-cuerpo">
+                                                    <p class="pv-item-nombre">@{{ e.nombre || e.sku }}</p>
+                                                    <p class="pv-meta">@{{ e.sku }} · @{{ textos.p4.del_pedido.replace(':p', e.pedido) }}</p>
+                                                </div>
+                                                <b class="pv-num">@{{ mon(e.valor) }}</b>
+                                            </div>
+                                            <div class="pv-swap-total"><span>@{{ textos.p4.total }}</span><b>@{{ mon(vista.financiero.valor_historico_devuelto) }}</b></div>
                                         </div>
 
-                                        <div class="pv-sec" data-pv="financiero">
-                                            <h4>@{{ textos.p4.financiero }}</h4>
+                                        <template v-if="vista.inventario.sale.length">
+                                            <div class="pv-swap-flecha" aria-hidden="true">⇄</div>
+                                            <div class="pv-swap-col sale">
+                                                <p class="pv-swap-titulo"><span aria-hidden="true">↪</span> @{{ textos.p4.se_lleva }}<small>@{{ textos.p4.se_lleva_sub }}</small></p>
+                                                <div v-for="x in vista.inventario.sale" :key="'s' + x.product_id" class="pv-item">
+                                                    <span class="pv-qty">@{{ x.cantidad }}</span>
+                                                    <div class="pv-cuerpo">
+                                                        <p class="pv-item-nombre">@{{ x.nombre || x.sku }}</p>
+                                                        <p class="pv-meta">@{{ x.sku }} · <span :class="x.stock_suficiente ? 'pv-ok' : 'pv-mal'">@{{ textos.p4.disponibles.replace(':n', x.stock_vendible) }}</span></p>
+                                                    </div>
+                                                    <b class="pv-num">@{{ mon(x.valor) }}</b>
+                                                </div>
+                                                <div class="pv-swap-total"><span>@{{ textos.p4.total }}</span><b>@{{ mon(vista.financiero.valor_prendas_nuevas) }}</b></div>
+                                            </div>
+                                        </template>
+                                    </div>
+
+                                    {{-- 3. Cuentas claras (como un recibo) --}}
+                                    <div class="pv-sec" data-pv="financiero">
+                                        <h4>@{{ textos.p4.cuentas }}</h4>
+                                        <template v-if="tipo === 'cambio'">
+                                            <div class="pv-recibo"><span>@{{ textos.p4.vale_nuevo }}</span><b>@{{ mon(vista.financiero.valor_prendas_nuevas) }}</b></div>
+                                            <div class="pv-recibo menos"><span>@{{ textos.p4.se_usa_credito }}</span><b>− @{{ mon(vista.financiero.credito_aplicable) }}</b></div>
+                                            <div v-if="vista.financiero.flete_adicional > 0" class="pv-recibo"><span>@{{ textos.p4.flete }}</span><b>+ @{{ mon(vista.financiero.flete_adicional) }}</b></div>
+                                            <div class="pv-recibo total"><span>@{{ textos.p4.cobrar_ahora }}</span><b data-pv="saldo-cambio">@{{ mon(vista.financiero.saldo_pendiente_cambio) }}</b></div>
+                                            <p v-if="vista.financiero.credito_aplicable < vista.financiero.valor_historico_devuelto" class="pv-nota">@{{ textos.p4.no_pagado_nota }}</p>
+                                        </template>
+                                        <template v-else>
+                                            <div class="pv-recibo"><span>@{{ textos.p4.vale_devuelto }}</span><b>@{{ mon(vista.financiero.valor_historico_devuelto) }}</b></div>
+                                            <div v-for="o in vista.financiero.pedidos_origen" :key="'r' + o.order_id" class="pv-recibo"><span>@{{ textos.p4.debia.replace(':p', o.pedido) }}</span><b>@{{ mon(o.saldo_antes) }} → @{{ mon(o.saldo_despues) }}</b></div>
+                                            <div class="pv-recibo total"><span>@{{ textos.p4.credito_real }}</span><b data-pv="credito-real">@{{ mon(vista.financiero.credito_real_generado) }}</b></div>
+                                        </template>
+
+                                        <details class="pv-detalle">
+                                            <summary>@{{ textos.p4.ver_detalle }}</summary>
                                             <div class="pv-kv"><span>@{{ textos.p4.valor_devuelto }}</span><b>@{{ mon(vista.financiero.valor_historico_devuelto) }}</b></div>
                                             <template v-for="o in vista.financiero.pedidos_origen" :key="o.order_id">
                                                 <div class="pv-kv"><span>@{{ textos.p4.pagos }} · @{{ o.pedido }}</span><b>@{{ mon(o.pagos_confirmados) }}</b></div>
                                                 <div class="pv-kv"><span>@{{ textos.p4.saldo_antes }}</span><b>@{{ mon(o.saldo_antes) }}</b></div>
                                                 <div class="pv-kv"><span>@{{ textos.p4.saldo_despues }}</span><b>@{{ mon(o.saldo_despues) }}</b></div>
                                             </template>
-                                            <div class="pv-kv"><span>@{{ textos.p4.credito_real }}</span><b data-pv="credito-real">@{{ mon(vista.financiero.credito_real_generado) }}</b></div>
+                                            <div class="pv-kv"><span>@{{ textos.p4.credito_real }}</span><b>@{{ mon(vista.financiero.credito_real_generado) }}</b></div>
                                             <template v-if="tipo === 'cambio'">
-                                                <div class="pv-kv"><span>@{{ textos.p4.valor_nuevas }}</span><b>@{{ mon(vista.financiero.valor_prendas_nuevas) }}</b></div>
-                                                <div class="pv-kv"><span>@{{ textos.p4.credito_aplicado }}</span><b>@{{ mon(vista.financiero.credito_aplicable) }}</b></div>
-                                                <div class="pv-kv"><span>@{{ textos.p4.flete }}</span><b>@{{ mon(vista.financiero.flete_adicional) }}</b></div>
-                                                <div class="pv-kv fuerte"><span>@{{ textos.p4.cobrar_ahora }}</span><b data-pv="saldo-cambio">@{{ mon(vista.financiero.saldo_pendiente_cambio) }}</b></div>
                                                 <div class="pv-kv"><span>@{{ textos.p4.diferencia }}</span><b>@{{ mon(vista.financiero.diferencia_comercial) }}</b></div>
                                                 <p class="pv-meta">@{{ textos.p4.diferencia_ayuda }}</p>
                                                 <div v-if="vista.financiero.credito_sobrante > 0" class="pv-kv"><span>@{{ textos.p4.credito_sobrante }}</span><b>@{{ mon(vista.financiero.credito_sobrante) }}</b></div>
                                             </template>
-                                        </div>
+                                        </details>
                                     </div>
 
-                                    <div v-for="a in vista.advertencias" :key="a.codigo + (a.sku || '')" class="pv-aviso" :data-aviso="a.codigo">@{{ a.detalle }}<template v-if="a.monto"> $ @{{ a.monto.toLocaleString('es-CO') }}</template></div>
+                                    <div v-for="a in vista.advertencias" :key="a.codigo + (a.sku || '')" class="pv-aviso" :class="{ info: a.codigo === 'deuda_otros_pedidos' }" :data-aviso="a.codigo"><b v-if="a.codigo === 'deuda_otros_pedidos'">ⓘ </b>@{{ a.codigo === 'deuda_otros_pedidos' ? textos.p4.deuda_otros_monto.replace(':monto', mon(a.monto)) : a.detalle }}</div>
 
                                     <label v-if="hayConteo" class="flex items-start gap-2 text-sm" data-pv="confirmar-conteo"><input type="checkbox" class="pv-check" v-model="confirmarConteo"> @{{ textos.p4.conteo }}</label>
 
                                     <div v-if="vista.requiere_aprobacion" class="pv-aviso" data-pv="requiere-aprobacion">@{{ textos.p4.requiere_aprobacion }}</div>
 
-                                    <div v-if="! vista.requiere_aprobacion && canal === 'mostrador'" class="pv-sec">
+                                    <div v-if="! vista.requiere_aprobacion && canal === 'mostrador'" class="pv-sec pv-opciones-final">
+                                        <h4>@{{ textos.p4.que_hacemos }}</h4>
                                         <label class="flex items-start gap-2 text-sm"><input type="checkbox" class="pv-check" v-model="recibirAhora" data-pv="recibir-ahora"> @{{ textos.p4.recibir_ahora }}</label>
                                         <template v-if="tipo === 'cambio' && recibirAhora">
                                             <p class="lg-sub mt-2">@{{ textos.p4.cambio_requiere_permisos }}</p>
@@ -366,6 +410,196 @@
                     if (this.hayConteo && ! this.confirmarConteo) return false;
                     if (this.tipo === 'cambio' && this.vista.inventario.sale.some(s => ! s.stock_suficiente)) return false;
                     return true;
+                },
+                veredicto() {
+                    const f = this.vista ? this.vista.financiero : null, t = this.textos.p4;
+                    if (! f) return { clase: 'neutro', icono: '', titulo: '', sub: '', monto: null };
+                    if (this.tipo === 'cambio') {
+                        if (f.saldo_pendiente_cambio > 0) return { clase: 'cobrar', icono: '
+                    if (this.vista && this.vista.requiere_aprobacion) return this.textos.p4.solo_registrar;
+                    if (this.canal === 'envio' || ! this.recibirAhora) return this.textos.p4.solo_registrar;
+                    return this.tipo === 'cambio' ? this.textos.p4.confirmar_cambio : this.textos.p4.confirmar_devolucion;
+                },
+            },
+
+            mounted() {
+                document.addEventListener('click', e => {
+                    const nueva = e.target.closest('[data-pv-nueva]');
+                    const ver = e.target.closest('[data-pv-ver]');
+                    if (nueva) { e.preventDefault(); this.abrirNueva(); }
+                    if (ver) { e.preventDefault(); this.abrirDetalle(ver.getAttribute('data-pv-ver')); }
+                });
+            },
+
+            methods: {
+                mon(n) { return '$ ' + Math.round(Number(n) || 0).toLocaleString('es-CO'); },
+                url(base, id) { return base.replace('__ID__', id); },
+                mensaje(e) { return (e.response && e.response.data && e.response.data.mensaje) || this.textos.acc.error || 'Error'; },
+                nuevaClave() { return 'pv-' + (window.crypto && crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random().toString(16).slice(2)); },
+
+                // ---------------------------------------------------------------- navegacion del drawer
+                abrirNueva() { this.reiniciar(); this.modo = 'nueva'; this.$refs.drawer.open(); },
+                nueva() { this.reiniciar(); this.modo = 'nueva'; },
+                alCerrar() {},
+                cerrarYRecargar() { window.location.reload(); },
+                reiniciar() {
+                    Object.assign(this.$data, {
+                        modo: 'nueva', paso: 1, resultado: null, error: null, enviando: false, clave: this.nuevaClave(), q: '', clientes: [], buscando: false, cliente: null,
+                        filtro: '', lineas: [], cargandoLineas: false, seleccion: {}, fisico: {}, tipo: 'devolucion', categoria: 'devolucion_comercial', canal: 'mostrador', motivo: '',
+                        busqueda: '', variantes: [], cargandoVar: false, atajo: '', salidas: {}, salidasInfo: {}, vista: null, calculando: false, errorPrev: null,
+                        confirmarConteo: false, recibirAhora: true, cobrar: false, medio: (this.medios[0] && this.medios[0].codigo) || '', entregarAhora: true,
+                        detalle: null, accion: null, motivoAccion: '',
+                    });
+                },
+
+                // ---------------------------------------------------------------- paso 1
+                buscarClientes() {
+                    clearTimeout(this.temporizador);
+                    if (this.q.trim().length < 2) { this.clientes = []; return; }
+                    this.temporizador = setTimeout(() => {
+                        this.buscando = true;
+                        this.$axios.get(this.urlClientes, { params: { q: this.q } }).then(r => { this.clientes = r.data.clientes; }).catch(e => { this.error = this.mensaje(e); }).finally(() => { this.buscando = false; });
+                    }, 250);
+                },
+                elegirCliente(c) { this.cliente = c; this.clientes = []; this.cargarDevolvibles(); },
+                cambiarCliente() { this.cliente = null; this.lineas = []; this.seleccion = {}; this.fisico = {}; },
+                cargarDevolvibles() {
+                    clearTimeout(this.temporizador);
+                    this.temporizador = setTimeout(() => {
+                        this.cargandoLineas = true;
+                        this.$axios.get(this.url(this.urlDevolvibles, this.cliente.id), { params: { q: this.filtro } })
+                            .then(r => { this.lineas = r.data.lineas; })
+                            .catch(e => { this.error = this.mensaje(e); })
+                            .finally(() => { this.cargandoLineas = false; });
+                    }, 200);
+                },
+                alternar(l) {
+                    if (this.seleccion[l.order_item_id]) { delete this.seleccion[l.order_item_id]; delete this.fisico[l.order_item_id]; return; }
+                    this.seleccion[l.order_item_id] = 1;
+                    this.fisico[l.order_item_id] = { novedad: 0, motivo_codigo: '' };
+                },
+                cambiarCantidad(l, d) { this.fijarCantidad(l, (this.seleccion[l.order_item_id] || 1) + d); },
+                fijarCantidad(l, v) {
+                    const n = Math.max(1, Math.min(l.devolvible, parseInt(v, 10) || 1));
+                    this.seleccion[l.order_item_id] = n;
+                    if (this.fisico[l.order_item_id] && this.fisico[l.order_item_id].novedad > n) this.fisico[l.order_item_id].novedad = n;
+                },
+
+                // ---------------------------------------------------------------- paso 2
+                fijarTipo(t) { this.tipo = t; this.categoria = t === 'cambio' ? 'cambio_comercial' : 'devolucion_comercial'; },
+                cambiarNovedad(s, d) {
+                    const f = this.fisico[s.l.order_item_id];
+                    f.novedad = Math.max(0, Math.min(s.cantidad, (f.novedad || 0) + d));
+                    if (f.novedad === 0) f.motivo_codigo = '';
+                },
+
+                // ---------------------------------------------------------------- paso 3
+                atajoTalla() {
+                    const s = this.seleccionadas[0];
+                    if (! s) return;
+                    this.atajo = 'talla'; this.busqueda = '';
+                    this.cargarVariantes({ padre: s.l.padre_id });
+                },
+                atajoColor() {
+                    const s = this.seleccionadas[0];
+                    if (! s) return;
+                    this.atajo = 'color'; this.busqueda = '';
+                    this.cargarVariantes({ color_de: s.l.product_id });
+                },
+                buscarVariantes() {
+                    clearTimeout(this.temporizadorVar);
+                    this.atajo = 'otro';
+                    this.temporizadorVar = setTimeout(() => this.cargarVariantes({ q: this.busqueda }), 300);
+                },
+                cargarVariantes(params) {
+                    this.cargandoVar = true;
+                    this.$axios.get(this.url(this.urlVariantes, this.cliente.id), { params })
+                        .then(r => { this.variantes = r.data.variantes; })
+                        .catch(e => { this.error = this.mensaje(e); })
+                        .finally(() => { this.cargandoVar = false; });
+                },
+                elegirSalida(v) { this.salidasInfo[v.product_id] = v; this.salidas[v.product_id] = Math.min(Math.max(1, this.unidades), Math.max(1, v.stock_vendible)); },
+                quitarSalida(v) { delete this.salidas[v.product_id]; },
+                cambiarSalida(v, d) { this.fijarSalida(v, (this.salidas[v.product_id] || 1) + d); },
+                fijarSalida(v, n) { const x = Math.max(1, Math.min(v.stock_vendible, parseInt(n, 10) || 1)); this.salidas[v.product_id] = x; },
+
+                // ---------------------------------------------------------------- navegacion
+                siguiente() {
+                    this.error = null;
+                    const i = this.pasos.indexOf(this.paso);
+                    this.paso = this.pasos[i + 1];
+                    if (this.paso === 3 && ! this.variantes.length) this.atajoTalla();
+                    if (this.paso === 4) this.previsualizar();
+                },
+                atras() { const i = this.pasos.indexOf(this.paso); if (i > 0) { this.paso = this.pasos[i - 1]; this.error = null; this.errorPrev = null; } },
+
+                // ---------------------------------------------------------------- paso 4
+                cuerpo() {
+                    const lineas = {};
+                    this.seleccionadas.forEach(s => { lineas[s.l.order_item_id] = s.cantidad; });
+                    return { customer_id: this.cliente.id, categoria: this.categoria, lineas, salidas: this.tipo === 'cambio' ? { ...this.salidas } : {} };
+                },
+                previsualizar() {
+                    this.calculando = true; this.vista = null; this.errorPrev = null;
+                    this.$axios.post(this.urlPrevisualizar, this.cuerpo())
+                        .then(r => { this.vista = r.data.vista; this.recibirAhora = ! this.vista.requiere_aprobacion && this.canal === 'mostrador'; })
+                        .catch(e => { this.errorPrev = this.mensaje(e); })
+                        .finally(() => { this.calculando = false; });
+                },
+                confirmar() {
+                    this.enviando = true; this.error = null;
+                    const recepcion = {};
+                    this.seleccionadas.forEach(s => { const f = this.fisico[s.l.order_item_id] || {}; recepcion[s.l.order_item_id] = { novedad: f.novedad || 0, aptas: s.cantidad - (f.novedad || 0), motivo_codigo: f.motivo_codigo || null }; });
+                    const mostradorAhora = this.canal === 'mostrador' && this.recibirAhora && ! this.vista.requiere_aprobacion;
+                    const cuerpo = {
+                        ...this.cuerpo(), tipo: this.tipo, canal: this.canal, motivo: this.motivo, idempotency_key: this.clave,
+                        recibir_ahora: mostradorAhora, recepcion, confirmar_conteo: this.confirmarConteo,
+                        completar_cambio: mostradorAhora && this.tipo === 'cambio', entregar_ahora: this.entregarAhora && (this.vista.financiero.saldo_pendiente_cambio <= 0 || this.cobrar),
+                    };
+                    if (this.cobrar && this.vista.financiero.saldo_pendiente_cambio > 0) cuerpo.cobro = { medio: this.medio, monto: this.vista.financiero.saldo_pendiente_cambio };
+                    this.$axios.post(this.urlGuardar, cuerpo)
+                        .then(r => { this.resultado = r.data; })
+                        .catch(e => { this.error = this.mensaje(e); })
+                        .finally(() => { this.enviando = false; });
+                },
+
+                // ---------------------------------------------------------------- detalle y acciones
+                abrirDetalle(id) {
+                    this.reiniciar(); this.modo = 'ver'; this.$refs.drawer.open();
+                    this.$axios.get(this.url(this.urlDetalle, id)).then(r => { this.detalle = r.data.posventa; }).catch(e => { this.error = this.mensaje(e); });
+                },
+                abrirAccion(a) { this.accion = a; this.error = null; this.motivoAccion = ''; this.confirmarConteo = false; },
+                ejecutarAccion() {
+                    const id = this.detalle.id;
+                    const mapa = { aprobar: this.urlAprobar, rechazar: this.urlRechazar, anular: this.urlAnular, fiscal: this.urlFiscal, recibir: this.urlRecibir, completar: this.urlCompletar };
+                    let cuerpo = { motivo: this.motivoAccion, nota: this.motivoAccion };
+                    if (this.accion === 'recibir') {
+                        const lineas = {};
+                        this.detalle.lineas.forEach(l => { lineas[l.id] = { recibidas: l.cantidad, aptas: l.cantidad, novedad: 0 }; });
+                        cuerpo = { fecha: new Date().toISOString().slice(0, 10), lineas, idempotency_key: this.nuevaClave(), confirmar_conteo: this.confirmarConteo };
+                    }
+                    if (this.accion === 'completar') {
+                        cuerpo = { entregar_ahora: this.entregarAhora };
+                        if (this.medio) cuerpo.cobro = { medio: this.medio };
+                    }
+                    this.enviando = true; this.error = null;
+                    this.$axios.post(this.url(mapa[this.accion], id), cuerpo)
+                        .then(r => { this.detalle = r.data.posventa; this.accion = null; })
+                        .catch(e => { this.error = this.mensaje(e); })
+                        .finally(() => { this.enviando = false; });
+                },
+            },
+        });
+    </script>
+@endPushOnce
+, titulo: t.veredicto_cobrar, sub: t.veredicto_cobrar_sub, monto: f.saldo_pendiente_cambio };
+                        if (f.credito_sobrante > 0) return { clase: 'favor', icono: '★', titulo: t.veredicto_parejo_favor, sub: t.veredicto_favor_sub, monto: f.credito_sobrante };
+                        return { clase: 'ok', icono: '✓', titulo: t.veredicto_parejo, sub: t.veredicto_parejo_sub, monto: null };
+                    }
+                    if (f.credito_real_generado > 0) return { clase: 'favor', icono: '★', titulo: t.veredicto_favor, sub: t.veredicto_favor_sub, monto: f.credito_real_generado };
+                    const antes = f.pedidos_origen.reduce((x, o) => x + o.saldo_antes, 0), despues = f.pedidos_origen.reduce((x, o) => x + o.saldo_despues, 0);
+                    if (antes - despues > 0) return { clase: 'ok', icono: '↓', titulo: t.veredicto_descuento, sub: t.veredicto_descuento_sub.replace(':antes', this.mon(antes)).replace(':despues', this.mon(despues)), monto: antes - despues };
+                    return { clase: 'ok', icono: '✓', titulo: t.veredicto_sin_efecto, sub: '', monto: null };
                 },
                 textoConfirmar() {
                     if (this.vista && this.vista.requiere_aprobacion) return this.textos.p4.solo_registrar;
