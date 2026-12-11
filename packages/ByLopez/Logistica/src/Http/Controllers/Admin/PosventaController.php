@@ -80,6 +80,11 @@ class PosventaController extends Controller
         return $this->envolver(function () use ($cliente, $request, $pedidos) {
             $this->exigir(AutorizacionLogistica::PERMISO_POSVENTA_REGISTRAR);
 
+            // Paso 3: los colores de la MISMA linea (tipo + genero) de la prenda devuelta, y su talla.
+            if ((int) $request->query('colores_de') > 0) {
+                return app(ConsultaPosventaService::class)->coloresDeLaLinea((int) $request->query('colores_de'));
+            }
+
             $padre = (int) $request->query('padre');
             $q = trim((string) $request->query('q'));
 
