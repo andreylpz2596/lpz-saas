@@ -36,7 +36,7 @@ class CreditoClienteService
      * @param  list<int|string>  $orderIds
      * @return array<int, array{generado: float, economico: float, recibido: float, en_custodia: float, aplicado: float, reembolsado: float, usado: float, disponible: float, sin_recibir: float, aplicado_a_este_pedido: float}>
      */
-    public function dePedidos(array $orderIds, bool $lecturaActual = false): array
+    public function dePedidos(array $orderIds, bool $lecturaActual = false, array $devolucionSimulada = []): array
     {
         $ids = array_values(array_unique(array_map('intval', $orderIds)));
 
@@ -44,7 +44,8 @@ class CreditoClienteService
             return [];
         }
 
-        $saldos = $this->cartera->saldosDePedidos($ids, $lecturaActual);
+        // `$devolucionSimulada` (posventa, vista previa): misma formula de credito sobre una devolucion hipotetica. Solo lectura.
+        $saldos = $this->cartera->saldosDePedidos($ids, $lecturaActual, $devolucionSimulada);
         $usado = $this->usadoPorPedido($ids, $lecturaActual);
         $recibido = $this->recibidoPorPedido($ids, $saldos, $lecturaActual);
         $salida = [];
@@ -86,9 +87,9 @@ class CreditoClienteService
     }
 
     /** @return array{generado: float, economico: float, recibido: float, en_custodia: float, aplicado: float, reembolsado: float, usado: float, disponible: float, sin_recibir: float, aplicado_a_este_pedido: float} */
-    public function dePedido(int $orderId, bool $lecturaActual = false): array
+    public function dePedido(int $orderId, bool $lecturaActual = false, array $devolucionSimulada = []): array
     {
-        return $this->dePedidos([$orderId], $lecturaActual)[$orderId];
+        return $this->dePedidos([$orderId], $lecturaActual, $devolucionSimulada)[$orderId];
     }
 
     /**

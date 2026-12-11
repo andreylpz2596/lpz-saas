@@ -2122,7 +2122,7 @@
                                         class="custom-select mt-1 w-full rounded-md border px-2.5 py-1.5 text-sm text-gray-600 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-300"
                                         :disabled="! ventaEditable || ocupado"
                                     >
-                                        @foreach (\ByLopez\VentasAsesor\Enums\TipoOperacionPedido::cases() as $tipo)
+                                        @foreach (\ByLopez\VentasAsesor\Enums\TipoOperacionPedido::seleccionables() as $tipo)
                                             <option value="{{ $tipo->value }}">@lang('ventasasesor::app.tipo-operacion.tipos.'.$tipo->value)</option>
                                         @endforeach
                                     </select>

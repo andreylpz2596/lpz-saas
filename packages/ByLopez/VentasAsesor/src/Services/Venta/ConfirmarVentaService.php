@@ -694,11 +694,18 @@ class ConfirmarVentaService
      */
     protected function tipoOperacionPermitido(Admin $actor, TipoOperacionPedido|string|null $tipo): TipoOperacionPedido
     {
+        $comoInstancia = $tipo instanceof TipoOperacionPedido;
+
         $tipo = match (true) {
             $tipo instanceof TipoOperacionPedido => $tipo,
             $tipo === null || $tipo === '' => TipoOperacionPedido::VENTA_NORMAL,
             default => TipoOperacionPedido::tryFrom($tipo) ?? throw new Rechazo(Rechazo::TIPO_OPERACION_INVALIDO),
         };
+
+        // `cambio` solo lo crea una posventa, que pasa el tipo como INSTANCIA desde Logistica: por texto (API, voz, formulario) no existe.
+        if ($tipo === TipoOperacionPedido::CAMBIO && ! $comoInstancia) {
+            throw new Rechazo(Rechazo::TIPO_OPERACION_INVALIDO);
+        }
 
         if (! $this->tiposOperacion->puedeElegir($actor, $tipo)) {
             throw new Rechazo(Rechazo::TIPO_OPERACION_SIN_PERMISO, ['tipo_operacion' => $tipo->value]);

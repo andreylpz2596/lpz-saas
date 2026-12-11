@@ -21,6 +21,7 @@ $bandeja = 'admin.logistica.entregas.index';
 $despachos = 'admin.logistica.despachos.index';
 $catalogo = 'admin.logistica.transportadoras.index';
 $cuentas = 'admin.logistica.cuentas.index';
+$posventa = 'admin.logistica.posventa.index';
 
 return [
     [
@@ -154,6 +155,30 @@ return [
         'name' => 'logistica::app.acl.transportadoras',
         'route' => $catalogo,
         'sort' => 4,
+    ], [
+        // Posventa · BODEGA y ADMIN: registrar y recibir devoluciones y cambios dentro de las reglas, y completar el cambio.
+        'key' => 'logistica.posventa.registrar',
+        'name' => 'logistica::app.acl.posventa-registrar',
+        'route' => [$posventa, 'admin.logistica.posventa.clientes', 'admin.logistica.posventa.devolvibles', 'admin.logistica.posventa.variantes', 'admin.logistica.posventa.previsualizar', 'admin.logistica.posventa.guardar', 'admin.logistica.posventa.recibir', 'admin.logistica.posventa.completar'],
+        'sort' => 2,
+    ], [
+        // Posventa · ADMIN: aprobar o rechazar una excepcion (fuera de plazo, garantia, retracto, error de despacho) y regularizar lo fiscal.
+        'key' => 'logistica.posventa.aprobar',
+        'name' => 'logistica::app.acl.posventa-aprobar',
+        'route' => [$posventa, 'admin.logistica.posventa.aprobar', 'admin.logistica.posventa.rechazar', 'admin.logistica.posventa.fiscal'],
+        'sort' => 3,
+    ], [
+        // Posventa · ADMIN: anular con motivo, solo si nada consumio su efecto.
+        'key' => 'logistica.posventa.anular',
+        'name' => 'logistica::app.acl.posventa-anular',
+        'route' => [$posventa, 'admin.logistica.posventa.anular'],
+        'sort' => 4,
+    ], [
+        // Va DESPUES de sus hijas (que usan el listado como relleno): ver la bandeja de posventa y su detalle.
+        'key' => 'logistica.posventa',
+        'name' => 'logistica::app.acl.posventa',
+        'route' => [$posventa, 'admin.logistica.posventa.detalle'],
+        'sort' => 1,
     ], [
         'key' => 'logistica',
         'name' => 'logistica::app.acl.logistica',

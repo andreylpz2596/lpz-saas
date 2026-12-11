@@ -26,10 +26,13 @@ interface GestionaCobroPedido
     /**
      * Registra el cobro y, si el actor puede revisar pagos, lo confirma en el acto. Idempotente por `$clave`.
      * C6: con `$guiaId` (guia de cuenta corriente) el pago queda vinculado a esa guia y, al confirmarse, el dinero queda en custodia.
+     * `$observacion`: sin ella el texto es el del cobro contra entrega de la validacion (que D10 trata como dinero en custodia del
+     * transportador hasta conciliarlo). Un cobro hecho por ByLopez en el mostrador (posventa) pasa su propia observacion: ese dinero ya
+     * es recibido.
      *
      * @return array{pago_id: int, confirmado: bool, duplicado: bool, aviso: ?string}
      *
      * @throws OperacionLogisticaInvalidaException con COBRO_RECHAZADO (mensaje de Cartera)
      */
-    public function cobrar(Admin $actor, int $orderId, string $monto, string $medio, ?string $referencia, string $fecha, string $clave, ?int $guiaId = null): array;
+    public function cobrar(Admin $actor, int $orderId, string $monto, string $medio, ?string $referencia, string $fecha, string $clave, ?int $guiaId = null, ?string $observacion = null): array;
 }
