@@ -75,6 +75,47 @@ class AplicarCreditoService extends OperacionCredito
         }
     }
 
+    /**
+     * POSVENTA (D-PV-12): aplica el credito que genero UNA posventa a su pedido de cambio. NO concede acceso general al credito: la
+     * persona que llama (Logistica) ya valido su propio permiso de posventa y fija `$tope` = el credito generado por ESA posventa en el
+     * pedido origen; aqui se exige `monto <= tope`. Todo lo demas es identico a `aplicar()` (mismo cliente, credito realmente disponible
+     * y RECIBIDO, destino en Cartera con saldo, C1, bloqueos, idempotencia y ledger), asi que no hay una segunda formula.
+     *
+     * @return array{movimiento_id: int, pago_id: int, monto: float, duplicado: bool}
+     *
+     * @throws Rechazo
+     */
+    public function aplicarPorPosventa(AdminContract $actor, int $origenId, int $destinoId, mixed $monto, string $idempotencyKey, float $tope, string $motivo): array
+    {
+        if ($origenId === $destinoId) {
+            throw new Rechazo(Rechazo::MISMO_PEDIDO, 'El credito no se puede aplicar al mismo pedido que lo origina.');
+        }
+
+        $clave = 'apl:'.$this->clave($idempotencyKey);
+        $monto = $this->monto($monto);
+
+        if ((float) $monto > $tope + 0.000001) {
+            throw new Rechazo(Rechazo::CREDITO_INSUFICIENTE, 'El monto supera el credito que genero esta posventa.', ['tope' => $tope, 'monto' => (float) $monto]);
+        }
+
+        $motivo = $this->motivo($motivo, false);
+        $huella = $this->huella(['o' => $origenId, 'd' => $destinoId, 'm' => $monto]);
+
+        if ($previo = $this->repeticion($clave, $huella)) {
+            return $this->estable($previo);
+        }
+
+        try {
+            return DB::transaction(fn () => $this->bajoBloqueo($actor, $origenId, $destinoId, $monto, $clave, $huella, $motivo), self::INTENTOS);
+        } catch (QueryException $e) {
+            if (str_contains($e->getMessage(), 'Duplicate entry') && ($previo = $this->repeticion($clave, $huella))) {
+                return $this->estable($previo);
+            }
+
+            throw $e;
+        }
+    }
+
     protected function bajoBloqueo(AdminContract $actor, int $origenId, int $destinoId, string $monto, string $clave, string $huella, ?string $motivo): array
     {
         // 1) Bloqueo (id ascendente). A partir de aqui nadie mas consume ese credito ni aplica dinero al destino.

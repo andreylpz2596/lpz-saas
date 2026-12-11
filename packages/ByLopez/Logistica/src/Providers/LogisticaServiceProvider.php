@@ -80,6 +80,12 @@ class LogisticaServiceProvider extends ServiceProvider
 
         // Cobro contra entrega: unica puerta a Cartera (registrar + confirmar por la via oficial; jamas forzar una factura).
         $this->app->bind(GestionaCobroPedido::class, CobroViaCartera::class);
+
+        // Posventa (devoluciones y cambios despues de la entrega): plazo y revision fiscal configurables; Cartera, credito y
+        // comisiones por contrato (el adaptador no reimplementa ninguna formula).
+        $this->mergeConfigFrom(dirname(__DIR__).'/Config/posventa.php', 'logistica.posventa');
+        $this->app->bind(\ByLopez\Logistica\Contracts\PosventaFinanciera::class, \ByLopez\Logistica\Support\Posventa\PosventaViaVentasAsesor::class);
+        $this->app->bind(\ByLopez\Logistica\Contracts\PedidoDeCambio::class, \ByLopez\Logistica\Support\Posventa\PedidoDeCambioViaVentas::class);
     }
 
     public function boot(): void

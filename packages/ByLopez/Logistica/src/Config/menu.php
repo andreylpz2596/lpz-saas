@@ -24,6 +24,12 @@ return [
         'sort' => 2,
         'icon' => '',
     ], [
+        'key' => 'logistica.posventa',
+        'name' => 'logistica::app.menu.posventa',
+        'route' => 'admin.logistica.posventa.index',
+        'sort' => 2,
+        'icon' => '',
+    ], [
         'key' => 'logistica.transportadoras',
         'name' => 'logistica::app.menu.transportadoras',
         'route' => 'admin.logistica.transportadoras.index',
