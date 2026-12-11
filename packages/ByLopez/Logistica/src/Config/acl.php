@@ -169,16 +169,22 @@ return [
         'route' => [$posventa, 'admin.logistica.posventa.aprobar', 'admin.logistica.posventa.rechazar', 'admin.logistica.posventa.fiscal'],
         'sort' => 3,
     ], [
-        // Posventa · ADMIN: anular con motivo, solo si nada consumio su efecto.
+        // Posventa · ADMIN: anular con motivo, solo si nada consumio su efecto (tambien anula intercambios con terceros).
         'key' => 'logistica.posventa.anular',
         'name' => 'logistica::app.acl.posventa-anular',
-        'route' => [$posventa, 'admin.logistica.posventa.anular'],
+        'route' => [$posventa, 'admin.logistica.posventa.anular', 'admin.logistica.posventa.intercambios.anular'],
         'sort' => 4,
+    ], [
+        // Posventa · BODEGA y ADMIN: intercambiar prendas con otro negocio (sale/entra de inventario de una vez).
+        'key' => 'logistica.posventa.intercambiar',
+        'name' => 'logistica::app.acl.posventa-intercambiar',
+        'route' => ['admin.logistica.posventa.intercambios.variantes', 'admin.logistica.posventa.intercambios.guardar'],
+        'sort' => 5,
     ], [
         // Va DESPUES de sus hijas (que usan el listado como relleno): ver la bandeja de posventa y su detalle.
         'key' => 'logistica.posventa',
         'name' => 'logistica::app.acl.posventa',
-        'route' => [$posventa, 'admin.logistica.posventa.detalle'],
+        'route' => [$posventa, 'admin.logistica.posventa.detalle', 'admin.logistica.posventa.intercambios.index'],
         'sort' => 1,
     ], [
         'key' => 'logistica',

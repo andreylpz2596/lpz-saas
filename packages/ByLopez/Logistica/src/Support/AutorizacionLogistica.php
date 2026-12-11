@@ -93,6 +93,9 @@ class AutorizacionLogistica
     /** Anular una posventa con motivo, solo si nada consumio su efecto: ADMIN. */
     public const PERMISO_POSVENTA_ANULAR = 'logistica.posventa.anular';
 
+    /** Registrar intercambios de prendas con terceros (otro negocio): mueve inventario de una vez. Anular usa PERMISO_POSVENTA_ANULAR. */
+    public const PERMISO_POSVENTA_INTERCAMBIAR = 'logistica.posventa.intercambiar';
+
     public function tienePermiso(?Admin $admin, string $permiso): bool
     {
         $rol = $admin?->role;

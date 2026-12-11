@@ -6,6 +6,7 @@ use ByLopez\Logistica\Http\Controllers\Admin\EntregasController;
 use ByLopez\Logistica\Http\Controllers\Admin\EntregasDrawerController;
 use ByLopez\Logistica\Http\Controllers\Admin\GuiasController;
 use ByLopez\Logistica\Http\Controllers\Admin\IncidenciasStockController;
+use ByLopez\Logistica\Http\Controllers\Admin\IntercambiosController;
 use ByLopez\Logistica\Http\Controllers\Admin\MensajesPedidoController;
 use ByLopez\Logistica\Http\Controllers\Admin\PosventaController;
 use ByLopez\Logistica\Http\Controllers\Admin\TransportadorasController;
@@ -132,6 +133,10 @@ Route::group(['middleware' => ['admin', NoCacheMiddleware::class], 'prefix' => c
 
     // Posventa: devoluciones y cambios DESPUES de la entrega (no es el Retorno de transportadora). Asistente de 4 pasos en un drawer.
     Route::get('posventa', [PosventaController::class, 'index'])->name('admin.logistica.posventa.index');
+    Route::get('posventa/intercambios', [IntercambiosController::class, 'index'])->name('admin.logistica.posventa.intercambios.index');
+    Route::get('posventa/intercambios/variantes', [IntercambiosController::class, 'variantes'])->name('admin.logistica.posventa.intercambios.variantes');
+    Route::post('posventa/intercambios', [IntercambiosController::class, 'guardar'])->name('admin.logistica.posventa.intercambios.guardar');
+    Route::post('posventa/intercambios/{intercambio}/anular', [IntercambiosController::class, 'anular'])->whereNumber('intercambio')->name('admin.logistica.posventa.intercambios.anular');
     Route::get('posventa/clientes', [PosventaController::class, 'clientes'])->name('admin.logistica.posventa.clientes');
     Route::get('posventa/clientes/{cliente}/devolvibles', [PosventaController::class, 'devolvibles'])->whereNumber('cliente')->name('admin.logistica.posventa.devolvibles');
     Route::get('posventa/clientes/{cliente}/variantes', [PosventaController::class, 'variantes'])->whereNumber('cliente')->name('admin.logistica.posventa.variantes');

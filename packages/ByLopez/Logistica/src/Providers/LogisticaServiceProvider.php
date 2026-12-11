@@ -5,10 +5,17 @@ namespace ByLopez\Logistica\Providers;
 use ByLopez\Logistica\Console\SincronizarCuentasTransportadora;
 use ByLopez\Logistica\Contracts\AccesoGuiaPedido;
 use ByLopez\Logistica\Contracts\AjustaInventario;
+use ByLopez\Logistica\Contracts\BuscaMunicipios;
 use ByLopez\Logistica\Contracts\DomiciliarioDeVenta;
 use ByLopez\Logistica\Contracts\DomiciliarioElegidoEnCarrito;
+use ByLopez\Logistica\Contracts\FotoFinancieraPedido;
 use ByLopez\Logistica\Contracts\GestionaCobroPedido;
+use ByLopez\Logistica\Contracts\GuardaAnulacionRecepcion;
+use ByLopez\Logistica\Contracts\MensajesPedidoCliente;
+use ByLopez\Logistica\Contracts\MueveInventarioTercero;
 use ByLopez\Logistica\Contracts\PagosPendientesDeConfirmar;
+use ByLopez\Logistica\Contracts\PedidoDeCambio;
+use ByLopez\Logistica\Contracts\PosventaFinanciera;
 use ByLopez\Logistica\Contracts\ReingresaInventario;
 use ByLopez\Logistica\Contracts\ResuelveMunicipio;
 use ByLopez\Logistica\Contracts\SugiereRecaudo;
@@ -19,9 +26,16 @@ use ByLopez\Logistica\Services\Despachos\DomiciliarioDeVentaService;
 use ByLopez\Logistica\Support\AccesoGuiaPorPermiso;
 use ByLopez\Logistica\Support\Cobro\CobroViaCartera;
 use ByLopez\Logistica\Support\Inventario\AjusteViaCorteConfeccion;
+use ByLopez\Logistica\Support\Inventario\IntercambioViaCorteConfeccion;
 use ByLopez\Logistica\Support\Inventario\ReingresoViaCorteConfeccion;
+use ByLopez\Logistica\Support\Posventa\PedidoDeCambioViaVentas;
+use ByLopez\Logistica\Support\Posventa\PosventaViaVentasAsesor;
 use ByLopez\Logistica\Support\RecaudoSugeridoBagisto;
+use ByLopez\Logistica\Support\SinCatalogoMunicipios;
 use ByLopez\Logistica\Support\SinDomiciliarioElegido;
+use ByLopez\Logistica\Support\SinFotoFinanciera;
+use ByLopez\Logistica\Support\SinGuardaAnulacionRecepcion;
+use ByLopez\Logistica\Support\SinMensajesPedido;
 use ByLopez\Logistica\Support\SinPagosPendientes;
 use ByLopez\Logistica\Support\SinResolucionMunicipio;
 use Illuminate\Support\Facades\Event;
@@ -54,7 +68,7 @@ class LogisticaServiceProvider extends ServiceProvider
         $this->app->bind(SugiereRecaudo::class, RecaudoSugeridoBagisto::class);
         $this->app->bind(AccesoGuiaPedido::class, AccesoGuiaPorPermiso::class);
         // Mensajes al cliente (WhatsApp): sin VentasAsesor no hay mensajes; VentasAsesor enlaza el servicio real.
-        $this->app->bind(\ByLopez\Logistica\Contracts\MensajesPedidoCliente::class, \ByLopez\Logistica\Support\SinMensajesPedido::class);
+        $this->app->bind(MensajesPedidoCliente::class, SinMensajesPedido::class);
 
         // Domicilios locales F1: condicion de envio por codigo de metodo; municipio del pedido y pagos sin confirmar por
         // contrato (sin VentasAsesor: no se resuelve municipio y no hay pagos sin revisar).
@@ -62,11 +76,11 @@ class LogisticaServiceProvider extends ServiceProvider
         $this->mergeConfigFrom(dirname(__DIR__).'/Config/cuentas.php', 'logistica.cuentas');
         $this->app->bind(ResuelveMunicipio::class, SinResolucionMunicipio::class);
         // Zonas locales y tarifas: catalogo de municipios para habilitar destinos (VentasAsesor, dueno del catalogo, lo reemplaza).
-        $this->app->bind(\ByLopez\Logistica\Contracts\BuscaMunicipios::class, \ByLopez\Logistica\Support\SinCatalogoMunicipios::class);
+        $this->app->bind(BuscaMunicipios::class, SinCatalogoMunicipios::class);
         $this->app->bind(PagosPendientesDeConfirmar::class, SinPagosPendientes::class);
-        $this->app->bind(\ByLopez\Logistica\Contracts\FotoFinancieraPedido::class, \ByLopez\Logistica\Support\SinFotoFinanciera::class);
+        $this->app->bind(FotoFinancieraPedido::class, SinFotoFinanciera::class);
         // D10: anular una recepcion C5 no puede dejar credito consumido sin respaldo (VentasAsesor la reemplaza).
-        $this->app->bind(\ByLopez\Logistica\Contracts\GuardaAnulacionRecepcion::class, \ByLopez\Logistica\Support\SinGuardaAnulacionRecepcion::class);
+        $this->app->bind(GuardaAnulacionRecepcion::class, SinGuardaAnulacionRecepcion::class);
 
         // Cierre F1 (D1): Logistica OFRECE a la venta el domiciliario elegible y guarda la eleccion con el pedido.
         $this->app->bind(DomiciliarioDeVenta::class, DomiciliarioDeVentaService::class);
@@ -84,8 +98,11 @@ class LogisticaServiceProvider extends ServiceProvider
         // Posventa (devoluciones y cambios despues de la entrega): plazo y revision fiscal configurables; Cartera, credito y
         // comisiones por contrato (el adaptador no reimplementa ninguna formula).
         $this->mergeConfigFrom(dirname(__DIR__).'/Config/posventa.php', 'logistica.posventa');
-        $this->app->bind(\ByLopez\Logistica\Contracts\PosventaFinanciera::class, \ByLopez\Logistica\Support\Posventa\PosventaViaVentasAsesor::class);
-        $this->app->bind(\ByLopez\Logistica\Contracts\PedidoDeCambio::class, \ByLopez\Logistica\Support\Posventa\PedidoDeCambioViaVentas::class);
+        $this->app->bind(PosventaFinanciera::class, PosventaViaVentasAsesor::class);
+        $this->app->bind(PedidoDeCambio::class, PedidoDeCambioViaVentas::class);
+
+        // Intercambio de prendas con terceros: entra/sale por el libro de inventario de CorteConfeccion (tipo intercambio_tercero).
+        $this->app->bind(MueveInventarioTercero::class, IntercambioViaCorteConfeccion::class);
     }
 
     public function boot(): void

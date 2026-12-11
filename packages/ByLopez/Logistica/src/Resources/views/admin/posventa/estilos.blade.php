@@ -39,6 +39,28 @@
     .pv-tabla-mini th, .pv-tabla-mini td { padding: 6px 4px; text-align: left; border-top: 1px solid #f1f5f9; }
     .pv-tabla-mini th { color: #64748b; font-size: 10px; text-transform: uppercase; }
     .pv-tabla-mini .der { text-align: right; font-variant-numeric: tabular-nums; }
+    .pv-pestanas { display: flex; gap: 4px; border-bottom: 2px solid #e2e8f0; overflow-x: auto; }
+    .pv-pestanas a { flex: 0 0 auto; padding: 10px 14px; margin-bottom: -2px; border-bottom: 3px solid transparent; font-size: 14px; font-weight: 700; color: #64748b; white-space: nowrap; }
+    .pv-pestanas a:hover { color: #1e293b; }
+    .pv-pestanas a.on { border-bottom-color: #2563eb; color: #1d4ed8; }
+    .pv-saldos { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+    .pv-saldo { padding: 12px; border: 1px solid #e2e8f0; border-left-width: 4px; border-radius: 10px; background: #fff; }
+    .pv-saldo.debe { border-left-color: #f59e0b; }
+    .pv-saldo.debemos { border-left-color: #8b5cf6; }
+    .pv-saldo.paz { border-left-color: #22c55e; }
+    .pv-saldo .t { font-size: 14px; font-weight: 800; color: #0f172a; }
+    .pv-saldo .s { margin-top: 2px; font-size: 13px; font-weight: 700; }
+    .pv-saldo.debe .s { color: #b45309; } .pv-saldo.debemos .s { color: #6d28d9; } .pv-saldo.paz .s { color: #15803d; }
+    .pv-lineas-mini { margin: 0; padding: 0; list-style: none; font-size: 12px; color: #334155; }
+    .pv-lineas-mini li { padding: 1px 0; }
+    .pv-lineas-mini b { font-variant-numeric: tabular-nums; }
+    .pv-dir { display: inline-block; min-width: 18px; font-weight: 800; }
+    .pv-dir.sale { color: #b91c1c; } .pv-dir.entra { color: #15803d; }
+    .pv-sec.sale { border-left: 4px solid #fca5a5; } .pv-sec.entra { border-left: 4px solid #86efac; }
+    .pv-resultados { max-height: 220px; overflow-y: auto; margin-top: 6px; border: 1px solid #e2e8f0; border-radius: 8px; }
+    .pv-resultados button { display: flex; width: 100%; justify-content: space-between; gap: 8px; padding: 8px 10px; border: 0; border-top: 1px solid #f1f5f9; background: #fff; text-align: left; font-size: 13px; cursor: pointer; }
+    .pv-resultados button:first-child { border-top: 0; }
+    .pv-resultados button:hover { background: #f0f9ff; }
     /* La tabla tiene 9 columnas y el menu lateral de Bagisto le quita ~270 px: por debajo de 1180 px se usan tarjetas (si no, «Ver» queda cortado). */
     @media (max-width: 1180px) {
         .pv-lista .lg-desktop { display: none; }
