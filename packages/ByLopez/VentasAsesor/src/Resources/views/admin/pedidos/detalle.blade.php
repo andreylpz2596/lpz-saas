@@ -32,7 +32,35 @@
         <!-- Productos y totales -->
         <div class="flex flex-1 flex-col gap-2 max-xl:flex-auto">
             <div class="box-shadow rounded bg-white p-4 dark:bg-gray-900" data-refrescable="productos">
-                <p class="mb-3 text-base font-semibold text-gray-800 dark:text-white">@lang('ventasasesor::app.pedidos.detalle.productos')</p>
+                {{-- Resumen de prendas por publico, junto al titulo: se lee de un vistazo despues de confirmar la venta. --}}
+                <div class="mb-3 flex flex-wrap items-center gap-2">
+                    <p class="text-base font-semibold text-gray-800 dark:text-white">@lang('ventasasesor::app.pedidos.detalle.productos')</p>
+
+                    @if ($resumen_publico['total'] > 0)
+                        <ul class="vpr-lista" data-resumen-publico>
+                            @foreach ($resumen_publico['publicos'] as $publico => $cantidad)
+                                <li class="vpr-chip vpr-{{ $publico }}" data-publico="{{ $publico }}">@lang('ventasasesor::app.pedidos.detalle.publico.'.$publico) <b>{{ $cantidad }}</b></li>
+                            @endforeach
+
+                            <li class="vpr-chip vpr-total" data-publico="total">@lang('ventasasesor::app.pedidos.detalle.total') <b>{{ $resumen_publico['total'] }}</b></li>
+                        </ul>
+                    @endif
+                </div>
+
+                {{-- Estilos propios: Tailwind del panel no escanea ByLopez. Van en la pila (Vue descarta <style> en el contenido). --}}
+                @pushOnce('styles')
+                    <style>
+                        .vpr-lista { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+                        .vpr-chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 10px; border-radius: 999px; font-size: 13px; line-height: 20px; white-space: nowrap; }
+                        .vpr-chip b { font-size: 15px; }
+                        .vpr-caballero { background: #dbeafe; color: #1e40af; }
+                        .vpr-dama { background: #fce7f3; color: #9d174d; }
+                        .vpr-nino { background: #dcfce7; color: #166534; }
+                        .vpr-otros { background: #f3f4f6; color: #374151; }
+                        .vpr-total { background: #1f2937; color: #fff; }
+                        .dark .vpr-total { background: #f9fafb; color: #111827; }
+                    </style>
+                @endPushOnce
 
                 <div class="overflow-x-auto">
                     <table class="w-full text-left text-sm">
