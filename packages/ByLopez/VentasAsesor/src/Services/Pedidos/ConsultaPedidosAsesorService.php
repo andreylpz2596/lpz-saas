@@ -191,6 +191,40 @@ class ConsultaPedidosAsesorService
     }
 
     /**
+     * Prendas del pedido por publico (caballero, dama, niño) y su total, sin las canceladas. El publico sale de la letra
+     * del codigo (115H-DZ-M, 115D-DZ-M, 115N-DZ-6, 106D-TP-U); un codigo antiguo se lee por el nombre y lo que no se
+     * reconoce cuenta como «otros», para que el total siempre cuadre. Solo lectura.
+     *
+     * @param  Collection<int, object>  $items
+     * @return array{publicos: array<string, int>, total: int}
+     */
+    public static function resumenPorPublico(Collection $items): array
+    {
+        $publicos = ['caballero' => 0, 'dama' => 0, 'nino' => 0, 'otros' => 0];
+
+        foreach ($items as $item) {
+            $cantidad = max(0, (int) $item->qty_ordered - (int) ($item->qty_canceled ?? 0));
+
+            if (preg_match('/^\d+([HDN])\d*-/i', (string) $item->sku, $m)) {
+                $publico = ['H' => 'caballero', 'D' => 'dama', 'N' => 'nino'][strtoupper($m[1])];
+            } else {
+                $nombre = mb_strtolower((string) $item->name);
+
+                $publico = match (true) {
+                    str_contains($nombre, 'niñ') => 'nino',
+                    str_contains($nombre, 'hombre') || str_contains($nombre, 'caballero') => 'caballero',
+                    str_contains($nombre, 'mujer') || str_contains($nombre, 'dama') => 'dama',
+                    default => 'otros',
+                };
+            }
+
+            $publicos[$publico] += $cantidad;
+        }
+
+        return ['publicos' => array_filter($publicos), 'total' => array_sum($publicos)];
+    }
+
+    /**
      * Un pedido CONCRETO, sin alcance (el controlador decide con puedeVerRegistroDe()).
      *
      * @return array{pedido: object, metodo_pago: ?string, saldo: float, advisor_id: ?int, items: Collection, envio: ?object, estado_pago: string, estado_despacho: string}|null
@@ -231,6 +265,7 @@ class ConsultaPedidosAsesorService
             'items' => $items = DB::table('order_items')->where('order_id', $orderId)->whereNull('parent_id')
                 ->orderBy('id')->get(['id', 'product_id', 'sku', 'name', 'qty_ordered', 'qty_shipped', 'qty_canceled', 'price', 'total', 'additional']),
             'productos' => $this->productosAgrupados($items),
+            'resumen_publico' => self::resumenPorPublico($items),
             'envio' => $envio,
             'guias' => $this->guias->deOrdenes([$orderId])[$orderId] ?? [],
             'factura' => $estadoPago === ConfirmacionVenta::PAGO_PAGADO ? ($this->facturasDelPedido([$orderId])[$orderId] ?? null) : null,

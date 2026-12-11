@@ -939,6 +939,7 @@ return [
             'cliente' => 'Cliente',
             'entrega' => 'Entrega',
             'productos' => 'Productos',
+            'publico' => ['caballero' => 'Caballero', 'dama' => 'Dama', 'nino' => 'Niño', 'otros' => 'Otros'],
             'propietario' => 'Propietario comercial',
             'email' => 'Correo',
             'direccion' => 'Dirección',
