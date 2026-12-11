@@ -49,9 +49,10 @@
 
                         {{-- ============================ ASISTENTE ============================ --}}
                         <template v-else-if="modo === 'nueva'">
-                            <ol class="pv-pasos" data-pv="pasos">
-                                <li v-for="(n, i) in pasos" :key="n" :class="{ activo: n === paso, hecho: pasos.indexOf(paso) > i }">@{{ i + 1 }}. @{{ textos.paso[n] }}</li>
-                            </ol>
+                            <nav class="pv-pasos" data-pv="pasos">
+                                <button v-for="(n, i) in pasos" :key="n" type="button" :class="{ activo: n === paso, hecho: n !== paso && completo(n) && pasos.indexOf(paso) > i }" :aria-current="n === paso ? 'step' : null" @click="irA(n)" :data-paso="n">@{{ i + 1 }}. @{{ textos.paso[n] }}</button>
+                            </nav>
+                            <p v-if="aviso" class="pv-aviso" data-pv="falta">@{{ aviso }}</p>
 
                             {{-- ---- PASO 1: cliente y prenda ---- --}}
                             <section v-if="paso === 1" class="pv-pila" data-pv="paso-1">
@@ -148,36 +149,82 @@
 
                             {{-- ---- PASO 3: prenda nueva (solo cambio) ---- --}}
                             <section v-else-if="paso === 3" class="pv-pila" data-pv="paso-3">
-                                <div class="pv-sec">
-                                    <h4>@{{ textos.p3.atajos }}</h4>
-                                    <div class="pv-chips">
-                                        <button type="button" class="pv-chip" :class="{ on: atajo === 'talla' }" @click="atajoTalla" data-atajo="talla">@{{ textos.p3.otra_talla }}</button>
-                                        <button type="button" class="pv-chip" :class="{ on: atajo === 'color' }" @click="atajoColor" data-atajo="color">@{{ textos.p3.mismo_color }}</button>
-                                        <button type="button" class="pv-chip" :class="{ on: atajo === 'otro' }" @click="atajo = 'otro'" data-atajo="otro">@{{ textos.p3.otro_color }}</button>
-                                    </div>
-                                    <input type="search" class="lg-input mt-2" style="min-height: 44px" v-model="busqueda" :placeholder="textos.p3.buscar" @input="buscarVariantes" data-pv="buscar-variante" autocomplete="off">
+                                <div class="pv-progreso" :class="{ listo: unidadesNuevas === unidades }" data-pv="progreso">
+                                    <span>@{{ textos.p3.progreso.replace(':n', unidadesNuevas).replace(':total', unidades) }}</span>
+                                    <b>@{{ unidadesNuevas === unidades ? textos.p3.completo : (unidadesNuevas < unidades ? textos.p3.faltan.replace(':n', unidades - unidadesNuevas) : textos.p3.sobran.replace(':n', unidadesNuevas - unidades)) }}</b>
                                 </div>
 
-                                <div class="pv-sec">
-                                    <p v-if="cargandoVar" class="lg-sub">@{{ textos.acc.cargando }}</p>
-                                    <p v-else-if="! variantes.length" class="lg-sub">@{{ textos.p3.sin_resultados }}</p>
-                                    <div v-for="v in variantes" :key="v.product_id" class="pv-fila" :class="{ sel: salidas[v.product_id] }" :data-variante="v.product_id">
+                                <article v-for="sel in seleccionadas" :key="sel.l.order_item_id" class="pv-cambio" :data-cambio="sel.l.order_item_id">
+                                    <header class="pv-cambio-cab">
+                                        <span class="pv-punto" :style="{ background: tono(sel.l.nombre) }"></span>
                                         <div class="pv-cuerpo">
-                                            <p class="pv-nombre">@{{ v.nombre }}</p>
-                                            <p class="pv-meta">@{{ v.sku }} · @{{ Object.values(v.opciones || {}).join(' · ') }}</p>
-                                            <p class="pv-meta">
-                                                @{{ textos.p3.precio }}: <b>@{{ mon(v.precio_unitario) }}</b>
-                                                · <span :style="{ color: v.stock_vendible > 0 ? '#166534' : '#9f1239', fontWeight: 700 }">@{{ v.stock_vendible }} @{{ textos.p3.stock }}</span>
-                                                · @{{ textos.p3.diferencia }}: <b>@{{ mon(v.precio_unitario - valorUnitarioDevuelto) }}</b> c/u
-                                            </p>
+                                            <p class="pv-cambio-etq">@{{ textos.p3.devuelve }} @{{ sel.cantidad }}</p>
+                                            <p class="pv-item-nombre">@{{ sel.l.nombre }}</p>
                                         </div>
-                                        <div v-if="salidas[v.product_id]" class="pv-paso">
-                                            <button type="button" @click="cambiarSalida(v, -1)">−</button>
-                                            <input type="number" inputmode="numeric" min="1" :value="salidas[v.product_id]" @change="fijarSalida(v, $event.target.value)">
-                                            <button type="button" @click="cambiarSalida(v, 1)" :disabled="salidas[v.product_id] >= v.stock_vendible">+</button>
+                                    </header>
+
+                                    <div v-if="elegidas(sel.l.order_item_id).length" class="pv-lleva">
+                                        <p class="pv-cambio-etq">@{{ textos.p3.se_lleva }}</p>
+                                        <div v-for="x in elegidas(sel.l.order_item_id)" :key="x.v.product_id" class="pv-lleva-fila" :data-elegida="x.v.product_id">
+                                            <span class="pv-punto" :style="{ background: tono(x.v.nombre) }"></span>
+                                            <p class="pv-cuerpo pv-item-nombre">@{{ x.v.nombre }}</p>
+                                            <div class="pv-paso">
+                                                <button type="button" @click="mover(sel.l.order_item_id, x.v, -1)" :aria-label="textos.p3.quitar">−</button>
+                                                <input type="number" readonly :value="x.cantidad">
+                                                <button type="button" @click="mover(sel.l.order_item_id, x.v, 1)" :disabled="libre(x.v) < 1">+</button>
+                                            </div>
                                         </div>
-                                        <button v-if="salidas[v.product_id]" type="button" class="lg-btn" @click="quitarSalida(v)">@{{ textos.p3.quitar }}</button>
-                                        <button v-else type="button" class="lg-btn lg-btn--ok" style="min-height: 44px" :disabled="v.stock_vendible < 1" @click="elegirSalida(v)">@{{ v.stock_vendible < 1 ? textos.p3.sin_stock : textos.p3.elegida }}</button>
+                                    </div>
+
+                                    <template v-if="opcionesLinea[sel.l.product_id]">
+                                        <template v-if="opcionesLinea[sel.l.product_id].colores.length">
+                                            <p class="pv-pregunta">@{{ textos.p3.que_color }}</p>
+                                            <div class="pv-colores">
+                                                <button v-for="c in opcionesLinea[sel.l.product_id].colores" :key="c.padre_id" type="button" class="pv-color" :class="{ on: colorElegido[sel.l.order_item_id] === c.padre_id }" :disabled="c.stock < 1" @click="elegirColor(sel.l.order_item_id, c.padre_id)" :data-color="c.padre_id">
+                                                    <span class="pv-punto" :style="{ background: tono(c.color) }"></span>@{{ c.color }}<small v-if="c.actual">@{{ textos.p3.mismo }}</small>
+                                                </button>
+                                            </div>
+                                        </template>
+                                        <p v-else class="lg-sub mt-2">@{{ textos.p3.sin_colores }}</p>
+
+                                        <template v-if="colorElegido[sel.l.order_item_id]">
+                                            <p class="pv-pregunta">@{{ textos.p3.que_talla }}</p>
+                                            <p v-if="! tallasPorColor[colorElegido[sel.l.order_item_id]]" class="lg-sub">@{{ textos.acc.cargando }}</p>
+                                            <div v-else class="pv-tallas">
+                                                <button v-for="v in tallasPorColor[colorElegido[sel.l.order_item_id]]" :key="v.product_id" type="button" class="pv-talla" :class="{ on: (asignado[sel.l.order_item_id] || {})[v.product_id], misma: talla(v) === opcionesLinea[sel.l.product_id].talla }" :disabled="libre(v) < 1" @click="agregar(sel.l.order_item_id, v, sel.cantidad)" :data-variante="v.product_id">
+                                                    <b>@{{ talla(v) }}</b>
+                                                    <small>@{{ v.stock_vendible > 0 ? textos.p3.hay.replace(':n', v.stock_vendible) : textos.p3.sin_stock }}</small>
+                                                </button>
+                                            </div>
+                                            <p v-if="tallasPorColor[colorElegido[sel.l.order_item_id]] && tallasPorColor[colorElegido[sel.l.order_item_id]].length" class="pv-meta mt-2">@{{ textos.p3.precio }}: <b>@{{ mon(tallasPorColor[colorElegido[sel.l.order_item_id]][0].precio_unitario) }}</b></p>
+                                            <button v-if="seleccionadas.some(o => ! elegidas(o.l.order_item_id).length) && seleccionadas.length > 1" type="button" class="lg-btn mt-2" style="min-height: 40px" @click="colorParaTodas(sel.l.order_item_id)" data-pv="color-todas">@{{ textos.p3.todas }}</button>
+                                        </template>
+                                    </template>
+                                    <p v-else class="lg-sub mt-2">@{{ textos.acc.cargando }}</p>
+                                </article>
+
+                                <details class="pv-sec pv-detalle-otra">
+                                    <summary>@{{ textos.p3.otra_prenda }}</summary>
+                                    <input type="search" class="lg-input mt-2" style="min-height: 44px" v-model="busqueda" :placeholder="textos.p3.buscar" @input="buscarVariantes" data-pv="buscar-variante" autocomplete="off">
+                                    <p v-if="cargandoVar" class="lg-sub mt-2">@{{ textos.acc.cargando }}</p>
+                                    <p v-else-if="busqueda.trim().length >= 2 && ! variantes.length" class="lg-sub mt-2">@{{ textos.p3.sin_resultados }}</p>
+                                    <div v-for="v in variantes" :key="v.product_id" class="pv-lleva-fila">
+                                        <span class="pv-punto" :style="{ background: tono(v.nombre) }"></span>
+                                        <p class="pv-cuerpo pv-item-nombre">@{{ v.nombre }}<span class="pv-meta" style="display: block">@{{ mon(v.precio_unitario) }} · @{{ textos.p3.hay.replace(':n', v.stock_vendible) }}</span></p>
+                                        <button type="button" class="lg-btn lg-btn--ok" style="min-height: 40px" :disabled="libre(v) < 1" @click="agregar('extra', v, 1)">@{{ textos.p3.agregar }}</button>
+                                    </div>
+                                </details>
+
+                                <div v-if="elegidas('extra').length" class="pv-cambio">
+                                    <p class="pv-cambio-etq">@{{ textos.p3.otras_elegidas }}</p>
+                                    <div v-for="x in elegidas('extra')" :key="x.v.product_id" class="pv-lleva-fila">
+                                        <span class="pv-punto" :style="{ background: tono(x.v.nombre) }"></span>
+                                        <p class="pv-cuerpo pv-item-nombre">@{{ x.v.nombre }}</p>
+                                        <div class="pv-paso">
+                                            <button type="button" @click="mover('extra', x.v, -1)">−</button>
+                                            <input type="number" readonly :value="x.cantidad">
+                                            <button type="button" @click="mover('extra', x.v, 1)" :disabled="libre(x.v) < 1">+</button>
+                                        </div>
                                     </div>
                                 </div>
                             </section>
@@ -376,7 +423,7 @@
                     q: '', clientes: [], buscando: false, cliente: null,
                     filtro: '', lineas: [], cargandoLineas: false, seleccion: {}, fisico: {},
                     tipo: 'devolucion', categoria: 'devolucion_comercial', canal: 'mostrador', motivo: '',
-                    busqueda: '', variantes: [], cargandoVar: false, atajo: '', salidas: {}, salidasInfo: {},
+                    busqueda: '', variantes: [], cargandoVar: false, salidas: {}, salidasInfo: {}, aviso: null, asignado: {}, colorElegido: {}, opcionesLinea: {}, tallasPorColor: {},
                     vista: null, calculando: false, errorPrev: null,
                     confirmarConteo: false, recibirAhora: true, cobrar: false, medio: '', entregarAhora: true,
                     detalle: null, accion: null, motivoAccion: '', temporizador: null, temporizadorVar: null,
@@ -396,12 +443,7 @@
                 hayConteo() { return !! (this.vista && this.vista.advertencias.some(a => a.codigo === 'conteo_posterior')); },
                 hayConteoDetalle() { return this.accion === 'recibir'; },
                 unidadesNuevas() { return Object.values(this.salidas).reduce((t, n) => t + n, 0); },
-                puedeSeguir() {
-                    if (this.paso === 1) return this.unidades > 0;
-                    if (this.paso === 2) return this.motivo.trim().length >= 3 && this.fisicoCompleto;
-                    if (this.paso === 3) return this.unidadesNuevas > 0;
-                    return true;
-                },
+                puedeSeguir() { return this.completo(this.paso); },
                 fisicoCompleto() {
                     return this.canal !== 'mostrador' || this.seleccionadas.every(s => ! (this.fisico[s.l.order_item_id] && this.fisico[s.l.order_item_id].novedad > 0) || this.fisico[s.l.order_item_id].motivo_codigo);
                 },
@@ -455,7 +497,7 @@
                     Object.assign(this.$data, {
                         modo: 'nueva', paso: 1, resultado: null, error: null, enviando: false, clave: this.nuevaClave(), q: '', clientes: [], buscando: false, cliente: null,
                         filtro: '', lineas: [], cargandoLineas: false, seleccion: {}, fisico: {}, tipo: 'devolucion', categoria: 'devolucion_comercial', canal: 'mostrador', motivo: '',
-                        busqueda: '', variantes: [], cargandoVar: false, atajo: '', salidas: {}, salidasInfo: {}, vista: null, calculando: false, errorPrev: null,
+                        busqueda: '', variantes: [], cargandoVar: false, salidas: {}, salidasInfo: {}, aviso: null, asignado: {}, colorElegido: {}, opcionesLinea: {}, tallasPorColor: {}, vista: null, calculando: false, errorPrev: null,
                         confirmarConteo: false, recibirAhora: true, cobrar: false, medio: (this.medios[0] && this.medios[0].codigo) || '', entregarAhora: true,
                         detalle: null, accion: null, motivoAccion: '',
                     });
@@ -471,7 +513,7 @@
                     }, 250);
                 },
                 elegirCliente(c) { this.cliente = c; this.clientes = []; this.cargarDevolvibles(); },
-                cambiarCliente() { this.cliente = null; this.lineas = []; this.seleccion = {}; this.fisico = {}; },
+                cambiarCliente() { this.cliente = null; this.lineas = []; this.seleccion = {}; this.fisico = {}; this.asignado = {}; this.colorElegido = {}; this.opcionesLinea = {}; this.tallasPorColor = {}; this.salidas = {}; this.aviso = null; },
                 cargarDevolvibles() {
                     clearTimeout(this.temporizador);
                     this.temporizador = setTimeout(() => {
@@ -503,21 +545,9 @@
                 },
 
                 // ---------------------------------------------------------------- paso 3
-                atajoTalla() {
-                    const s = this.seleccionadas[0];
-                    if (! s) return;
-                    this.atajo = 'talla'; this.busqueda = '';
-                    this.cargarVariantes({ padre: s.l.padre_id });
-                },
-                atajoColor() {
-                    const s = this.seleccionadas[0];
-                    if (! s) return;
-                    this.atajo = 'color'; this.busqueda = '';
-                    this.cargarVariantes({ color_de: s.l.product_id });
-                },
                 buscarVariantes() {
                     clearTimeout(this.temporizadorVar);
-                    this.atajo = 'otro';
+                    if (this.busqueda.trim().length < 2) { this.variantes = []; return; }
                     this.temporizadorVar = setTimeout(() => this.cargarVariantes({ q: this.busqueda }), 300);
                 },
                 cargarVariantes(params) {
@@ -527,20 +557,96 @@
                         .catch(e => { this.error = this.mensaje(e); })
                         .finally(() => { this.cargandoVar = false; });
                 },
-                elegirSalida(v) { this.salidasInfo[v.product_id] = v; this.salidas[v.product_id] = Math.min(Math.max(1, this.unidades), Math.max(1, v.stock_vendible)); },
-                quitarSalida(v) { delete this.salidas[v.product_id]; },
-                cambiarSalida(v, d) { this.fijarSalida(v, (this.salidas[v.product_id] || 1) + d); },
-                fijarSalida(v, n) { const x = Math.max(1, Math.min(v.stock_vendible, parseInt(n, 10) || 1)); this.salidas[v.product_id] = x; },
 
-                // ---------------------------------------------------------------- navegacion
-                siguiente() {
-                    this.error = null;
-                    const i = this.pasos.indexOf(this.paso);
-                    this.paso = this.pasos[i + 1];
-                    if (this.paso === 3 && ! this.variantes.length) this.atajoTalla();
-                    if (this.paso === 4) this.previsualizar();
+                // Color del punto segun el nombre (el catalogo no guarda muestra de color).
+                tono(texto) {
+                    const t = String(texto || '').toLowerCase();
+                    const mapa = [['blanco', '#ffffff'], ['negro', '#111827'], ['vino', '#7f1d1d'], ['rojo', '#dc2626'], ['terracota', '#c2552d'], ['fucsia', '#db2777'], ['palo de rosa', '#d4a0a0'], ['rosado', '#f9a8d4'], ['curuba', '#fb9a7a'], ['naranja', '#f97316'], ['mostaza', '#d4a017'], ['amarillo pastel', '#fef08a'], ['amarillo', '#facc15'], ['marfil', '#f7f1d8'], ['beige claro', '#e8dcc2'], ['beige', '#c8b08a'], ['kaki', '#a3925f'], ['café', '#6f4e37'], ['gris', '#6b7280'], ['lila', '#c4b5fd'], ['morado', '#7c3aed'], ['azul rey', '#1d4ed8'], ['azul oscuro', '#1e2a5a'], ['azul cielo', '#7dd3fc'], ['azul bebe', '#bfdbfe'], ['turquesa', '#14b8c4'], ['azul', '#2563eb'], ['verde cali', '#22c55e'], ['verde petr', '#0f5e63'], ['verde militar', '#4b5320'], ['verde pistacho', '#a8d08d'], ['verde oliva', '#808000'], ['verde manzana', '#84cc16'], ['verde pastel', '#bbf7d0'], ['verde ne', '#39ff14'], ['verde menta', '#98e2c6'], ['verde botella', '#14532d'], ['verde', '#16a34a']];
+                    const hit = mapa.find(m => t.includes(m[0]));
+                    return hit ? hit[1] : '#cbd5e1';
                 },
-                atras() { const i = this.pasos.indexOf(this.paso); if (i > 0) { this.paso = this.pasos[i - 1]; this.error = null; this.errorPrev = null; } },
+                talla(v) {
+                    const o = Object.entries(v.opciones || {}).filter(([k]) => k !== 'color').map(([, x]) => x).join(' ');
+                    return o || v.sku;
+                },
+                // Colores de la MISMA linea de cada prenda devuelta (una consulta por prenda distinta).
+                prepararCambio() {
+                    Object.keys(this.asignado).forEach(k => { if (k !== 'extra' && ! this.seleccion[k]) { delete this.asignado[k]; delete this.colorElegido[k]; } });
+                    this.sincronizar();
+                    this.seleccionadas.forEach(s => {
+                        const id = s.l.product_id;
+                        if (this.opcionesLinea[id]) return;
+                        this.$axios.get(this.url(this.urlVariantes, this.cliente.id), { params: { colores_de: id } })
+                            .then(r => { this.opcionesLinea[id] = { colores: r.data.colores, talla: r.data.talla }; })
+                            .catch(e => { this.error = this.mensaje(e); });
+                    });
+                },
+                cargarTallas(padre) {
+                    if (this.tallasPorColor[padre]) return Promise.resolve(this.tallasPorColor[padre]);
+                    return this.$axios.get(this.url(this.urlVariantes, this.cliente.id), { params: { padre } })
+                        .then(r => {
+                            const orden = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
+                            const peso = v => { const t = this.talla(v).toUpperCase(), i = orden.indexOf(t); return i >= 0 ? i : 100 + (parseInt(t, 10) || 0); };
+                            this.tallasPorColor[padre] = r.data.variantes.slice().sort((a, b) => peso(a) - peso(b));
+                            return this.tallasPorColor[padre];
+                        })
+                        .catch(e => { this.error = this.mensaje(e); return []; });
+                },
+                elegirColor(linea, padre) { this.colorElegido[linea] = padre; this.cargarTallas(padre); },
+                elegidas(linea) { return Object.entries(this.asignado[linea] || {}).map(([id, cantidad]) => ({ v: this.salidasInfo[id], cantidad })); },
+                libre(v) { return v.stock_vendible - (this.salidas[v.product_id] || 0); },
+                // Primer toque: pone lo que falta por elegir de esa prenda; los siguientes suman de a una.
+                agregar(linea, v, devueltas) {
+                    const ya = this.elegidas(linea).reduce((t, x) => t + x.cantidad, 0);
+                    this.mover(linea, v, Math.max(1, devueltas - ya));
+                },
+                mover(linea, v, delta) {
+                    const fila = this.asignado[linea] || (this.asignado[linea] = {});
+                    const n = (fila[v.product_id] || 0) + Math.min(delta, this.libre(v));
+                    this.salidasInfo[v.product_id] = v;
+                    if (n > 0) fila[v.product_id] = n; else delete fila[v.product_id];
+                    this.aviso = null;
+                    this.sincronizar();
+                },
+                sincronizar() {
+                    const total = {};
+                    Object.values(this.asignado).forEach(fila => Object.entries(fila).forEach(([id, n]) => { total[id] = (total[id] || 0) + n; }));
+                    this.salidas = total;
+                },
+                // Mismo color para las demas prendas devueltas, cada una en SU linea y SU talla (solo las que aun no tienen eleccion).
+                colorParaTodas(origen) {
+                    const color = Object.values(this.opcionesLinea).flatMap(o => o.colores).find(c => c.padre_id === this.colorElegido[origen]);
+                    if (! color) return;
+                    this.seleccionadas.forEach(s => {
+                        const k = s.l.order_item_id, linea = this.opcionesLinea[s.l.product_id];
+                        const destino = linea && linea.colores.find(c => c.color === color.color);
+                        if (! destino || this.elegidas(k).length) return;
+                        this.colorElegido[k] = destino.padre_id;
+                        this.cargarTallas(destino.padre_id).then(tallas => {
+                            const v = tallas.find(x => this.talla(x) === linea.talla);
+                            if (v && this.libre(v) > 0 && ! this.elegidas(k).length) this.mover(k, v, s.cantidad);
+                        });
+                    });
+                },
+
+                // ---------------------------------------------------------------- navegacion (los pasos de arriba tambien navegan)
+                completo(p) {
+                    if (p === 1) return this.unidades > 0;
+                    if (p === 2) return this.motivo.trim().length >= 3 && this.fisicoCompleto;
+                    if (p === 3) return this.unidadesNuevas > 0;
+                    return true;
+                },
+                irA(n) {
+                    if (this.enviando) return;
+                    this.error = null; this.errorPrev = null;
+                    const antes = this.pasos.slice(0, this.pasos.indexOf(n)).find(p => ! this.completo(p));
+                    this.aviso = antes === undefined ? null : this.textos.paso.falta[antes];
+                    this.paso = antes === undefined ? n : antes;
+                    if (this.paso === 3) this.prepararCambio();
+                    if (this.paso === 4) { this.prepararCambio(); this.previsualizar(); }
+                },
+                siguiente() { this.irA(this.pasos[this.pasos.indexOf(this.paso) + 1]); },
+                atras() { const i = this.pasos.indexOf(this.paso); if (i > 0) this.irA(this.pasos[i - 1]); },
 
                 // ---------------------------------------------------------------- paso 4
                 cuerpo() {

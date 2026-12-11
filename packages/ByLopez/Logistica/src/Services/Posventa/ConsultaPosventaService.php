@@ -288,4 +288,78 @@ class ConsultaPosventaService
             'eventos' => $p->eventos->map(fn ($e) => ['tipo' => $e->tipo, 'detalle' => $e->detalle, 'actor' => $e->actor_name_snapshot, 'en' => $e->created_at?->toDateTimeString()])->values()->all(),
         ];
     }
+
+    /**
+     * Colores disponibles en la MISMA linea de una variante, para el cambio. Los productos son «tipo + color + genero»
+     * (p. ej. «Camiseta Piel Durazno Rojo Hombre»), un configurable por color: la linea es el nombre sin el color. La talla
+     * es lo que la variante agrega al nombre del producto. Si el nombre no sigue ese patron, no se ofrecen colores
+     * (queda la busqueda por SKU o nombre).
+     *
+     * @return array{talla: string, colores: list<array{padre_id: int, color: string, stock: int, actual: bool}>}
+     */
+    public function coloresDeLaLinea(int $productId): array
+    {
+        $vacio = ['talla' => '', 'colores' => []];
+        $padreId = (int) DB::table('products')->where('id', $productId)->value('parent_id');
+
+        if ($padreId <= 0) {
+            return $vacio;
+        }
+
+        $canal = core()->getCurrentChannelCode();
+        $nombre = fn (int $id): string => (string) DB::table('product_flat')->where('product_id', $id)->where('locale', 'es')->where('channel', $canal)->value('name');
+        $nombrePadre = $nombre($padreId);
+        $color = $this->coloresDePadres([$padreId])[$padreId] ?? '';
+        $pos = $color === '' ? false : mb_strrpos($nombrePadre, $color);
+
+        if ($pos === false) {
+            return $vacio;
+        }
+
+        $antes = mb_substr($nombrePadre, 0, $pos);
+        $despues = mb_substr($nombrePadre, $pos + mb_strlen($color));
+
+        $candidatos = DB::table('products as p')
+            ->join('product_flat as f', fn ($j) => $j->on('f.product_id', '=', 'p.id')->where('f.locale', 'es')->where('f.channel', $canal))
+            ->where('p.type', 'configurable')->where('f.status', 1)
+            ->where('f.name', 'like', addcslashes($antes, '%_').'%'.addcslashes($despues, '%_'))
+            ->pluck('f.name', 'p.id');
+
+        $colores = $this->coloresDePadres($candidatos->keys()->all());
+        $stock = DB::table('products as h')->join('product_inventory_indices as i', 'i.product_id', '=', 'h.id')
+            ->where('i.channel_id', core()->getCurrentChannel()->id)->whereIn('h.parent_id', $candidatos->keys()->all())
+            ->groupBy('h.parent_id')->selectRaw('h.parent_id as id, SUM(i.qty) as q')->pluck('q', 'id');
+
+        $lista = [];
+
+        foreach ($candidatos as $id => $n) {
+            $c = $colores[$id] ?? '';
+
+            if ($c !== '' && $n === $antes.$c.$despues) {
+                $lista[] = ['padre_id' => (int) $id, 'color' => $c, 'stock' => (int) ($stock[$id] ?? 0), 'actual' => (int) $id === $padreId];
+            }
+        }
+
+        // El mismo color primero (cambio de talla), luego alfabetico.
+        usort($lista, fn (array $a, array $b) => [! $a['actual'], $a['color']] <=> [! $b['actual'], $b['color']]);
+
+        return ['talla' => trim(mb_substr($nombre($productId), mb_strlen($nombrePadre))), 'colores' => $lista];
+    }
+
+    /** @return array<int, string> padre_id => etiqueta de color de sus variantes */
+    private function coloresDePadres(array $padres): array
+    {
+        if ($padres === []) {
+            return [];
+        }
+
+        return DB::table('products as h')
+            ->join('product_attribute_values as v', 'v.product_id', '=', 'h.id')
+            ->join('attributes as a', fn ($j) => $j->on('a.id', '=', 'v.attribute_id')->where('a.code', 'color'))
+            ->join('attribute_options as o', 'o.id', '=', 'v.integer_value')
+            ->leftJoin('attribute_option_translations as t', fn ($j) => $j->on('t.attribute_option_id', '=', 'o.id')->where('t.locale', 'es'))
+            ->whereIn('h.parent_id', $padres)
+            ->get(['h.parent_id', DB::raw('COALESCE(t.label, o.admin_name) as color')])
+            ->mapWithKeys(fn ($r) => [(int) $r->parent_id => (string) $r->color])->all();
+    }
 }

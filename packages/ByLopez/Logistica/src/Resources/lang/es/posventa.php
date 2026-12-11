@@ -43,7 +43,7 @@ return [
         'fiscal' => 'Marcar fiscal regularizado', 'cerrar' => 'Cerrar', 'motivo' => 'Motivo', 'confirmar' => 'Confirmar', 'cancelar' => 'Cancelar', 'cargando' => 'Cargando…', 'error' => 'No se pudo completar la operación. Revisa e intenta de nuevo.',
     ],
 
-    'paso' => ['1' => 'Cliente y prenda', '2' => 'Qué hace', '3' => 'Prenda nueva', '4' => 'Confirmar', 'atras' => 'Atrás', 'siguiente' => 'Siguiente'],
+    'paso' => [ 'falta' => [1 => 'Primero elige el cliente y la prenda que devuelve.', 2 => 'Escribe el motivo (y el estado de la prenda) para continuar.', 3 => 'Elige la prenda nueva para continuar.'],'1' => 'Cliente y prenda', '2' => 'Qué hace', '3' => 'Prenda nueva', '4' => 'Confirmar', 'atras' => 'Atrás', 'siguiente' => 'Siguiente'],
 
     'p1' => [
         'buscar' => 'Busca por nombre, celular, correo, documento, n.º de pedido o SKU',
@@ -77,7 +77,7 @@ return [
         'envio_nota' => 'Una devolución por envío no sube stock ni cambia la cartera hasta que Bodega la reciba.',
     ],
 
-    'p3' => [
+    'p3' => [ 'progreso' => 'Elegidas :n de :total prendas', 'completo' => '✓ Completo', 'faltan' => 'Faltan :n', 'sobran' => ':n de más', 'devuelve' => 'Devuelve', 'se_lleva' => 'Se lleva', 'que_color' => '¿Por cuál color?', 'mismo' => 'el mismo', 'que_talla' => '¿Qué talla?', 'hay' => 'hay :n', 'todas' => 'Usar este color en las demás (misma talla)', 'otra_prenda' => '¿Se lleva otro modelo o línea? Buscarlo', 'otras_elegidas' => 'Otras prendas que se lleva', 'agregar' => 'Agregar', 'sin_colores' => 'Busca la prenda nueva por SKU o nombre aquí abajo.',
         'atajos' => 'Atajos',
         'otra_talla' => 'Misma prenda, otra talla',
         'mismo_color' => 'Mismo color, otra línea',

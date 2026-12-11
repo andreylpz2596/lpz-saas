@@ -1,10 +1,31 @@
 {{-- Posventa: solo lo que el CSS compartido de Logistica (`lg-`) no cubre. Sin dashboard decorativo: pantalla operativa. --}}
 <style>
     .pv-pila { display: grid; gap: 14px; }
-    .pv-pasos { display: flex; gap: 6px; list-style: none; margin: 0; padding: 0; }
-    .pv-pasos li { flex: 1 1 0; min-width: 0; padding: 7px 8px; border: 1px solid #e2e8f0; border-radius: 8px; background: #f8fafc; font-size: 11px; font-weight: 700; color: #64748b; text-align: center; line-height: 1.2; }
-    .pv-pasos li.activo { border-color: #2563eb; background: #eff6ff; color: #1d4ed8; }
-    .pv-pasos li.hecho { border-color: #86efac; background: #f0fdf4; color: #166534; }
+    .pv-pasos { position: sticky; top: 0; z-index: 3; display: flex; gap: 6px; margin: 0; padding: 4px 0; background: #fff; }
+    .pv-pasos button { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 6px 8px; border: 1px solid #e2e8f0; border-radius: 8px; background: #f8fafc; font-size: 11px; font-weight: 700; color: #64748b; text-align: center; line-height: 1.2; cursor: pointer; }
+    .pv-pasos button.activo { border: 2px solid #2563eb; background: #eff6ff; color: #1d4ed8; }
+    .pv-pasos button.hecho { border-color: #86efac; background: #f0fdf4; color: #166534; }
+    .pv-progreso { display: flex; justify-content: space-between; gap: 10px; padding: 10px 12px; border: 1px solid #fcd34d; border-radius: 10px; background: #fffbeb; font-size: 13px; color: #92400e; }
+    .pv-progreso.listo { border-color: #86efac; background: #f0fdf4; color: #166534; }
+    .pv-cambio { border: 1px solid #cbd5e1; border-radius: 12px; background: #fff; padding: 12px; }
+    .pv-cambio-cab { display: flex; align-items: center; gap: 10px; padding-bottom: 8px; border-bottom: 1px dashed #e2e8f0; }
+    .pv-cambio-etq { font-size: 10px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: #64748b; }
+    .pv-punto { flex: 0 0 auto; display: inline-block; width: 18px; height: 18px; border-radius: 999px; border: 1px solid rgba(15, 23, 42, .3); }
+    .pv-lleva { margin-top: 10px; padding: 8px 10px; border-radius: 10px; background: #eff6ff; }
+    .pv-lleva-fila { display: flex; align-items: center; gap: 10px; padding: 6px 0; }
+    .pv-pregunta { margin: 12px 0 6px; font-size: 13px; font-weight: 800; color: #0f172a; }
+    .pv-colores { display: flex; flex-wrap: wrap; gap: 6px; max-height: 190px; overflow-y: auto; padding: 2px; }
+    .pv-color { display: inline-flex; align-items: center; gap: 7px; min-height: 38px; padding: 4px 12px 4px 8px; border: 1px solid #cbd5e1; border-radius: 999px; background: #fff; font-size: 12px; font-weight: 600; color: #334155; cursor: pointer; }
+    .pv-color small { color: #94a3b8; }
+    .pv-color.on { border: 2px solid #2563eb; background: #eff6ff; color: #1d4ed8; font-weight: 800; }
+    .pv-color:disabled, .pv-talla:disabled { opacity: .4; cursor: not-allowed; }
+    .pv-tallas { display: grid; grid-template-columns: repeat(auto-fill, minmax(74px, 1fr)); gap: 8px; }
+    .pv-talla { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 56px; border: 2px solid #e2e8f0; border-radius: 10px; background: #fff; color: #0f172a; cursor: pointer; }
+    .pv-talla b { font-size: 17px; }
+    .pv-talla small { font-size: 10px; color: #64748b; }
+    .pv-talla.misma { border-style: dashed; border-color: #94a3b8; }
+    .pv-talla.on { border: 2px solid #16a34a; background: #f0fdf4; }
+    .pv-detalle-otra summary { cursor: pointer; font-size: 13px; font-weight: 700; color: #2563eb; }
     .pv-sec { border: 1px solid #e2e8f0; border-radius: 12px; background: #fff; padding: 12px; }
     .pv-sec h4 { margin: 0 0 8px; font-size: 11px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: #64748b; }
     .pv-fila { display: flex; align-items: flex-start; gap: 10px; padding: 10px 0; border-top: 1px solid #f1f5f9; }
@@ -105,7 +126,6 @@
     @media (max-width: 640px) {
         .pv-lista .lg-mobile { grid-template-columns: minmax(0, 1fr); }
         .pv-dos { grid-template-columns: minmax(0, 1fr); }
-        .pv-pasos li { font-size: 10px; padding: 6px 3px; }
         .pv-opciones { grid-template-columns: minmax(0, 1fr); }
         .pv-swap { grid-template-columns: minmax(0, 1fr); }
         .pv-swap-flecha { justify-self: center; transform: rotate(90deg); line-height: 1; }
