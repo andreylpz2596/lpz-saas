@@ -5,7 +5,7 @@ namespace ByLopez\Logistica\Models;
 use ByLopez\Logistica\Exceptions\OperacionLogisticaInvalidaException as Invalida;
 use Illuminate\Database\Eloquent\Model;
 
-/** Historial de correcciones de una guia. SOLO DE ADICION: no se edita ni se borra. Solo lo escribe CorregirGuiaService. */
+/** Historial de una guia (correccion, incorporacion de guia posterior y cambio de envio). SOLO DE ADICION: no se edita ni se borra. Lo escriben CorregirGuiaService, AgregarGuiaService y CambiarEnvioService. */
 class GuiaCorreccion extends Model
 {
     public const UPDATED_AT = null;
@@ -14,10 +14,11 @@ class GuiaCorreccion extends Model
 
     protected $fillable = [
         'guia_id', 'order_id', 'shipment_id', 'tipo', 'numero_anterior', 'numero_nuevo', 'transportadora_anterior',
-        'transportadora_nueva', 'flete_anterior', 'flete_nuevo', 'motivo', 'actor_admin_id', 'actor_name_snapshot',
+        'transportadora_nueva', 'flete_anterior', 'flete_nuevo', 'detalle', 'motivo', 'actor_admin_id', 'actor_name_snapshot',
     ];
 
     protected $casts = [
+        'detalle' => 'array',
         'guia_id' => 'integer',
         'order_id' => 'integer',
         'shipment_id' => 'integer',

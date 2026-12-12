@@ -67,6 +67,9 @@ class LogisticaServiceProvider extends ServiceProvider
         // el recaudo sugerido desde Cartera y el acceso del asesor a las guias de SUS pedidos. Logistica no depende de el.
         $this->app->bind(SugiereRecaudo::class, RecaudoSugeridoBagisto::class);
         $this->app->bind(AccesoGuiaPedido::class, AccesoGuiaPorPermiso::class);
+        // «Cambiar envío»: sin VentasAsesor, todo pedido y solo las guardas de Bagisto sobre el cobro del envío.
+        $this->app->bind(\ByLopez\Logistica\Contracts\AlcancePedidoLogistica::class, \ByLopez\Logistica\Support\AlcanceTodosLosPedidos::class);
+        $this->app->bind(\ByLopez\Logistica\Contracts\CobroEnvioPedido::class, \ByLopez\Logistica\Support\CobroEnvioBagisto::class);
         // Mensajes al cliente (WhatsApp): sin VentasAsesor no hay mensajes; VentasAsesor enlaza el servicio real.
         $this->app->bind(MensajesPedidoCliente::class, SinMensajesPedido::class);
 
