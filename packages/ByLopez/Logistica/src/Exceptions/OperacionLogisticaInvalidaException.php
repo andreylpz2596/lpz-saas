@@ -323,6 +323,67 @@ class OperacionLogisticaInvalidaException extends RuntimeException
     /** El envio no esta (o ya no esta) en «Requiere revision» para ese concepto. */
     public const REVISION_NO_APLICA = 'revision_no_aplica';
 
+    // ---- Posventa (devoluciones y cambios despues de la entrega) ----
+
+    /** La base no tiene las migraciones de posventa. */
+    public const POSVENTA_NO_DISPONIBLE = 'posventa_no_disponible';
+
+    public const POSVENTA_INEXISTENTE = 'posventa_inexistente';
+
+    /** El cliente no recibio esa linea o pidio mas unidades de las que le quedan por devolver. */
+    public const POSVENTA_CANTIDAD_EXCEDE_DEVOLVIBLE = 'posventa_cantidad_excede_devolvible';
+
+    /** La linea no pertenece al cliente indicado. */
+    public const POSVENTA_LINEA_AJENA = 'posventa_linea_ajena';
+
+    public const POSVENTA_SIN_LINEAS = 'posventa_sin_lineas';
+
+    public const POSVENTA_TIPO_INVALIDO = 'posventa_tipo_invalido';
+
+    public const POSVENTA_CATEGORIA_INVALIDA = 'posventa_categoria_invalida';
+
+    public const POSVENTA_ESTADO_INVALIDO = 'posventa_estado_invalido';
+
+    /** Fuera de plazo o sin criterio automatico: necesita la aprobacion de administracion. */
+    public const POSVENTA_REQUIERE_APROBACION = 'posventa_requiere_aprobacion';
+
+    /** Quien aprueba no puede ser quien registro la excepcion (ni Bodega sin el permiso de aprobar). */
+    public const POSVENTA_APROBADOR_INVALIDO = 'posventa_aprobador_invalido';
+
+    /** Hubo un conteo fisico o ajuste manual de esa variante despues de la entrega: se exige confirmar que no se cuenta dos veces. */
+    public const POSVENTA_CONTEO_POSTERIOR = 'posventa_conteo_posterior';
+
+    /** El cambio exige una prenda nueva con stock vendible suficiente (stock real menos reservas). */
+    public const POSVENTA_SIN_STOCK = 'posventa_sin_stock';
+
+    public const POSVENTA_SALIDA_INVALIDA = 'posventa_salida_invalida';
+
+    /** La recepcion ya esta registrada (o la posventa ya no espera mercancia). */
+    public const POSVENTA_YA_RECIBIDA = 'posventa_ya_recibida';
+
+    /** Anular dejaria credito ya aplicado o reembolsado sin respaldo, o el pedido de cambio ya salio. */
+    public const POSVENTA_NO_ANULABLE = 'posventa_no_anulable';
+
+    /** Pedido que no es de este cliente, esta cancelado/cerrado o no esta en Cartera. */
+    public const POSVENTA_PEDIDO_NO_APLICA = 'posventa_pedido_no_aplica';
+
+    /** Intercambio con terceros: falta el nombre del tercero (2 a 120 caracteres). */
+    public const INTERCAMBIO_TERCERO_REQUERIDO = 'intercambio_tercero_requerido';
+
+    /** Intercambio sin ninguna prenda que salga ni que entre. */
+    public const INTERCAMBIO_SIN_LINEAS = 'intercambio_sin_lineas';
+
+    public const INTERCAMBIO_INEXISTENTE = 'intercambio_inexistente';
+
+    /** Ya estaba anulado. */
+    public const INTERCAMBIO_NO_ANULABLE = 'intercambio_no_anulable';
+
+    /** Solo variantes fisicas (talla/color concretos), nunca el producto configurable. */
+    public const INTERCAMBIO_VARIANTE_INVALIDA = 'intercambio_variante_invalida';
+
+    /** El inventario no permitio el movimiento (stock insuficiente o reservado para pedidos). */
+    public const INTERCAMBIO_INVENTARIO = 'intercambio_inventario';
+
     /** @param  array<string, mixed>  $detalles */
     public function __construct(public readonly string $codigo, public readonly array $detalles = [], ?string $mensaje = null)
     {

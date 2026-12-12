@@ -6,7 +6,9 @@ use ByLopez\Logistica\Http\Controllers\Admin\EntregasController;
 use ByLopez\Logistica\Http\Controllers\Admin\EntregasDrawerController;
 use ByLopez\Logistica\Http\Controllers\Admin\GuiasController;
 use ByLopez\Logistica\Http\Controllers\Admin\IncidenciasStockController;
+use ByLopez\Logistica\Http\Controllers\Admin\IntercambiosController;
 use ByLopez\Logistica\Http\Controllers\Admin\MensajesPedidoController;
+use ByLopez\Logistica\Http\Controllers\Admin\PosventaController;
 use ByLopez\Logistica\Http\Controllers\Admin\TransportadorasController;
 use ByLopez\Logistica\Http\Controllers\Admin\ZonasLocalesController;
 use Illuminate\Support\Facades\Route;
@@ -128,4 +130,23 @@ Route::group(['middleware' => ['admin', NoCacheMiddleware::class], 'prefix' => c
     Route::post('zonas-locales/{origen}/ciudades', [ZonasLocalesController::class, 'agregarCiudad'])->whereNumber('origen')->name('admin.logistica.zonas_locales.ciudades.agregar');
     Route::post('zonas-locales/{origen}/ciudades/{zona}/quitar', [ZonasLocalesController::class, 'quitarCiudad'])->whereNumber(['origen', 'zona'])->name('admin.logistica.zonas_locales.ciudades.quitar');
     Route::post('zonas-locales/{origen}/tarifas', [ZonasLocalesController::class, 'crearTarifa'])->whereNumber('origen')->name('admin.logistica.zonas_locales.tarifas.store');
+
+    // Posventa: devoluciones y cambios DESPUES de la entrega (no es el Retorno de transportadora). Asistente de 4 pasos en un drawer.
+    Route::get('posventa', [PosventaController::class, 'index'])->name('admin.logistica.posventa.index');
+    Route::get('posventa/intercambios', [IntercambiosController::class, 'index'])->name('admin.logistica.posventa.intercambios.index');
+    Route::get('posventa/intercambios/variantes', [IntercambiosController::class, 'variantes'])->name('admin.logistica.posventa.intercambios.variantes');
+    Route::post('posventa/intercambios', [IntercambiosController::class, 'guardar'])->name('admin.logistica.posventa.intercambios.guardar');
+    Route::post('posventa/intercambios/{intercambio}/anular', [IntercambiosController::class, 'anular'])->whereNumber('intercambio')->name('admin.logistica.posventa.intercambios.anular');
+    Route::get('posventa/clientes', [PosventaController::class, 'clientes'])->name('admin.logistica.posventa.clientes');
+    Route::get('posventa/clientes/{cliente}/devolvibles', [PosventaController::class, 'devolvibles'])->whereNumber('cliente')->name('admin.logistica.posventa.devolvibles');
+    Route::get('posventa/clientes/{cliente}/variantes', [PosventaController::class, 'variantes'])->whereNumber('cliente')->name('admin.logistica.posventa.variantes');
+    Route::post('posventa/previsualizar', [PosventaController::class, 'previsualizar'])->name('admin.logistica.posventa.previsualizar');
+    Route::post('posventa', [PosventaController::class, 'guardar'])->name('admin.logistica.posventa.guardar');
+    Route::get('posventa/{posventa}', [PosventaController::class, 'detalle'])->whereNumber('posventa')->name('admin.logistica.posventa.detalle');
+    Route::post('posventa/{posventa}/recibir', [PosventaController::class, 'recibir'])->whereNumber('posventa')->name('admin.logistica.posventa.recibir');
+    Route::post('posventa/{posventa}/completar', [PosventaController::class, 'completar'])->whereNumber('posventa')->name('admin.logistica.posventa.completar');
+    Route::post('posventa/{posventa}/aprobar', [PosventaController::class, 'aprobar'])->whereNumber('posventa')->name('admin.logistica.posventa.aprobar');
+    Route::post('posventa/{posventa}/rechazar', [PosventaController::class, 'rechazar'])->whereNumber('posventa')->name('admin.logistica.posventa.rechazar');
+    Route::post('posventa/{posventa}/anular', [PosventaController::class, 'anular'])->whereNumber('posventa')->name('admin.logistica.posventa.anular');
+    Route::post('posventa/{posventa}/fiscal', [PosventaController::class, 'fiscal'])->whereNumber('posventa')->name('admin.logistica.posventa.fiscal');
 });

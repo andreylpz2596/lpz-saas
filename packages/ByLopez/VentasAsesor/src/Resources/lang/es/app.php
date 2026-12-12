@@ -166,6 +166,7 @@ return [
             'muestra' => 'Muestra',
             'reposicion' => 'Reposición',
             'garantia' => 'Garantía',
+            'cambio' => 'Cambio (posventa)',
         ],
     ],
 
