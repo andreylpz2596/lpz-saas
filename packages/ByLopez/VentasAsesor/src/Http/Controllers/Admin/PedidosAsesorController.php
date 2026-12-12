@@ -132,6 +132,8 @@ class PedidosAsesorController extends Controller
 
             return view('ventasasesor::admin.pedidos.detalle', $detalle + $this->permisosDeEnvio($admin) + [
                 'verCartera' => $verCartera,
+                // «Cambiar envío» tras despachar: permiso de corregir guías + alcance sobre el pedido. Hasta cuándo, lo dice la ventana.
+                'puedeCambiarEnvio' => app(\ByLopez\Logistica\Services\Guias\CambiarEnvioService::class)->puedeCambiar($admin, (int) $detalle['pedido']->id),
                 // Pagos registrados de este pedido (medio, plataforma, referencia, estado y comprobantes); solo lectura y con el alcance de Cartera.
                 'pagosPedido' => $verCartera ? app(\ByLopez\VentasAsesor\Services\Cartera\BandejaPagosService::class)->delPedido($admin, (int) $detalle['pedido']->id) : [],
                 // C6: «¿donde esta el dinero?» (custodia / conciliado); solo lectura, por la misma regla de alcance que Cartera.

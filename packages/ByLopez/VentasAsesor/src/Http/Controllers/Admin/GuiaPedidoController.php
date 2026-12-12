@@ -2,14 +2,18 @@
 
 namespace ByLopez\VentasAsesor\Http\Controllers\Admin;
 
+use ByLopez\Logistica\DataObjects\SolicitudCambioEnvio;
 use ByLopez\Logistica\Exceptions\OperacionLogisticaInvalidaException as Invalida;
 use ByLopez\Logistica\Http\Controllers\Admin\GuiasController;
 use ByLopez\Logistica\Http\Controllers\Concerns\ResponderOperacionesLogisticas;
 use ByLopez\Logistica\Services\Guias\AgregarGuiaService;
+use ByLopez\Logistica\Services\Guias\CambiarEnvioService;
 use ByLopez\Logistica\Services\Guias\GuiaArchivoService;
+use ByLopez\Logistica\Support\Moneda;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
+use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -34,6 +38,35 @@ class GuiaPedidoController extends Controller
         } catch (Invalida $e) {
             abort(in_array($e->codigo, [Invalida::GUIA_INEXISTENTE, Invalida::GUIA_SIN_ARCHIVO], true) ? 404 : 403);
         }
+    }
+
+    /** «Cambiar envío»: lo actual, si se puede y las transportadoras (el servicio decide permiso, alcance y bloqueos). */
+    public function contextoCambio(int $pedido, int $guia, CambiarEnvioService $servicio): JsonResponse
+    {
+        return $this->envolver(fn () => $servicio->contexto(auth()->guard('admin')->user(), $guia, $pedido));
+    }
+
+    /**
+     * «Cambiar envío» de un envío ya despachado (otra transportadora y, si cambia de clase, otro tipo de envío y su cobro).
+     * Motivo obligatorio; queda en el historial de la guía.
+     */
+    public function cambiarEnvio(int $pedido, int $guia, Request $request, CambiarEnvioService $servicio): JsonResponse
+    {
+        return $this->envolver(function () use ($pedido, $guia, $request, $servicio) {
+            $r = $servicio->cambiar(auth()->guard('admin')->user(), SolicitudCambioEnvio::desdeRequest($guia, $request, $pedido));
+
+            return [
+                'guia_id' => (int) $r['guia']->id,
+                'pedido_id' => (int) $r['guia']->order_id,
+                'cambio_tipo' => $r['cambio_tipo'],
+                'total_anterior' => $r['total_anterior'],
+                'total_nuevo' => $r['total_nuevo'],
+                'mensaje' => trans($r['cambio_tipo'] ? 'logistica::app.cambiar-envio.hecho-tipo' : 'logistica::app.cambiar-envio.hecho', [
+                    'transportadora' => DB::table('bylopez_lg_transportadoras')->where('codigo', $r['guia']->transportadora_codigo)->value('nombre') ?? $r['guia']->transportadora_codigo,
+                    'total' => Moneda::formatear($r['total_nuevo']),
+                ]),
+            ];
+        });
     }
 
     public function agregar(int $pedido, int $guia, Request $request, AgregarGuiaService $servicio): JsonResponse

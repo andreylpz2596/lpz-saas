@@ -70,6 +70,36 @@ class Guia extends Model
     private static bool $incorporando = false;
 
     /**
+     * «Cambiar envío»: columnas que reescribe CambiarEnvioService cuando un envío despachado pasa a otra transportadora (y,
+     * si cambia de clase, de guía interna GI a externa o al revés). El antes completo queda en GuiaCorreccion (`detalle`).
+     */
+    private const CAMBIABLES_ENVIO = [
+        'transportadora_codigo', 'transportadora_tipo', 'liquida_cuenta_corriente', 'numero_guia', 'estado_guia', 'consecutivo_interno',
+        'origen_guia', 'generada_por', 'tracking', 'valor_flete', 'flete_pagador', 'condicion_envio', 'pagador_deducido', 'motivo_pagador',
+        'zona_id', 'zona_nombre_snapshot', 'zona_origen', 'tarifa_sugerida', 'costo_adicional', 'motivo_costo', 'recaudo_esperado',
+        'recaudo_estado', 'recaudo_sugerido', 'motivo_recaudo', 'guia_registrada_en', 'guia_registrada_por_admin_id',
+        'guia_registrada_por_name_snapshot',
+    ];
+
+    private static bool $cambiandoEnvio = false;
+
+    /**
+     * Única ventana en la que un envío despachado cambia de transportadora y de tipo de guía (CambiarEnvioService, con la fila
+     * de historial en la misma transacción). Aquí el número GI sí puede salir de la guía: el GI anterior queda en el historial
+     * y su consecutivo nunca se reutiliza (el contador no retrocede).
+     */
+    public static function cambiandoEnvio(callable $operacion): mixed
+    {
+        self::$cambiandoEnvio = true;
+
+        try {
+            return $operacion();
+        } finally {
+            self::$cambiandoEnvio = false;
+        }
+    }
+
+    /**
      * E4: unica ventana en la que una guia PENDIENTE recibe su numero (AgregarGuiaService, con la fila de historial en la misma
      * transaccion). Fuera de ella el numero sigue siendo inmutable. Solo sobre guias pendientes.
      */
@@ -108,8 +138,13 @@ class Guia extends Model
                 $permitidos = array_merge(self::ACTUALIZABLES, self::INCORPORABLES);
             }
 
-            // GI (guia interna): el numero lo asigna el sistema y NUNCA cambia, ni siquiera por una correccion auditada.
-            if ($guia->origen_guia === OrigenGuia::INTERNA && $guia->isDirty('numero_guia')) {
+            if (self::$cambiandoEnvio) {
+                $permitidos = array_merge(self::ACTUALIZABLES, self::CAMBIABLES_ENVIO);
+            }
+
+            // GI (guia interna): el numero lo asigna el sistema y NUNCA cambia, ni siquiera por una correccion auditada. Solo
+            // «Cambiar envío» lo reemplaza (por otro GI o por la guía externa), dejando el anterior en el historial.
+            if (! self::$cambiandoEnvio && $guia->origen_guia === OrigenGuia::INTERNA && $guia->isDirty('numero_guia')) {
                 throw new Invalida(Invalida::GUIA_INTERNA_INMUTABLE, ['guia' => $guia->getKey()]);
             }
 

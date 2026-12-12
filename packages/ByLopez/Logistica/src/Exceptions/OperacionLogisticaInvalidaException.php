@@ -384,6 +384,26 @@ class OperacionLogisticaInvalidaException extends RuntimeException
     /** El inventario no permitio el movimiento (stock insuficiente o reservado para pedidos). */
     public const INTERCAMBIO_INVENTARIO = 'intercambio_inventario';
 
+    // ---- «Cambiar envío» de un envío ya despachado (2026-12-11) ----
+
+    /** El envío ya tiene entrega, retorno, devolución, validación, unidad defectuosa o liquidación (`causa`): ya no se cambia. */
+    public const ENVIO_NO_CAMBIABLE = 'envio_no_cambiable';
+
+    /** Misma transportadora, mismo número y mismo cobro: no hay nada que cambiar. */
+    public const CAMBIO_ENVIO_SIN_CAMBIOS = 'cambio_envio_sin_cambios';
+
+    /** El pedido tiene varias guías: el tipo de envío (y su cobro) es del pedido entero; no se cambia desde una sola. */
+    public const ENVIO_TIPO_CON_VARIAS_GUIAS = 'envio_tipo_con_varias_guias';
+
+    /** El pedido o su factura tienen algo que impide recalcular el envío (varias facturas, reembolso, impuesto en el envío). */
+    public const COBRO_ENVIO_NO_AJUSTABLE = 'cobro_envio_no_ajustable';
+
+    /** La factura del pedido ya está pagada: su total no se cambia. */
+    public const COBRO_ENVIO_PEDIDO_PAGADO = 'cobro_envio_pedido_pagado';
+
+    /** Lo ya pagado (o reportado) quedaría por encima del total nuevo. */
+    public const COBRO_ENVIO_SUPERA_PAGADO = 'cobro_envio_supera_pagado';
+
     /** @param  array<string, mixed>  $detalles */
     public function __construct(public readonly string $codigo, public readonly array $detalles = [], ?string $mensaje = null)
     {
