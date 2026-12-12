@@ -95,6 +95,7 @@ trait ResponderOperacionesLogisticas
                 Invalida::MOVIMIENTOS_YA_LIQUIDADOS, Invalida::LIQUIDACION_CERRADA, Invalida::REVISION_NO_APLICA,
                 Invalida::SITUACION_PAGO_CAMBIO, Invalida::PAGO_EN_VALIDACION_NO_APLICA,
                 Invalida::GUIA_YA_REGISTRADA, Invalida::GUIA_AUN_PENDIENTE, Invalida::INTERCAMBIO_INVENTARIO, Invalida::INTERCAMBIO_NO_ANULABLE,
+                Invalida::ENVIO_NO_CAMBIABLE, Invalida::COBRO_ENVIO_PEDIDO_PAGADO, Invalida::COBRO_ENVIO_SUPERA_PAGADO,
             ], true) => 409,
             in_array($codigo, [Invalida::ARCHIVO_MUY_GRANDE, Invalida::ARCHIVO_LIMITE_SERVIDOR], true) => 413,
             default => 422,

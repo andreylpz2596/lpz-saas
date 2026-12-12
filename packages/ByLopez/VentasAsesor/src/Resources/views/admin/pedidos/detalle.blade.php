@@ -157,6 +157,16 @@
                             <p class="font-bold text-gray-800 dark:text-white">{{ $g['transportadora'] }} &middot; {{ $g['numero_guia'] }}</p>
                         @endif
 
+                        @if ($puedeCambiarEnvio ?? false)
+                            {{-- 2026-12-11: otra transportadora / otro domiciliario tras despachar (hasta la entrega; lo decide el servidor). --}}
+                            <div class="mt-1">
+                                <button type="button" class="lce-boton" data-cambiar-envio
+                                        data-url="{{ route('admin.ventas_asesor.pedidos.guia.cambiar_envio', ['pedido' => $pedido->id, 'guia' => $g['id']]) }}">
+                                    @lang('logistica::app.cambiar-envio.boton')
+                                </button>
+                            </div>
+                        @endif
+
                         @if ($g['tracking'])
                             <p class="text-xs text-gray-600 dark:text-gray-300">
                                 @lang('logistica::app.despachos.modal.tracking-l'):
@@ -185,6 +195,10 @@
 
             @if ($puedeDespachar || $puedeVerEnvio)
                 @include('logistica::admin.despachos.componente')
+            @endif
+
+            @if (($puedeCambiarEnvio ?? false) && count($guias) > 0)
+                @include('logistica::admin.guias.cambiar-envio')
             @endif
 
             {{-- Mensaje de WhatsApp del pedido (mismo contrato y componente que Despachos y Entregas). --}}
