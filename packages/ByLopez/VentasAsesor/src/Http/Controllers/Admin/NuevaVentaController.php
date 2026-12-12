@@ -526,7 +526,8 @@ class NuevaVentaController extends Controller
 
             $vender = app(VenderPara::class);
             [$propiedad, $asesorId] = $vender->propietario($actor, $vender->seleccion($actor, $request->query('vender_para')));
-            $tipo = TipoOperacionPedido::tryFrom((string) $request->query('tipo_operacion')) ?? TipoOperacionPedido::VENTA_NORMAL;
+            $pedido = TipoOperacionPedido::tryFrom((string) $request->query('tipo_operacion'));
+            $tipo = $pedido !== null && $pedido->seleccionableEnNuevaVenta() ? $pedido : TipoOperacionPedido::VENTA_NORMAL;
             $servicio = app(RentabilidadVentaService::class);
             $r = $servicio->deCarrito((int) $fila->cart_id, $propiedad, $asesorId, $tipo);
 

@@ -166,6 +166,7 @@ return [
             'muestra' => 'Sample',
             'reposicion' => 'Replacement',
             'garantia' => 'Warranty',
+            'cambio' => 'Exchange (after-sale)',
         ],
     ],
 

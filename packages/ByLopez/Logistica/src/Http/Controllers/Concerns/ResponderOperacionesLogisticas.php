@@ -84,7 +84,7 @@ trait ResponderOperacionesLogisticas
     {
         return match (true) {
             $codigo === Invalida::SIN_PERMISO, $codigo === Invalida::SIN_ACCESO_GUIA, $codigo === Invalida::AJUSTE_NO_AUTORIZADO => 403,
-            in_array($codigo, [Invalida::PEDIDO_INEXISTENTE, Invalida::GUIA_INEXISTENTE, Invalida::ENVIO_INEXISTENTE, Invalida::REGISTRO_INEXISTENTE, Invalida::GUIA_SIN_ARCHIVO, Invalida::INCIDENCIA_INEXISTENTE, Invalida::CUENTA_INEXISTENTE, Invalida::LIQUIDACION_INEXISTENTE], true) => 404,
+            in_array($codigo, [Invalida::PEDIDO_INEXISTENTE, Invalida::GUIA_INEXISTENTE, Invalida::ENVIO_INEXISTENTE, Invalida::REGISTRO_INEXISTENTE, Invalida::GUIA_SIN_ARCHIVO, Invalida::INCIDENCIA_INEXISTENTE, Invalida::CUENTA_INEXISTENTE, Invalida::LIQUIDACION_INEXISTENTE, Invalida::INTERCAMBIO_INEXISTENTE], true) => 404,
             in_array($codigo, [
                 Invalida::IDEMPOTENCIA_CONFLICTO, Invalida::GUIA_DUPLICADA, Invalida::CANTIDAD_EXCEDE_PENDIENTE,
                 Invalida::STOCK_INSUFICIENTE, Invalida::PEDIDO_NO_DESPACHABLE, Invalida::DESPACHO_FALLIDO,
@@ -94,7 +94,7 @@ trait ResponderOperacionesLogisticas
                 Invalida::VALIDACION_YA_REGISTRADA, Invalida::VALIDACION_CON_PENDIENTES, Invalida::VALIDACION_DEVOLUCION_SIN_RECIBIR, Invalida::ENVIO_VALIDADO,
                 Invalida::MOVIMIENTOS_YA_LIQUIDADOS, Invalida::LIQUIDACION_CERRADA, Invalida::REVISION_NO_APLICA,
                 Invalida::SITUACION_PAGO_CAMBIO, Invalida::PAGO_EN_VALIDACION_NO_APLICA,
-                Invalida::GUIA_YA_REGISTRADA, Invalida::GUIA_AUN_PENDIENTE,
+                Invalida::GUIA_YA_REGISTRADA, Invalida::GUIA_AUN_PENDIENTE, Invalida::INTERCAMBIO_INVENTARIO, Invalida::INTERCAMBIO_NO_ANULABLE,
             ], true) => 409,
             in_array($codigo, [Invalida::ARCHIVO_MUY_GRANDE, Invalida::ARCHIVO_LIMITE_SERVIDOR], true) => 413,
             default => 422,

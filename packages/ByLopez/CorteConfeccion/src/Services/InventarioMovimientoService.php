@@ -208,6 +208,25 @@ class InventarioMovimientoService
      */
     public function registrarEntradaExterna(array $data): InventarioMovimiento
     {
+        return $this->registrarMovimientoExterno($data, 1);
+    }
+
+    /**
+     * SALIDA de inventario motivada por otro modulo (hoy: intercambio con terceros de Logistica). Espejo de
+     * `registrarEntradaExterna` con las mismas reglas (bodega explicita, `cantidad` > 0, solo variantes fisicas, idempotente,
+     * fila bloqueada, libro con anterior/nueva/origen) y ademas: NUNCA deja stock fisico ni vendible negativo (no se entrega
+     * mercancia reservada para pedidos). El movimiento queda con `cantidad_movimiento` negativa.
+     *
+     * @param  array{product_id: int, inventory_source_id: int, cantidad: int, tipo: TipoInventarioMovimiento, motivo: string, idempotency_key: string, origen_tipo: string, origen_id: int, admin_id: ?int, admin_nombre: ?string}  $data
+     */
+    public function registrarSalidaExterna(array $data): InventarioMovimiento
+    {
+        return $this->registrarMovimientoExterno($data, -1);
+    }
+
+    /** @param  1|-1  $signo */
+    protected function registrarMovimientoExterno(array $data, int $signo): InventarioMovimiento
+    {
         $cantidad = (int) $data['cantidad'];
         $sourceId = (int) $data['inventory_source_id'];
         $productId = (int) $data['product_id'];
@@ -222,7 +241,9 @@ class InventarioMovimientoService
             throw ValidationException::withMessages(['inventory_source_id' => trans('corteconfeccion::app.errors.entrada-fuente-invalida')]);
         }
 
-        return DB::transaction(function () use ($data, $cantidad, $sourceId, $productId, $tipo, $clave) {
+        $delta = $signo * $cantidad;
+
+        return DB::transaction(function () use ($data, $delta, $sourceId, $productId, $tipo, $clave) {
             $existente = InventarioMovimiento::query()->where('idempotency_key', $clave)->lockForUpdate()->first();
 
             if ($existente) {
@@ -230,7 +251,7 @@ class InventarioMovimientoService
                     $existente->tipo_movimiento !== $tipo->value
                     || (int) $existente->product_id !== $productId
                     || (int) $existente->inventory_source_id !== $sourceId
-                    || (int) $existente->cantidad_movimiento !== $cantidad
+                    || (int) $existente->cantidad_movimiento !== $delta
                     || (string) $existente->origen_tipo !== (string) $data['origen_tipo']
                     || (int) $existente->origen_id !== (int) $data['origen_id']
                 ) {
@@ -244,18 +265,22 @@ class InventarioMovimientoService
 
             $inventario = $this->bloquearInventarioProducto($productId, $sourceId);
             $cantidadAnterior = (int) $inventario->qty;
-            $cantidadNueva = $cantidadAnterior + $cantidad;
+            $cantidadNueva = $cantidadAnterior + $delta;
+
+            if ($cantidadNueva < 0) {
+                throw ValidationException::withMessages(['cantidad' => trans('corteconfeccion::app.errors.stock-negativo-no-permitido')]);
+            }
 
             DB::table('product_inventories')->where('id', $inventario->id)->update(['qty' => $cantidadNueva]);
 
-            $this->incrementarIndicesVendibles($productId, $sourceId, $cantidad);
+            $this->incrementarIndicesVendibles($productId, $sourceId, $delta);
 
             return InventarioMovimiento::query()->create([
                 'product_id' => $productId,
                 'inventory_source_id' => $sourceId,
                 'tipo_movimiento' => $tipo->value,
                 'cantidad_anterior' => $cantidadAnterior,
-                'cantidad_movimiento' => $cantidad,
+                'cantidad_movimiento' => $delta,
                 'cantidad_nueva' => $cantidadNueva,
                 'admin_id' => $data['admin_id'] ?? null,
                 'nombre_usuario_snapshot' => $data['admin_nombre'] ?? null,
