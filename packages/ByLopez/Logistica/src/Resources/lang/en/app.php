@@ -766,6 +766,8 @@ return [
             'resumen-sin-ayuda' => 'The order stays pending. If the items are in the warehouse, regularize the stock below.',
             'resumen-cero-ayuda' => 'Set at least one unit to dispatch.',
             'menos' => 'One less',
+            'cambiar-transportadora' => 'Change carrier',
+            'cambiar-transportadora-ayuda' => 'To move it to another carrier or courier (for example, Interrapidísimo).',
             'expandir-todo' => 'Expand all',
             'contraer-todo' => 'Collapse all',
             'grupo-parcial' => 'Partial',
