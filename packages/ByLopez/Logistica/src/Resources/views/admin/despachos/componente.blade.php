@@ -108,6 +108,46 @@
         .lgm-total { margin: 0; font-size: 14px; font-weight: 700; color: #1f2937; }
         .dark .lgm-total { color: #fff; }
 
+        /* Despacho: una fila por talla (pendiente / en stock / despachar ahora) y un resumen que dice que pasa con el resto. */
+        .lgq-resumen { padding: 10px 12px; border: 1px solid #cbd5e1; border-left-width: 4px; border-radius: 10px; background: #f8fafc; }
+        .lgq-resumen-tit { margin: 0; font-size: 14px; font-weight: 700; color: #0f172a; }
+        .lgq-resumen-ayuda { margin: 4px 0 0; font-size: 12.5px; line-height: 1.4; color: #334155; }
+        .lgq-resumen--verde { border-color: #86efac; background: #f0fdf4; }
+        .lgq-resumen--ambar { border-color: #fcd34d; background: #fffbeb; }
+        .lgq-resumen--rojo { border-color: #fca5a5; background: #fef2f2; }
+        .dark .lgq-resumen { border-color: #374151; background: #111827; }
+        .dark .lgq-resumen-tit { color: #f9fafb; }
+        .dark .lgq-resumen-ayuda { color: #d1d5db; }
+        .lgq-grupo { display: grid; gap: 6px; padding: 10px; border: 1px solid #e2e8f0; border-radius: 10px; }
+        .dark .lgq-grupo { border-color: #1f2937; }
+        .lgq-fila { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 8px 10px; border-radius: 8px; background: #f8fafc; }
+        .lgq-fila--parcial { background: #fffbeb; }
+        .lgq-fila--sin { background: #fef2f2; }
+        .dark .lgq-fila { background: #1f2937; }
+        .lgq-fila-info { display: flex; align-items: center; gap: 10px; min-width: 0; }
+        .lgq-talla { min-width: 40px; padding: 4px 8px; border-radius: 8px; background: #0f172a; color: #fff; font-size: 15px; font-weight: 700; text-align: center; }
+        .dark .lgq-talla { background: #e2e8f0; color: #0f172a; }
+        .lgq-fila-datos { display: grid; gap: 3px; justify-items: start; }
+        .lgq-cifras { margin: 0; font-size: 13px; color: #475569; font-variant-numeric: tabular-nums; }
+        .lgq-cifras b { color: #0f172a; font-weight: 700; }
+        .dark .lgq-cifras { color: #cbd5e1; }
+        .dark .lgq-cifras b { color: #f9fafb; }
+        .lgq-sep { margin: 0 4px; color: #94a3b8; }
+        .lgq-pill { padding: 1px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 700; }
+        .lgq-pill--completo { background: #dcfce7; color: #166534; }
+        .lgq-pill--parcial { background: #fef3c7; color: #92400e; }
+        .lgq-pill--sin { background: #fee2e2; color: #991b1b; }
+        .lgq-pill--menos { background: #e0f2fe; color: #075985; }
+        .lgq-paso { display: grid; gap: 3px; justify-items: end; margin-left: auto; }
+        .lgq-paso-tit { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; color: #64748b; }
+        .lgq-paso-ctl { display: inline-flex; align-items: center; gap: 6px; }
+        .lgq-btn { width: 36px; height: 36px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; font-size: 20px; font-weight: 700; line-height: 1; color: #0f172a; cursor: pointer; }
+        .lgq-btn:disabled { opacity: .35; cursor: not-allowed; }
+        .dark .lgq-btn { border-color: #374151; background: #111827; color: #f9fafb; }
+        .lgq-num { width: 56px; height: 36px; border: 1px solid #cbd5e1; border-radius: 8px; text-align: center; font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
+        .lgq-num:disabled { background: #f1f5f9; color: #94a3b8; cursor: not-allowed; }
+        .dark .lgq-num { border-color: #374151; background: #111827; color: #f9fafb; }
+
         .lgm-fila { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; padding: 8px 12px; border: 1px solid #e2e8f0; border-radius: 10px; }
         .dark .lgm-fila { border-color: #1f2937; }
         .lgm-fila-completa { flex-basis: 100%; }
@@ -297,65 +337,62 @@
                                     @{{ t(textos.modal['ya-despachadas'], { n: ctx.unidades.despachadas }) }}
                                 </p>
 
-                                <div class="lgm-tit-fila">
-                                    <p class="lgm-tit"><span class="icon-product"></span>@{{ textos.modal['sec-productos'] }}</p>
+                                <p class="lgm-tit"><span class="icon-product"></span>@{{ textos.modal['sec-productos'] }}</p>
 
-                                    <button type="button" class="lgm-enlace" data-logistica="ajustar" @click="ajustar = ! ajustar">
-                                        @{{ ajustar ? textos.modal['ocultar-ajuste'] : textos.modal.ajustar }}
-                                    </button>
+                                {{-- Lo primero: una frase que dice cuanto sale, cuanto queda pendiente y por que. --}}
+                                <div class="lgq-resumen" :class="'lgq-resumen--' + resumenDespacho.nivel" :data-nivel="resumenDespacho.nivel" data-logistica="resumen-despacho">
+                                    <p class="lgq-resumen-tit">@{{ resumenDespacho.titulo }}</p>
+                                    <p v-if="resumenDespacho.ayuda" class="lgq-resumen-ayuda" data-logistica="quedaran">@{{ resumenDespacho.ayuda }}</p>
                                 </div>
 
-                                <div v-if="! ajustar" class="lgm-lista" data-logistica="resumen-productos">
-                                    <div v-for="p in productosResumen" :key="p.clave" class="lgm-prod">
+                                {{-- Una fila por talla: lo pendiente, lo que hay y cuanto se despacha ahora (editable con − / +). --}}
+                                <div class="lgm-lista" data-logistica="ajuste">
+                                    <div v-for="p in productosDespacho" :key="p.clave" class="lgq-grupo" data-logistica="resumen-productos">
                                         <div class="lgm-prod-nombre">
                                             <p class="lgm-val">@{{ p.nombre }}</p>
                                             <p class="lgm-nota">@{{ p.sku }}</p>
                                         </div>
 
-                                        <div class="lgm-chips">
-                                            <span v-for="f in p.filas" :key="f.id" class="lgm-chip" :class="f.cantidad === 0 ? 'lgm-chip--cero' : ''" data-logistica="resumen-talla">
-                                                <b v-if="f.talla">@{{ f.talla }}</b><i>@{{ f.cantidad }}</i>
-                                            </span>
+                                        <div v-for="l in p.lineas" :key="l.id" class="lgq-fila" :class="'lgq-fila--' + estadoLinea(l).clave" :data-linea-fila="l.id" data-logistica="resumen-talla">
+                                            <div class="lgq-fila-info">
+                                                <span v-if="l.talla" class="lgq-talla">@{{ l.talla }}</span>
+                                                <div class="lgq-fila-datos">
+                                                    <p class="lgq-cifras">
+                                                        @{{ textos.modal['col-pendiente'] }} <b>@{{ l.pendientes }}</b>
+                                                        <span class="lgq-sep">·</span>
+                                                        @{{ textos.modal['col-stock'] }} <b>@{{ l.disponibles }}</b>
+                                                    </p>
+                                                    <span class="lgq-pill" :class="'lgq-pill--' + estadoLinea(l).clave" :data-estado="estadoLinea(l).clave">@{{ estadoLinea(l).texto }}</span>
+                                                </div>
+                                            </div>
+
+                                            <div class="lgq-paso">
+                                                <span class="lgq-paso-tit">@{{ textos.modal['col-despachar'] }}</span>
+                                                <div class="lgq-paso-ctl">
+                                                    <button type="button" class="lgq-btn" :disabled="l.maximo === 0 || cantidadDe(l) <= 0" :aria-label="textos.modal['menos']" @click="mover(l, -1)">−</button>
+                                                    <input
+                                                        type="number" min="0" :max="l.maximo" step="1" inputmode="numeric"
+                                                        v-model.number="cantidades[l.id]"
+                                                        :disabled="l.maximo === 0"
+                                                        :data-linea="l.id"
+                                                        class="lgq-num"
+                                                        @change="clamparCantidad(l)"
+                                                        @blur="clamparCantidad(l)"
+                                                    >
+                                                    <button type="button" class="lgq-btn" :disabled="l.maximo === 0 || cantidadDe(l) >= l.maximo" :aria-label="textos.modal['mas']" @click="mover(l, 1)">+</button>
+                                                </div>
+                                            </div>
                                         </div>
                                     </div>
+
+                                    <button v-if="totalSeleccionado < totalPosible" type="button" class="justify-self-start text-sm font-medium text-blue-600 hover:underline" data-logistica="maximo" @click="todoPendiente">
+                                        @{{ textos.modal.todo }}
+                                    </button>
                                 </div>
 
                                 <p class="lgm-total" data-logistica="total-unidades">
                                     @{{ t(textos.modal['total-unidades'], { n: totalSeleccionado }) }}
                                 </p>
-
-                                {{-- Sin ninguna unidad despachable (stock 0): nada que registrar. Con stock parcial: se despacha lo que hay. --}}
-                                <p v-if="sinStockTotal" class="mt-1 text-xs font-medium text-red-600 dark:text-red-400" data-logistica="sin-stock-total">@{{ textos.modal['sin-stock-total'] }}</p>
-                                <p v-else-if="quedanPendientes > 0" class="mt-1 text-xs font-medium text-amber-700 dark:text-amber-300" data-logistica="quedaran">
-                                    @{{ t(textos.modal.quedaran, { n: quedanPendientes }) }}
-                                </p>
-
-                                <div v-if="ajustar" class="mt-2 grid gap-2 rounded-lg border p-2 dark:border-gray-800" data-logistica="ajuste">
-                                    <div v-for="l in ctx.unidades.lineas" :key="l.id" class="flex items-center justify-between gap-3" :data-linea-fila="l.id">
-                                        <div class="min-w-0">
-                                            <p class="truncate font-medium text-gray-800 dark:text-white">@{{ l.sku }}</p>
-                                            <p class="truncate text-xs text-gray-500 dark:text-gray-400">@{{ l.nombre }} &middot; @{{ t(textos.modal['pendientes-linea'], { n: l.pendientes }) }}</p>
-                                            <p v-if="l.maximo === 0" class="text-xs font-semibold text-red-600 dark:text-red-400" data-logistica="sin-stock">@{{ textos.modal['sin-stock'] }}</p>
-                                            <p v-else-if="l.maximo < l.pendientes" class="text-xs font-medium text-amber-700 dark:text-amber-300" data-logistica="stock-parcial">
-                                                @{{ t(textos.modal['stock-parcial'], { n: l.maximo, pendientes: l.pendientes }) }}
-                                            </p>
-                                        </div>
-
-                                        <input
-                                            type="number" min="0" :max="l.maximo" step="1"
-                                            v-model.number="cantidades[l.id]"
-                                            :disabled="l.maximo === 0"
-                                            :data-linea="l.id"
-                                            class="w-20 rounded-md border px-2 py-1.5 text-right text-sm disabled:cursor-not-allowed disabled:bg-gray-100 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-300 dark:disabled:bg-gray-950"
-                                            @change="clamparCantidad(l)"
-                                            @blur="clamparCantidad(l)"
-                                        >
-                                    </div>
-
-                                    <button type="button" class="justify-self-start text-sm font-medium text-blue-600 hover:underline" @click="todoPendiente">
-                                        @{{ textos.modal.todo }}
-                                    </button>
-                                </div>
                             </div>
 
                             {{-- Stock insuficiente: BODEGA solicita autorizacion con el conteo fisico; el Administrador regulariza o rechaza. Nunca se despacha por encima del stock. --}}
@@ -363,9 +400,9 @@
                                 <p class="font-semibold text-amber-900 dark:text-amber-100">@{{ textos.stock.titulo }}</p>
                                 <p class="text-xs text-amber-900 dark:text-amber-200">@{{ textos.stock.ayuda }}</p>
 
-                                <div v-for="l in ctx.stock.lineas" :key="l.id" class="flex items-center justify-between gap-2 text-xs text-amber-900 dark:text-amber-100" data-logistica="stock-linea">
-                                    <span class="truncate font-medium">@{{ l.sku }}</span>
-                                    <span>@{{ textos.stock.necesita }} @{{ l.necesaria }} &middot; @{{ textos.stock.sistema }} @{{ l.stock_sistema }}</span>
+                                <div v-for="l in ctx.stock.lineas" :key="l.id" class="grid gap-0.5 text-xs text-amber-900 dark:text-amber-100" data-logistica="stock-linea">
+                                    <span class="font-medium">@{{ lineaDe(l.id) ? lineaDe(l.id).nombre + (lineaDe(l.id).talla ? ' · ' + lineaDe(l.id).talla : '') : l.sku }}</span>
+                                    <span>@{{ textos.stock.necesita }} @{{ l.necesaria }} &middot; @{{ textos.stock.sistema }} @{{ l.stock_sistema }} &middot; <b>@{{ t(textos.stock.faltan, { n: Math.max(0, l.necesaria - l.stock_sistema) }) }}</b></span>
                                 </div>
 
                                 <p v-if="ctx.stock.abierta && ! ctx.stock.puede_regularizar" class="rounded-md bg-white px-3 py-2 text-xs font-medium text-gray-700 dark:bg-gray-900 dark:text-gray-200" data-logistica="stock-pendiente">
@@ -1128,6 +1165,55 @@
                 },
 
                 // Resumen para BODEGA: lo que se va a despachar agrupado por producto y talla (solo muestra; las cantidades siguen siendo `cantidades`).
+                // Lineas agrupadas por producto, con todos los datos de la fila (pendiente, stock, maximo).
+                productosDespacho() {
+                    const grupos = {};
+
+                    this.ctx.unidades.lineas.forEach(l => {
+                        const clave = l.producto_id || l.nombre;
+
+                        grupos[clave] = grupos[clave] || { clave: clave, nombre: l.nombre, sku: l.sku, lineas: [] };
+                        grupos[clave].lineas.push(l);
+                    });
+
+                    return Object.values(grupos);
+                },
+
+                // Lo que SE PODRIA despachar hoy con el stock actual (suma de los maximos).
+                totalPosible() {
+                    return this.ctx ? this.ctx.unidades.lineas.reduce((suma, l) => suma + l.maximo, 0) : 0;
+                },
+
+                // Una frase que dice cuanto sale, cuanto queda pendiente y POR QUE (falta de stock o decision de quien despacha).
+                resumenDespacho() {
+                    const m = this.textos.modal;
+                    const total = this.ctx.unidades.pendientes_total;
+                    const sel = this.totalSeleccionado;
+                    const quedan = Math.max(0, total - sel);
+
+                    if (this.sinStockTotal) {
+                        return { nivel: 'rojo', titulo: m['resumen-sin'], ayuda: m['resumen-sin-ayuda'] };
+                    }
+
+                    if (sel === 0) {
+                        return { nivel: 'rojo', titulo: m['prep-sin-unidades'], ayuda: m['resumen-cero-ayuda'] };
+                    }
+
+                    if (quedan === 0) {
+                        return { nivel: 'verde', titulo: this.t(m['resumen-completo'], { n: sel }), ayuda: '' };
+                    }
+
+                    return {
+                        nivel: 'ambar',
+                        titulo: this.t(m['resumen-parcial'], { n: sel, total: total }),
+                        ayuda: [
+                            // Dos causas posibles, que pueden sumarse: falta de stock y lo que quien despacha decide dejar para despues.
+                            total > this.totalPosible ? this.t(m['resumen-parcial-stock'], { n: total - this.totalPosible }) : '',
+                            this.totalPosible > sel ? this.t(m['resumen-parcial-decision'], { n: this.totalPosible - sel }) : '',
+                        ].filter(Boolean).join(' '),
+                    };
+                },
+
                 productosResumen() {
                     const grupos = {};
 
@@ -1874,6 +1960,34 @@
                     const n = parseInt(this.cantidades[l.id], 10);
 
                     return Number.isFinite(n) ? Math.min(Math.max(n, 0), l.maximo) : 0;
+                },
+
+                // Estado de UNA fila segun lo que se despacha ahora frente a lo pendiente y al stock.
+                estadoLinea(l) {
+                    const m = this.textos.modal;
+                    const c = this.cantidadDe(l);
+
+                    if (l.maximo === 0) {
+                        return { clave: 'sin', texto: m['estado-sin'] };
+                    }
+
+                    if (c >= l.pendientes) {
+                        return { clave: 'completo', texto: m['estado-completo'] };
+                    }
+
+                    // Quedan unidades: por falta de stock (maximo < pendientes) o porque se eligio despachar menos.
+                    return l.maximo < l.pendientes && c >= l.maximo
+                        ? { clave: 'parcial', texto: this.t(m['estado-faltan'], { n: l.pendientes - c }) }
+                        : { clave: 'menos', texto: this.t(m['estado-quedan'], { n: l.pendientes - c }) };
+                },
+
+                mover(l, delta) {
+                    this.cantidades[l.id] = Math.min(Math.max(this.cantidadDe(l) + delta, 0), l.maximo);
+                },
+
+                // Datos de la linea (nombre, talla) para rotular el aviso de stock, que llega solo con id y SKU.
+                lineaDe(id) {
+                    return this.ctx.unidades.lineas.find(l => l.id === id) || null;
                 },
 
                 clamparCantidad(l) {
