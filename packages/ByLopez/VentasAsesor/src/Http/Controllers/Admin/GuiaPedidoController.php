@@ -9,11 +9,9 @@ use ByLopez\Logistica\Http\Controllers\Concerns\ResponderOperacionesLogisticas;
 use ByLopez\Logistica\Services\Guias\AgregarGuiaService;
 use ByLopez\Logistica\Services\Guias\CambiarEnvioService;
 use ByLopez\Logistica\Services\Guias\GuiaArchivoService;
-use ByLopez\Logistica\Support\Moneda;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
-use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -53,19 +51,9 @@ class GuiaPedidoController extends Controller
     public function cambiarEnvio(int $pedido, int $guia, Request $request, CambiarEnvioService $servicio): JsonResponse
     {
         return $this->envolver(function () use ($pedido, $guia, $request, $servicio) {
-            $r = $servicio->cambiar(auth()->guard('admin')->user(), SolicitudCambioEnvio::desdeRequest($guia, $request, $pedido));
-
-            return [
-                'guia_id' => (int) $r['guia']->id,
-                'pedido_id' => (int) $r['guia']->order_id,
-                'cambio_tipo' => $r['cambio_tipo'],
-                'total_anterior' => $r['total_anterior'],
-                'total_nuevo' => $r['total_nuevo'],
-                'mensaje' => trans($r['cambio_tipo'] ? 'logistica::app.cambiar-envio.hecho-tipo' : 'logistica::app.cambiar-envio.hecho', [
-                    'transportadora' => DB::table('bylopez_lg_transportadoras')->where('codigo', $r['guia']->transportadora_codigo)->value('nombre') ?? $r['guia']->transportadora_codigo,
-                    'total' => Moneda::formatear($r['total_nuevo']),
-                ]),
-            ];
+            return GuiasController::respuestaCambioEnvio(
+                $servicio->cambiar(auth()->guard('admin')->user(), SolicitudCambioEnvio::desdeRequest($guia, $request, $pedido)),
+            );
         });
     }
 

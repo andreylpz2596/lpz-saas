@@ -763,6 +763,8 @@ return [
             'resumen-sin-ayuda' => 'El pedido sigue pendiente. Si las prendas sí están en bodega, regulariza el stock más abajo.',
             'resumen-cero-ayuda' => 'Pon al menos una unidad para poder despachar.',
             'menos' => 'Una menos',
+            'cambiar-transportadora' => 'Cambiar transportadora',
+            'cambiar-transportadora-ayuda' => 'Para pasarlo a otra transportadora o domiciliario (por ejemplo, a Interrapidísimo).',
             'expandir-todo' => 'Expandir todo',
             'contraer-todo' => 'Contraer todo',
             'grupo-parcial' => 'Parcial',
