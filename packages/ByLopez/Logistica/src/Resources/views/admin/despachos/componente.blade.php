@@ -120,6 +120,7 @@
         .dark .lgq-resumen-ayuda { color: #d1d5db; }
         .lgq-grupo { display: grid; gap: 6px; padding: 10px; border: 1px solid #e2e8f0; border-radius: 10px; }
         .dark .lgq-grupo { border-color: #1f2937; }
+        .lgq-cambiar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
         .lgq-herramientas { display: flex; justify-content: flex-end; }
         .lgq-cab { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 4px 2px; border: 0; background: none; text-align: left; cursor: pointer; }
         .lgq-cab:hover .lgq-cab-tit { text-decoration: underline; }
@@ -279,6 +280,7 @@
     url-archivo-descargar="{{ route('admin.logistica.guias.archivo', ['guia' => '__ID__', 'modo' => 'descargar']) }}"
     url-archivo-guardar="{{ route('admin.logistica.guias.archivo.guardar', ['guia' => '__ID__']) }}"
     url-corregir="{{ route('admin.logistica.guias.corregir', ['guia' => '__ID__']) }}"
+    url-cambiar-envio="{{ route('admin.logistica.guias.cambiar_envio', ['guia' => '__ID__']) }}"
     url-agregar="{{ route('admin.logistica.guias.agregar', ['guia' => '__ID__']) }}"
     url-stock-solicitar="{{ route('admin.logistica.stock.solicitar', ['pedido' => '__ID__']) }}"
     url-stock-directa="{{ route('admin.logistica.stock.directa', ['pedido' => '__ID__']) }}"
@@ -289,6 +291,8 @@
     :textos-guias='@json(trans('logistica::app.guias'))'
     :nombres='@json($nombresDespacho)'
 ></v-logistica-despacho>
+
+@include('logistica::admin.guias.cambiar-envio')
 
 @pushOnce('scripts')
     <script type="text/x-template" id="v-logistica-despacho-template">
@@ -997,6 +1001,14 @@
                                         </div>
                                     </div>
 
+                                    {{-- Cambiar envio: otra transportadora o domiciliario (incluso de otra clase, p. ej. domicilio local a Interrapidisimo). Lo decide el servidor. --}}
+                                    <div v-if="ctx.permisos.corregir" class="lgq-cambiar" data-logistica="cambiar-envio">
+                                        <button type="button" class="lce-boton" data-cambiar-envio :data-url="urlCambiarEnvio.replace('__ID__', g.id)">
+                                            @{{ textos.modal['cambiar-transportadora'] }}
+                                        </button>
+                                        <span class="lgm-nota">@{{ textos.modal['cambiar-transportadora-ayuda'] }}</span>
+                                    </div>
+
                                     {{-- Corregir guia: accion explicita y auditada; no toca el despacho, el inventario ni Cartera. --}}
                                     <button
                                         v-if="ctx.permisos.corregir && ! g.pendiente && correccion.guiaId !== g.id"
@@ -1111,7 +1123,7 @@
         app.component('v-logistica-despacho', {
             template: '#v-logistica-despacho-template',
 
-            props: ['urlContexto', 'urlDespachar', 'urlBodega', 'urlDisposicion', 'urlEfectivo', 'urlCancelarPendiente', 'urlArchivoVer', 'urlArchivoDescargar', 'urlArchivoGuardar', 'urlCorregir', 'urlAgregar', 'urlStockSolicitar', 'urlStockDirecta', 'urlIncidencia', 'urlIncidenciaRegularizar', 'urlIncidenciaRechazar', 'textos', 'textosGuias', 'nombres'],
+            props: ['urlContexto', 'urlDespachar', 'urlBodega', 'urlDisposicion', 'urlEfectivo', 'urlCancelarPendiente', 'urlArchivoVer', 'urlArchivoDescargar', 'urlArchivoGuardar', 'urlCorregir', 'urlCambiarEnvio', 'urlAgregar', 'urlStockSolicitar', 'urlStockDirecta', 'urlIncidencia', 'urlIncidenciaRegularizar', 'urlIncidenciaRechazar', 'textos', 'textosGuias', 'nombres'],
 
             data() {
                 return {
