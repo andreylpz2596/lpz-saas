@@ -120,6 +120,27 @@
         .dark .lgq-resumen-ayuda { color: #d1d5db; }
         .lgq-grupo { display: grid; gap: 6px; padding: 10px; border: 1px solid #e2e8f0; border-radius: 10px; }
         .dark .lgq-grupo { border-color: #1f2937; }
+        .lgq-herramientas { display: flex; justify-content: flex-end; }
+        .lgq-cab { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 4px 2px; border: 0; background: none; text-align: left; cursor: pointer; }
+        .lgq-cab:hover .lgq-cab-tit { text-decoration: underline; }
+        .lgq-cab:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; border-radius: 8px; }
+        .lgq-flecha { flex-shrink: 0; width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; border-radius: 999px; background: #e2e8f0; font-size: 18px; font-weight: 700; line-height: 1; color: #334155; transition: transform .15s ease; }
+        .lgq-flecha--abierta { transform: rotate(90deg); }
+        .dark .lgq-flecha { background: #374151; color: #f9fafb; }
+        .lgq-cab-nombre { display: grid; min-width: 0; flex: 1 1 auto; }
+        .lgq-cab-tit { font-size: 14px; font-weight: 600; color: #0f172a; overflow-wrap: anywhere; }
+        .lgq-cab-sku { font-size: 12px; color: #64748b; }
+        .dark .lgq-cab-tit { color: #f9fafb; }
+        .lgq-cab-estado { display: grid; justify-items: end; gap: 3px; flex-shrink: 0; }
+        .lgq-cab-num { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; color: #0f172a; }
+        .dark .lgq-cab-num { color: #f9fafb; }
+        .lgq-mini { display: flex; flex-wrap: wrap; gap: 4px 6px; padding: 0 2px 2px 32px; }
+        .lgq-mini-chip { padding: 1px 7px; border-radius: 6px; background: #f1f5f9; font-size: 12px; font-variant-numeric: tabular-nums; color: #334155; }
+        .lgq-mini-chip b { margin-right: 2px; color: #0f172a; }
+        .lgq-mini-chip--parcial, .lgq-mini-chip--menos { background: #fef3c7; color: #92400e; }
+        .lgq-mini-chip--sin { background: #fee2e2; color: #991b1b; }
+        .dark .lgq-mini-chip { background: #1f2937; color: #d1d5db; }
+        .lgq-lineas { display: grid; gap: 6px; }
         .lgq-fila { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 8px 10px; border-radius: 8px; background: #f8fafc; }
         .lgq-fila--parcial { background: #fffbeb; }
         .lgq-fila--sin { background: #fef2f2; }
@@ -347,12 +368,33 @@
 
                                 {{-- Una fila por talla: lo pendiente, lo que hay y cuanto se despacha ahora (editable con − / +). --}}
                                 <div class="lgm-lista" data-logistica="ajuste">
-                                    <div v-for="p in productosDespacho" :key="p.clave" class="lgq-grupo" data-logistica="resumen-productos">
-                                        <div class="lgm-prod-nombre">
-                                            <p class="lgm-val">@{{ p.nombre }}</p>
-                                            <p class="lgm-nota">@{{ p.sku }}</p>
+                                    <div v-if="productosDespacho.length > 1" class="lgq-herramientas" data-logistica="herramientas-grupos">
+                                        <button type="button" class="lgm-enlace" data-logistica="alternar-todos" @click="alternarTodos">
+                                            @{{ todosAbiertos ? textos.modal['contraer-todo'] : textos.modal['expandir-todo'] }}
+                                        </button>
+                                    </div>
+
+                                    <div v-for="p in productosDespacho" :key="p.clave" class="lgq-grupo" :data-grupo-abierto="abierto(p.clave) ? 1 : 0" data-logistica="resumen-productos">
+                                        {{-- Cabecera tocable: nombre, cuanto sale de cuanto y un estado; plegada muestra las tallas en miniatura. --}}
+                                        <button type="button" class="lgq-cab" :aria-expanded="abierto(p.clave) ? 'true' : 'false'" :data-grupo="p.clave" @click="alternarGrupo(p.clave)">
+                                            <span class="lgq-flecha" :class="abierto(p.clave) ? 'lgq-flecha--abierta' : ''" aria-hidden="true">&rsaquo;</span>
+                                            <span class="lgq-cab-nombre">
+                                                <span class="lgq-cab-tit">@{{ p.nombre }}</span>
+                                                <span class="lgq-cab-sku">@{{ p.sku }}</span>
+                                            </span>
+                                            <span class="lgq-cab-estado">
+                                                <span class="lgq-cab-num">@{{ grupoResumen(p).despacha }} / @{{ grupoResumen(p).pendientes }}</span>
+                                                <span class="lgq-pill" :class="'lgq-pill--' + grupoResumen(p).clave" :data-estado-grupo="grupoResumen(p).clave">@{{ grupoResumen(p).texto }}</span>
+                                            </span>
+                                        </button>
+
+                                        <div v-if="! abierto(p.clave)" class="lgq-mini" data-logistica="mini-tallas">
+                                            <span v-for="l in p.lineas" :key="l.id" class="lgq-mini-chip" :class="'lgq-mini-chip--' + estadoLinea(l).clave">
+                                                <b v-if="l.talla">@{{ l.talla }}</b> @{{ cantidadDe(l) }}/@{{ l.pendientes }}
+                                            </span>
                                         </div>
 
+                                        <div v-show="abierto(p.clave)" class="lgq-lineas">
                                         <div v-for="l in p.lineas" :key="l.id" class="lgq-fila" :class="'lgq-fila--' + estadoLinea(l).clave" :data-linea-fila="l.id" data-logistica="resumen-talla">
                                             <div class="lgq-fila-info">
                                                 <span v-if="l.talla" class="lgq-talla">@{{ l.talla }}</span>
@@ -382,6 +424,7 @@
                                                     <button type="button" class="lgq-btn" :disabled="l.maximo === 0 || cantidadDe(l) >= l.maximo" :aria-label="textos.modal['mas']" @click="mover(l, 1)">+</button>
                                                 </div>
                                             </div>
+                                        </div>
                                         </div>
                                     </div>
 
@@ -1080,6 +1123,7 @@
                     enviando: false,
                     error: null,
                     ajustar: false,
+                    grupoAbierto: {},
                     cantidades: {},
                     archivo: null,
                     errorPdf: null,
@@ -1177,6 +1221,10 @@
                     });
 
                     return Object.values(grupos);
+                },
+
+                todosAbiertos() {
+                    return this.productosDespacho.every(p => this.abierto(p.clave));
                 },
 
                 // Lo que SE PODRIA despachar hoy con el stock actual (suma de los maximos).
@@ -1734,6 +1782,7 @@
                     this.errorCarga = null;
                     this.error = null;
                     this.ajustar = false;
+                    this.grupoAbierto = {};
                     this.archivo = null;
                     this.errorPdf = null;
                     this.pdfFirma = null;
@@ -1769,6 +1818,12 @@
                     this.cantidades = {};
                     // Precarga lo que realmente se puede enviar: min(pendiente, stock permitido por Bagisto). Nunca 0 si hay unidades.
                     ctx.unidades.lineas.forEach(l => { this.cantidades[l.id] = l.maximo; });
+
+                    // Pocos productos: todo abierto. Muchos: solo se abren los que necesitan atencion (stock corto); el resto queda plegado.
+                    this.grupoAbierto = {};
+                    this.productosDespacho.forEach((p, _i, todos) => {
+                        this.grupoAbierto[p.clave] = todos.length <= 2 || p.lineas.some(l => l.maximo < l.pendientes);
+                    });
 
                     const codigos = this.transportadorasDisponibles.map(t => t.codigo);
                     // La transportadora recordada en este navegador solo vale para envios NACIONALES y nunca si es un domiciliario o una
@@ -1979,6 +2034,35 @@
                     return l.maximo < l.pendientes && c >= l.maximo
                         ? { clave: 'parcial', texto: this.t(m['estado-faltan'], { n: l.pendientes - c }) }
                         : { clave: 'menos', texto: this.t(m['estado-quedan'], { n: l.pendientes - c }) };
+                },
+
+                abierto(clave) {
+                    return !! this.grupoAbierto[clave];
+                },
+
+                alternarGrupo(clave) {
+                    this.grupoAbierto[clave] = ! this.grupoAbierto[clave];
+                },
+
+                alternarTodos() {
+                    const abrir = ! this.todosAbiertos;
+
+                    this.productosDespacho.forEach(p => { this.grupoAbierto[p.clave] = abrir; });
+                },
+
+                // Resumen de un producto (todas sus tallas): cuanto sale de cuanto y su estado.
+                grupoResumen(p) {
+                    const m = this.textos.modal;
+                    const despacha = p.lineas.reduce((n, l) => n + this.cantidadDe(l), 0);
+                    const pendientes = p.lineas.reduce((n, l) => n + l.pendientes, 0);
+
+                    if (p.lineas.every(l => l.maximo === 0)) {
+                        return { despacha, pendientes, clave: 'sin', texto: m['estado-sin'] };
+                    }
+
+                    return despacha >= pendientes
+                        ? { despacha, pendientes, clave: 'completo', texto: m['estado-completo'] }
+                        : { despacha, pendientes, clave: 'parcial', texto: m['grupo-parcial'] };
                 },
 
                 mover(l, delta) {
