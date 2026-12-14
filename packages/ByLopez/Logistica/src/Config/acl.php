@@ -86,7 +86,7 @@ return [
     ], [
         'key' => 'logistica.guias.corregir',
         'name' => 'logistica::app.acl.guia-corregir',
-        'route' => [$despachos, 'admin.logistica.guias.corregir'],
+        'route' => [$despachos, 'admin.logistica.guias.corregir', 'admin.logistica.guias.cambiar_envio.contexto', 'admin.logistica.guias.cambiar_envio'],
         'sort' => 3,
     ], [
         'key' => 'logistica.guias.ver',

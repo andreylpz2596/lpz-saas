@@ -60,6 +60,12 @@ Route::group(['middleware' => ['admin', NoCacheMiddleware::class], 'prefix' => c
     Route::post('guias/{guia}/corregir', [GuiasController::class, 'corregir'])
         ->whereNumber('guia')->name('admin.logistica.guias.corregir');
 
+    // «Cambiar envio» desde el cajon de Logistica: misma ventana y mismo servicio que la puerta de Ventas Asesor (GET = contexto, POST = guardar).
+    Route::get('guias/{guia}/cambiar-envio', [GuiasController::class, 'contextoCambioEnvio'])
+        ->whereNumber('guia')->name('admin.logistica.guias.cambiar_envio.contexto');
+    Route::post('guias/{guia}/cambiar-envio', [GuiasController::class, 'cambiarEnvio'])
+        ->whereNumber('guia')->name('admin.logistica.guias.cambiar_envio');
+
     // E4: agregar la guia que remitio la transportadora (envio que salio con la guia pendiente). Autoriza el servicio.
     Route::post('guias/{guia}/agregar', [GuiasController::class, 'agregar'])
         ->whereNumber('guia')->name('admin.logistica.guias.agregar');

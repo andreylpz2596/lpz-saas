@@ -287,3 +287,31 @@ test('CE-8 hasta que haya entrega: con la entrega registrada ya no se cambia (ni
         ->and(log2_error(fn () => app(CambiarEnvioService::class)->cambiar(ce_admin(), ce_s($e['guia']->fresh()))))->toBe(Invalida::ENVIO_NO_CAMBIABLE)
         ->and($e['guia']->fresh()->transportadora_codigo)->toBe($c['jeison']->codigo);
 });
+
+test('CE-9 puerta de Logística (cajón «Envío del pedido»): mismo servicio, permiso de corregir guías, el cajón ofrece el botón y la ventana', function () {
+    $c = log6_catalogo();
+    $e = ce_local($c);
+    $ruta = route('admin.logistica.guias.cambiar_envio', ['guia' => $e['guia']->id]);
+    $ctxRuta = route('admin.logistica.guias.cambiar_envio.contexto', ['guia' => $e['guia']->id]);
+
+    $this->actingAs(ce_asesora(false), 'admin')->getJson($ctxRuta)->assertStatus(401);
+
+    $ctx = $this->actingAs(ce_admin(), 'admin')->getJson($ctxRuta)->assertOk()->json();
+    expect($ctx['bloqueo'])->toBeNull()
+        ->and(collect($ctx['transportadoras'])->firstWhere('codigo', 'INTER_RAPIDISIMO')['metodo'])->toBe('envio_nacional');
+
+    $html = $this->actingAs(ce_admin(), 'admin')->get(route('admin.logistica.despachos.index', ['estado' => 'todos']))->assertOk()->getContent();
+    expect($html)->toContain('url-cambiar-envio="'.route('admin.logistica.guias.cambiar_envio', ['guia' => '__ID__']).'"')
+        ->and(substr_count($html, 'id="v-logistica-cambiar-envio-template"'))->toBe(1)
+        ->and(substr_count($html, '<v-logistica-cambiar-envio'))->toBe(1);
+
+    // Sin motivo no cambia nada; con motivo cambia y deja el historial a nombre de quien lo hizo.
+    $this->actingAs(ce_admin(), 'admin')->postJson($ruta, ['transportadora' => 'INTER_RAPIDISIMO', 'guia_pendiente' => '1'])->assertStatus(422);
+    expect($e['guia']->fresh()->transportadora_codigo)->toBe($c['jeison']->codigo);
+
+    $this->actingAs(ce_admin(), 'admin')->postJson($ruta, ['transportadora' => 'INTER_RAPIDISIMO', 'guia_pendiente' => '1', 'motivo' => 'Salió por Inter'])
+        ->assertOk()->assertJson(['ok' => true, 'cambio_tipo' => true]);
+
+    expect($e['guia']->fresh()->transportadora_codigo)->toBe('INTER_RAPIDISIMO')
+        ->and(GuiaCorreccion::query()->where('guia_id', $e['guia']->id)->exists())->toBeTrue();
+});
