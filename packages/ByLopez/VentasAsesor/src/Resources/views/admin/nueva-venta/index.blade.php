@@ -198,6 +198,16 @@
             :is(.dark) .nv-res-dest dt, :is(.dark) .nv-res-total dt { color: #bfdbfe; }
             :is(.dark) .nv-res-dest dd, :is(.dark) .nv-res-total dd { color: #fff; }
             :is(.dark) .nv-ico--on { color: #93c5fd; }
+            /* Cada tabla de la modal de tallas dice SIEMPRE linea + color: con varias familias seleccionadas
+               (dama, caballero, nino) no se confunden al alistar rapido. */
+            div.nv-tarjeta-linea { border-left: 5px solid var(--nv-swatch, #9ca3af); box-shadow: -1px 0 0 #d1d5db; }
+            .nv-tarjeta-linea__cab { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: -12px -12px 10px; padding: 10px 12px; border-bottom: 1px solid #e5e7eb; border-radius: 0 8px 0 0; background: #eff6ff; }
+            .nv-tarjeta-linea__titulo { font-size: 1.05rem; font-weight: 800; line-height: 1.2; color: #1e3a8a; }
+            .nv-tarjeta-linea__color { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px 2px 4px; border: 1px solid #d1d5db; border-radius: 9999px; background: #fff; font-size: .75rem; font-weight: 700; text-transform: uppercase; color: #111827; }
+            .nv-tarjeta-linea__punto { width: 14px; height: 14px; flex-shrink: 0; border: 1px solid #9ca3af; border-radius: 9999px; background: var(--nv-swatch, transparent); }
+            :is(.dark) .nv-tarjeta-linea__cab { border-bottom-color: #1f2937; background: rgba(30, 58, 138, .25); }
+            :is(.dark) .nv-tarjeta-linea__titulo { color: #bfdbfe; }
+            :is(.dark) .nv-tarjeta-linea__color { border-color: #374151; background: #111827; color: #f3f4f6; }
             /* Fila de talla con OTRO precio (p. ej. XXL): las clases border-t-* de Tailwind no llegan al CSS compilado
                (Tailwind no escanea ByLopez), por eso el separador va aqui. Si la fila esta en rojo por stock, manda el rojo. */
             .nv-fila-otro-precio > td { border-top: 4px solid #fcd34d; }
@@ -1196,11 +1206,17 @@
                                 <div
                                     v-for="tarjeta in grupoColor.tarjetas"
                                     :key="tarjeta.productId"
-                                    class="mb-3 rounded-lg border p-3 last:mb-0 dark:border-gray-800"
+                                    class="nv-tarjeta-linea mb-3 rounded-lg border p-3 last:mb-0 dark:border-gray-800"
+                                    :style="grupoColor.swatch ? { '--nv-swatch': grupoColor.swatch } : {}"
+                                    data-venta="tarjeta-linea-color"
                                 >
-                                    <p class="mb-2 text-sm font-semibold text-gray-700 dark:text-gray-200">
-                                        @{{ tarjeta.etiquetaLinea }}
-                                    </p>
+                                    <div class="nv-tarjeta-linea__cab">
+                                        <span class="nv-tarjeta-linea__titulo" data-venta="tarjeta-linea">@{{ tarjeta.etiquetaLinea }}</span>
+                                        <span class="nv-tarjeta-linea__color" data-venta="tarjeta-color">
+                                            <span class="nv-tarjeta-linea__punto"></span>
+                                            @{{ grupoColor.etiqueta }}
+                                        </span>
+                                    </div>
 
                                     <table
                                         v-if="matricesPorProducto[tarjeta.productId]"
