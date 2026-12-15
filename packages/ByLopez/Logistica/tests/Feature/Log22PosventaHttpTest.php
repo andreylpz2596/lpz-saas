@@ -131,10 +131,13 @@ test('PV-34 aprobar una excepcion por HTTP: Bodega registra fuera de plazo, admi
 
     $this->actingAs($admin, 'admin')->postJson(route('admin.logistica.posventa.aprobar', $id), ['motivo' => 'Cliente frecuente'])->assertOk()->assertJsonPath('posventa.estado', 'pendiente_recepcion');
 
+    // Como la pantalla: SIN fecha y a las 10:30 p. m. de Colombia (en UTC ya es «mañana»).
+    $this->travelTo(now()->setTime(22, 30));
     $linea = $p->json('posventa.lineas.0.id');
     $this->actingAs($bodega, 'admin')->postJson(route('admin.logistica.posventa.recibir', $id), [
-        'fecha' => now()->toDateString(), 'idempotency_key' => 'pvh-rec-'.Str::uuid(), 'lineas' => [$linea => ['recibidas' => 6, 'aptas' => 6, 'novedad' => 0]],
+        'idempotency_key' => 'pvh-rec-'.Str::uuid(), 'lineas' => [$linea => ['recibidas' => 6, 'aptas' => 6, 'novedad' => 0]],
     ])->assertOk()->assertJsonPath('posventa.estado', 'completada');
 
-    expect(pv_stock($e))->toBe($stock + 6);
+    expect(pv_stock($e))->toBe($stock + 6)
+        ->and(substr((string) DB::table('bylopez_lg_posventas')->where('id', $id)->value('fecha_recepcion'), 0, 10))->toBe(now()->toDateString());
 });

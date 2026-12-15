@@ -691,7 +691,8 @@
                     if (this.accion === 'recibir') {
                         const lineas = {};
                         this.detalle.lineas.forEach(l => { lineas[l.id] = { recibidas: l.cantidad, aptas: l.cantidad, novedad: 0 }; });
-                        cuerpo = { fecha: new Date().toISOString().slice(0, 10), lineas, idempotency_key: this.nuevaClave(), confirmar_conteo: this.confirmarConteo };
+                        // La fecha de recepción la pone el servidor (hora de Colombia): toISOString() es UTC y desde las 7:00 p. m. ya es «mañana».
+                        cuerpo = { lineas, idempotency_key: this.nuevaClave(), confirmar_conteo: this.confirmarConteo };
                     }
                     if (this.accion === 'completar') {
                         cuerpo = { entregar_ahora: this.entregarAhora };
