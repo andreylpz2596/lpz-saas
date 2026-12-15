@@ -176,3 +176,20 @@ test('ACL y alcance: exige abono_general; view_own solo opera sus pedidos; la pa
     $this->actingAs(pagb_asesor(PAGD_PERMISOS), 'admin')->get(route('admin.ventas_asesor.cartera.index', ['cliente' => $cliente->id]))
         ->assertOk()->assertViewHas('deuda_elegible', 140000.0);
 });
+
+test('abono solo a los pedidos elegidos: se salta el mas antiguo, que queda igual, y la pantalla trae las casillas', function () {
+    $cliente = pagb_cliente();
+    $a = pagb_pedido($cliente, 50000, ['created_at' => now()->subDays(3)]);
+    $b = pagb_pedido($cliente, 100000, ['created_at' => now()->subDays(2)]);
+    $c = pagb_pedido($cliente, 70000, ['created_at' => now()->subDay()]);
+    $actor = pagb_asesor(PAGD_PERMISOS);
+
+    $r = pagd_abonar($actor, $cliente->id, pagd_datos('170000'), [pagd_linea($b->id, '100000'), pagd_linea($c->id, '70000')]);
+
+    expect(Pago::query()->findOrFail($r->pagoId)->aplicaciones()->orderBy('order_id')->pluck('order_id')->all())->toBe([$b->id, $c->id])
+        ->and(app(CarteraConsultaService::class)->carteraDelCliente($cliente->id, $actor)->carteraTotal)->toBe(50000.0);
+
+    $html = $this->actingAs($actor, 'admin')->get(route('admin.ventas_asesor.cartera.index', ['cliente' => $cliente->id]))->assertOk()->getContent();
+
+    expect($html)->toContain('data-abono-marcar-todos')->toContain('Desmarcar todos');
+});

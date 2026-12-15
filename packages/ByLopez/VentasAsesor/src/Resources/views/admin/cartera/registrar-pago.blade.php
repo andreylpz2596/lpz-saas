@@ -274,25 +274,39 @@
                                 <button type="button" class="transparent-button" @click="proponer(true)">@{{ textos.abono.proponer }}</button>
                             </div>
                             <p class="text-xs text-gray-500 dark:text-gray-400">@{{ textos.abono.ayuda }}</p>
+                            {{-- Casillas: el abono se reparte solo entre los pedidos marcados (todos al abrir). --}}
+                            <div class="mt-2 text-sm" style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+                                <span class="font-medium text-gray-700 dark:text-gray-300" data-abono-marcados>@{{ textos.abono.marcados.replace(':n', marcados).replace(':total', abono.elegibles.length) }}</span>
+                                <button type="button" class="transparent-button" @click="marcarTodos(marcados < abono.elegibles.length)" data-abono-marcar-todos>
+                                    @{{ marcados < abono.elegibles.length ? textos.abono['marcar-todos'] : textos.abono['desmarcar-todos'] }}
+                                </button>
+                            </div>
                             <p v-if="esCombinado" class="mt-1 text-xs text-gray-500 dark:text-gray-400">@{{ textos.abono['ayuda-combinado'] }}</p>
 
                             <div class="mt-1" style="max-height:34vh;overflow-y:auto">
                                 <div
                                     v-for="p in abono.elegibles"
                                     :key="p.id"
-                                    style="display:grid;grid-template-columns:minmax(0,1fr) 9.5rem;gap:10px;align-items:center;padding:8px 0;border-top:1px solid rgba(148,163,184,.25)"
+                                    style="display:grid;grid-template-columns:minmax(0,1fr) 8.5rem;gap:10px;align-items:center;padding:8px 0;border-top:1px solid rgba(148,163,184,.25)"
                                 >
-                                    <div class="min-w-0">
-                                        <p class="font-bold text-gray-900 dark:text-white">#@{{ p.increment_id }}</p>
-                                        <p class="text-xs text-gray-500 dark:text-gray-400">@{{ textos.abono.saldo }} @{{ dinero(centavos(p.saldo)) }}</p>
-                                    </div>
+                                    <label class="min-w-0 cursor-pointer" style="display:flex;align-items:center;gap:10px">
+                                        <input type="checkbox" :checked="seleccion[p.id]" @change="marcar(p.id, $event.target.checked)" :data-abono-pedido="p.id" style="width:22px;height:22px;flex:none;accent-color:#2563eb" />
+                                        <span class="min-w-0" :style="seleccion[p.id] ? '' : 'opacity:.5'">
+                                            <span class="block font-bold text-gray-900 dark:text-white" style="overflow-wrap:anywhere">#@{{ p.increment_id }}</span>
+                                            <span class="block text-xs text-gray-500 dark:text-gray-400">@{{ textos.abono.saldo }} @{{ dinero(centavos(p.saldo)) }}</span>
+                                            <span v-if="seleccion[p.id] && montoTotalCent > 0 && ! centavos(lineas[p.id])" class="block text-xs" style="color:#b45309">@{{ textos.abono['sin-alcance'] }}</span>
+                                        </span>
+                                    </label>
                                     <input
                                         type="text"
                                         inputmode="decimal"
                                         class="w-full rounded-lg border px-3 py-2 text-right dark:border-gray-800 dark:bg-gray-900"
-                                        :style="centavos(lineas[p.id]) > centavos(p.saldo) ? 'border-color:#dc2626;box-shadow:0 0 0 1px #dc2626' : ''"
+                                        :style="centavos(lineas[p.id]) > centavos(p.saldo) ? 'border-color:#dc2626;box-shadow:0 0 0 1px #dc2626' : (seleccion[p.id] ? '' : 'opacity:.4')"
                                         v-model="lineas[p.id]"
                                         @input="editado = true"
+                                        :disabled="! seleccion[p.id]"
+                                        :aria-label="'#' + p.increment_id"
+                                        :data-abono-monto="p.id"
                                     />
                                 </div>
                             </div>
@@ -378,6 +392,9 @@
                     // Abono: monto por pedido (texto crudo) y si la persona ya edito alguna linea (deja de re-proponer).
                     lineas: {},
                     editado: false,
+                    // Abono: pedidos marcados y el ultimo monto puesto por la pantalla (si no se ha cambiado, sigue a los marcados).
+                    seleccion: {},
+                    montoAuto: '',
                     // Duplicados por destino ('unico' o indice de transferencia): huella sha256 del archivo ORIGINAL y respuesta del detector.
                     huellas: {},
                     duplicados: {},
@@ -467,6 +484,10 @@
                     return this.esCombinado
                         ? this.partes.reduce((t, p) => t + this.centavos(p.monto), 0)
                         : this.centavos(this.form.monto);
+                },
+
+                marcados() {
+                    return this.abono ? this.abono.elegibles.filter(p => this.seleccion[p.id]).length : 0;
                 },
 
                 asignadoCent() {
@@ -598,13 +619,35 @@
                     const propuesta = {};
 
                     this.abono.elegibles.forEach(p => {
-                        const aplicar = Math.max(0, Math.min(restante, this.centavos(p.saldo)));
+                        const aplicar = this.seleccion[p.id] ? Math.max(0, Math.min(restante, this.centavos(p.saldo))) : 0;
 
                         propuesta[p.id] = aplicar > 0 ? String(aplicar / 100) : '';
                         restante -= aplicar;
                     });
 
                     this.lineas = propuesta;
+                },
+
+                marcar(id, valor) {
+                    this.seleccion[id] = valor;
+                    this.alCambiarSeleccion();
+                },
+
+                marcarTodos(valor) {
+                    this.abono.elegibles.forEach(p => { this.seleccion[p.id] = valor; });
+                    this.alCambiarSeleccion();
+                },
+
+                // El monto que nadie ha escrito ni se leyo de un comprobante sigue a los marcados; el escrito se respeta.
+                alCambiarSeleccion() {
+                    if (! this.esCombinado && (this.form.monto === this.montoAuto || this.form.monto === '')) {
+                        const suma = this.abono.elegibles.reduce((t, p) => t + (this.seleccion[p.id] ? this.centavos(p.saldo) : 0), 0);
+
+                        this.form.monto = this.montoAuto = suma > 0 ? String(suma / 100) : '';
+                    }
+
+                    this.error = null;
+                    this.proponer(true);
                 },
 
                 sumaNumerica() {
@@ -841,6 +884,8 @@
                                 estado.advertencias.push(t['lectura-monto-mayor'].replace(':monto', l.monto));
                             } else if (m > 0) {
                                 objetivo.monto = String(l.monto);
+                                // El monto leido del comprobante ya no sigue a las casillas del abono.
+                                if (destino === 'unico') this.montoAuto = null;
                                 estado.completados.push(t.monto);
                             }
                         }
@@ -1074,6 +1119,8 @@
                     this.clave = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : ('pago-' + Date.now() + '-' + Math.random().toString(36).slice(2, 12));
                     this.error = null;
                     this.editado = false;
+                    this.montoAuto = this.form.monto;
+                    this.seleccion = this.abono ? Object.fromEntries(this.abono.elegibles.map(p => [p.id, true])) : {};
                     Object.values(this.esperaDuplicado).forEach(t => clearTimeout(t));
                     this.esperaDuplicado = {};
                     this.huellas = {};
