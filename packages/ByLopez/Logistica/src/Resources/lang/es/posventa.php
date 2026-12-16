@@ -74,6 +74,8 @@ return [
         'apta' => 'Aptas',
         'defectuosa' => 'Defectuosas',
         'motivo_defecto' => 'Defecto',
+        'recibir_nota' => 'Marca cuántas prendas llegaron dañadas: esas NO vuelven al inventario para vender.',
+        'motivo_requerido' => 'Elige el motivo del daño de las prendas dañadas.',
         'envio_nota' => 'Una devolución por envío no sube stock ni cambia la cartera hasta que Bodega la reciba.',
     ],
 
