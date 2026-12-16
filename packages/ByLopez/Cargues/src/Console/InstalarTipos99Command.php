@@ -42,10 +42,13 @@ class InstalarTipos99Command extends Command
 
         $dir = dirname(__DIR__).'/Database/Procedures/';
 
-        foreach (self::TIPOS as $proc => [$nombre, $accion, $descripcion]) {
+        // Primero TODOS los procedimientos: así existen para conceder EXECUTE a VALIDAR aunque la activación de un tipo falle.
+        foreach (array_keys(self::TIPOS) as $proc) {
             $sql = str_replace('END$$', 'END', preg_replace('/^DELIMITER.*$/m', '', (string) file_get_contents($dir.$proc.'.sql')));
             $this->instalarProcedimiento($proc, trim(preg_split('/^DROP PROCEDURE IF EXISTS '.$proc.';/m', $sql)[1]));
+        }
 
+        foreach (self::TIPOS as $proc => [$nombre, $accion, $descripcion]) {
             $tipo = Tipo::query()->whereIn('id', DB::table('bylopez_cg_tipo_versiones')->where('procedimiento', $proc)->pluck('tipo_id'))->first();
 
             if ($tipo === null) {
