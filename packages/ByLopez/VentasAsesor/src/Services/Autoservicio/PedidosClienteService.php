@@ -38,6 +38,7 @@ class PedidosClienteService
         protected ConsultaPedidosAsesorService $consulta,
         protected CarteraConsultaService $cartera,
         protected AjustesCotizacion $cotizacion,
+        protected PagosClienteService $pagos,
     ) {}
 
     /**
@@ -70,16 +71,48 @@ class PedidosClienteService
 
         $pagina = max(1, $pagina);
         $ids = $visibles->forPage($pagina, self::POR_PAGINA)->pluck('id')->all();
+        // Con qué pago(s) se cubrió cada pedido de la página (2026-12-16).
+        $origen = $this->pagos->porPedido($cliente, array_map('intval', $ids));
 
         return [
-            'data' => array_values(array_filter(array_map(fn ($id) => $this->resumen((int) $id, false, $cuentas[(int) $id] ?? null), $ids))),
+            'data' => array_values(array_filter(array_map(fn ($id) => $this->conPagos($this->resumen((int) $id, false, $cuentas[(int) $id] ?? null), $origen[(int) $id] ?? []), $ids))),
             'pagina' => $pagina,
             'total' => $visibles->count(),
             'por_pagina' => self::POR_PAGINA,
             'filtro' => $filtro,
             'conteos' => $conteos,
-            'cuenta' => $this->resumenCuenta($pedidos, $cuentas, $conteos['por_despachar']),
+            'cuenta' => $this->resumenCuenta($pedidos, $cuentas, $conteos['por_despachar']) + [
+                'ultimo_pago' => $this->pagos->ultimo($cliente),
+                'pagos' => $this->pagos->contar($cliente),
+            ],
         ];
+    }
+
+    /**
+     * «Mis pagos»: todos los pagos del cliente con su reparto y comprobantes, y los totales de arriba.
+     *
+     * @return array{data: list<array<string, mixed>>, resumen: array{confirmado: float, verificacion: float, deuda: float, con_cartera: bool}}
+     */
+    public function pagos(Customer $cliente): array
+    {
+        $cuentas = $this->cuentas(DB::table('orders')->where('customer_id', $cliente->id)->pluck('id')->map(fn ($id) => (int) $id)->all());
+        $pagos = $this->pagos->listar($cliente, $cuentas);
+        $suma = fn (string $estado) => round(array_sum(array_column(array_filter($pagos, fn ($p) => $p['estado'] === $estado), 'monto')), 2);
+
+        return [
+            'data' => $pagos,
+            'resumen' => [
+                'confirmado' => $suma(PagosClienteService::CONFIRMADO),
+                'verificacion' => $suma(PagosClienteService::VERIFICACION),
+                'deuda' => round(array_sum(array_map(fn ($c) => max(0.0, $c['saldo']), $cuentas)), 2),
+                'con_cartera' => $cuentas !== [],
+            ],
+        ];
+    }
+
+    protected function conPagos(?array $resumen, array $pagos): ?array
+    {
+        return $resumen === null ? null : $resumen + ['pagos' => $pagos];
     }
 
     /** Un pedido del cliente; uno ajeno o inexistente devuelve null (el mismo 404, sin distinguirlos). */
@@ -87,7 +120,10 @@ class PedidosClienteService
     {
         $propio = DB::table('orders')->where('id', $orderId)->where('customer_id', $cliente->id)->exists();
 
-        return $propio ? $this->resumen($orderId, true, $this->cuentas([$orderId])[$orderId] ?? null) : null;
+        return $propio ? $this->conPagos(
+            $this->resumen($orderId, true, $this->cuentas([$orderId])[$orderId] ?? null),
+            $this->pagos->porPedido($cliente, [$orderId], true)[$orderId] ?? [],
+        ) : null;
     }
 
     /**
