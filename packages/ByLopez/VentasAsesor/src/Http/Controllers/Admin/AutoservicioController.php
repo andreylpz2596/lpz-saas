@@ -12,6 +12,7 @@ use ByLopez\VentasAsesor\Http\Requests\NuevaVenta\EntregaNuevaVentaRequest;
 use ByLopez\VentasAsesor\Http\Requests\NuevaVenta\IniciarConTallasAutoservicioRequest;
 use ByLopez\VentasAsesor\Http\Requests\NuevaVenta\MatricesAutoservicioRequest;
 use ByLopez\VentasAsesor\Services\Autoservicio\ClienteActualService;
+use ByLopez\VentasAsesor\Services\Autoservicio\PagosClienteService;
 use ByLopez\VentasAsesor\Services\Autoservicio\PedidosClienteService;
 use ByLopez\VentasAsesor\Services\Venta\BorradorVentaService;
 use ByLopez\VentasAsesor\Services\Venta\CatalogoVentaService;
@@ -23,6 +24,7 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
+use Illuminate\Support\Facades\Storage;
 use Throwable;
 use Webkul\Customer\Models\CustomerAddress;
 use Webkul\User\Contracts\Admin;
@@ -90,6 +92,31 @@ class AutoservicioController extends Controller
             // Ajeno e inexistente son indistinguibles: el mismo 404.
             return $detalle ?? response()->json(['codigo' => 'no_encontrado', 'mensaje' => ''], 404);
         });
+    }
+
+    /** «Mis pagos» (2026-12-16): sus pagos con el reparto entre pedidos y los comprobantes. */
+    public function pagosData(): JsonResponse
+    {
+        return $this->responder(fn () => $this->pedidos->pagos(
+            $this->clientes->de($this->actor(), AutorizacionVentasAsesor::PERMISO_AUTOSERVICIO_PEDIDOS),
+        ));
+    }
+
+    /** Comprobante de un pago DEL CLIENTE. Ajeno, inexistente o sin archivo: el mismo 404. Solo imagen o PDF se ven en línea. */
+    public function comprobantePago(int $pago, int $evento, Request $request, PagosClienteService $pagos)
+    {
+        $cliente = $this->clientes->de($this->actor(), AutorizacionVentasAsesor::PERMISO_AUTOSERVICIO_PEDIDOS);
+        $archivo = $pagos->archivoComprobante($cliente, $pago, $evento);
+        abort_unless($archivo !== null && Storage::disk('private')->exists($archivo['ruta']), 404);
+
+        $cabeceras = ['X-Content-Type-Options' => 'nosniff', 'Cache-Control' => 'private, no-store'];
+        $mime = (string) Storage::disk('private')->mimeType($archivo['ruta']);
+
+        if ($request->boolean('ver') && in_array($mime, ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'], true)) {
+            return Storage::disk('private')->response($archivo['ruta'], $archivo['nombre'], $cabeceras + ['Content-Type' => $mime], 'inline');
+        }
+
+        return Storage::disk('private')->download($archivo['ruta'], $archivo['nombre'], $cabeceras);
     }
 
     public function bootstrap(): JsonResponse
