@@ -144,7 +144,9 @@ return [
         'route' => [$c99, 'admin.logistica.conciliacion99.lote', 'admin.logistica.conciliacion99.aprobar', 'admin.logistica.conciliacion99.descartar',
             'admin.logistica.conciliacion99.reabrir', 'admin.logistica.conciliacion99.reclasificar', 'admin.logistica.conciliacion99.recepcion',
             'admin.logistica.conciliacion99.reverso', 'admin.logistica.conciliacion99.distribuir', 'admin.logistica.conciliacion99.cortes.crear',
-            'admin.logistica.conciliacion99.cortes.recalcular', 'admin.logistica.conciliacion99.cortes.estado', 'admin.logistica.conciliacion99.tolerancia'],
+            'admin.logistica.conciliacion99.cortes.recalcular', 'admin.logistica.conciliacion99.cortes.estado', 'admin.logistica.conciliacion99.tolerancia',
+            'admin.logistica.conciliacion99.distribucion.reversar', 'admin.logistica.conciliacion99.justificar', 'admin.logistica.conciliacion99.justificacion.reversar',
+            'admin.logistica.conciliacion99.vincular', 'admin.logistica.conciliacion99.desvincular'],
         'sort' => 4,
     ], [
         // Conciliación 99 Envíos · consulta (panel, guías, movimientos, retiros, cortes y comprobantes). Va después de su hija.

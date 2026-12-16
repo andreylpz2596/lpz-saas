@@ -4,6 +4,7 @@ namespace ByLopez\Logistica\Services\Conciliacion99;
 
 use ByLopez\Logistica\Contracts\PagosPendientesDeConfirmar;
 use ByLopez\Logistica\Services\Entregas\ConsultaEntregaService;
+use ByLopez\Logistica\Support\Moneda;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -42,7 +43,7 @@ class Clasificador99
             }
 
             $r = $this->evaluar($c);
-            $pendiente = in_array($r['clasificacion'], ['conciliable', 'conciliable_con_diferencia'], true);
+            $pendiente = self::aprobable($r);
             $estado = $c->propuesta_estado === 'descartada' ? 'descartada' : ($pendiente ? 'pendiente' : 'sin_propuesta');
 
             DB::table('bylopez_lg_99_cartera')->where('id', $c->id)->update($r + [
@@ -86,7 +87,11 @@ class Clasificador99
         }
 
         // ---- Vínculo con ByLopez: guía completa, exacta; nunca por teléfono, nombre, dirección o valor ----
-        $guias = DB::table('bylopez_lg_guias')->where('numero_guia', $c->numero_guia)->get(['id', 'order_id', 'shipment_id', 'transportadora_codigo', 'origen_guia', 'recaudo_esperado']);
+        // Vínculo MANUAL (doc 21 §10): un administrador ligó la guía de 99 a una guía de ByLopez con evidencia y motivo (historial en
+        // bylopez_lg_99_vinculos). Nunca se crea automáticamente por teléfono, nombre o valor.
+        $guias = ($c->vinculo_manual_guia_id ?? null)
+            ? DB::table('bylopez_lg_guias')->where('id', $c->vinculo_manual_guia_id)->get(['id', 'order_id', 'shipment_id', 'transportadora_codigo', 'origen_guia', 'recaudo_esperado'])
+            : DB::table('bylopez_lg_guias')->where('numero_guia', $c->numero_guia)->get(['id', 'order_id', 'shipment_id', 'transportadora_codigo', 'origen_guia', 'recaudo_esperado']);
 
         if ($guias->isEmpty()) {
             return $this->fin($r, 'sin_pedido', 'La guía no existe en ByLopez (envío anterior a la operación o de otro remitente). No se vincula por nombre ni teléfono.');
@@ -145,10 +150,12 @@ class Clasificador99
 
         $saldo = (int) Formato99::centavos($estado['saldo']);
         $cobradoGuia = (int) Formato99::centavos(DB::table('bylopez_va_pagos')->where('guia_id', $g->id)->whereIn('estado', ['sin_revisar', 'confirmado'])->sum('monto'));
-        $propuesta = max(0, min($esperado - $cobradoGuia, $saldo));
-        $r['exigible'] = Formato99::decimal($propuesta);
+        $exigible = max(0, min($esperado - $cobradoGuia, $saldo));
+        $r['exigible'] = Formato99::decimal($exigible);
+        // Lo aplicado al pedido nunca supera lo que 99 reporta haber cobrado al cliente (valor comercial): el saldo limita, no prueba.
+        $propuesta = $vc === null ? $exigible : min($exigible, $vc);
 
-        if ($propuesta === 0) {
+        if ($exigible === 0) {
             return $this->fin($r, 'ya_cobrado', $saldo === 0
                 ? 'El pedido ya no tiene saldo (pago registrado antes). No se propone otro cobro: evita duplicar.'
                 : 'La guía ya tiene cobros registrados por su recaudo. No se propone otro.');
@@ -156,16 +163,19 @@ class Clasificador99
 
         $r['propuesta_importe'] = Formato99::decimal($propuesta);
 
-        if ($vc === null || $vc < $propuesta) {
-            $r['requiere_revision_individual'] = true;
-
-            return $this->fin($r, 'cobro_insuficiente', 'El valor cobrado por 99 ('.($c->valor_comercial ?? '—').') es menor que lo que el cliente debe por esta guía. No se comprueba el cobro completo.');
-        }
-
         // ---- Diferencia económica: acreditado frente a lo que se aplicará al pedido ----
         $acreditado = (int) Formato99::centavos($r['acreditado']);
         $dif = $acreditado - $propuesta;
         $r['diferencia'] = Formato99::decimal($dif);
+
+        if ($vc === null || $vc < $exigible) {
+            // Cobro PARCIAL: se puede aprobar (individualmente, con motivo) solo lo que 99 cobró; el resto sigue como deuda del cliente.
+            $r['requiere_revision_individual'] = true;
+
+            return $this->fin($r, 'cobro_insuficiente', $vc === null
+                ? 'La cartera de 99 no informa el valor cobrado al cliente. No se comprueba el cobro.'
+                : '99 cobró al cliente '.Moneda::formatear(Formato99::decimal($vc)).', menos de lo que debe por esta guía ('.Moneda::formatear(Formato99::decimal($exigible)).'). Solo se puede aprobar lo cobrado; el resto sigue en su cartera.');
+        }
 
         if ($this->tolerancias->dentro(Formato99::PROVEEDOR, $dif, $propuesta)) {
             $r['requiere_revision_individual'] = ! $this->tolerancias->lotePermitido(Formato99::PROVEEDOR);
@@ -175,7 +185,15 @@ class Clasificador99
 
         $r['requiere_revision_individual'] = true;
 
-        return $this->fin($r, 'conciliable_con_diferencia', 'Cobro comprobado, pero 99 acreditó '.($dif < 0 ? 'menos' : 'más').' de lo que se aplica al pedido ('.\ByLopez\Logistica\Support\Moneda::formatear(Formato99::decimal($dif), true).'). Revise flete cobrado, costo de 99 y seguro antes de aprobar.');
+        return $this->fin($r, 'conciliable_con_diferencia', 'Cobro comprobado, pero 99 acreditó '.($dif < 0 ? 'menos' : 'más').' de lo que se aplica al pedido ('.Moneda::formatear(Formato99::decimal($dif), true).'). Revise flete cobrado, costo de 99 y seguro antes de aprobar.');
+    }
+
+    /** ¿La evaluación admite una propuesta de cobro? (cobro parcial solo si 99 informó cuánto cobró al cliente). */
+    public static function aprobable(array $r): bool
+    {
+        return in_array($r['clasificacion'], ['conciliable', 'conciliable_con_diferencia'], true)
+            || ($r['clasificacion'] === 'cobro_insuficiente' && $r['propuesta_importe'] !== null && (int) Formato99::centavos($r['propuesta_importe']) > 0
+                && ! str_starts_with((string) $r['motivo'], 'La cartera de 99 no informa'));
     }
 
     protected function fin(array $r, string $clasificacion, string $motivo): array

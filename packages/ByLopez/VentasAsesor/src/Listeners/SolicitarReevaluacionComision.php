@@ -2,6 +2,7 @@
 
 namespace ByLopez\VentasAsesor\Listeners;
 
+use ByLopez\VentasAsesor\Models\AjusteObligacion;
 use ByLopez\VentasAsesor\Models\AplicacionPago;
 use ByLopez\VentasAsesor\Models\AtribucionPedido;
 use ByLopez\VentasAsesor\Models\ClasificacionPedido;
@@ -52,7 +53,7 @@ class SolicitarReevaluacionComision
             Event::listen('eloquent.saved: '.$clase, fn ($modelo) => app(self::class)->deModelo($modelo, $origen));
         }
 
-        foreach ([Pago::class => 'pago', AplicacionPago::class => 'aplicacion_pago', AtribucionPedido::class => 'atribucion', ClasificacionPedido::class => 'clasificacion', \ByLopez\VentasAsesor\Models\AjusteObligacion::class => 'ajuste_obligacion'] as $clase => $origen) {
+        foreach ([Pago::class => 'pago', AplicacionPago::class => 'aplicacion_pago', AtribucionPedido::class => 'atribucion', ClasificacionPedido::class => 'clasificacion', AjusteObligacion::class => 'ajuste_obligacion'] as $clase => $origen) {
             Event::listen('eloquent.saved: '.$clase, fn ($modelo) => app(self::class)->deModelo($modelo, $origen));
         }
 
@@ -103,7 +104,7 @@ class SolicitarReevaluacionComision
         // Diferencia de una liquidacion de transportadora (sin pedido): afecta a los pedidos de la liquidacion que la origino.
         $clave = (string) ($modelo->idempotency_key ?? '');
 
-        if (preg_match('/^liquidacion:(\d+):diferencia:apertura$/', $clave, $m)) {
+        if (preg_match('/^liquidacion:(\d+):(?:diferencia|reverso:\d+):apertura$/', $clave, $m)) {
             return $this->pedidosDeLiquidacion((int) $m[1]);
         }
 
@@ -127,7 +128,7 @@ class SolicitarReevaluacionComision
         $ids = $movs->pluck('order_id')->filter()->map(fn ($id) => (int) $id)->all();
 
         foreach ($movs as $m) {
-            if (preg_match('/^liquidacion:(\d+):diferencia:apertura$/', (string) $m->idempotency_key, $x)) {
+            if (preg_match('/^liquidacion:(\d+):(?:diferencia|reverso:\d+):apertura$/', (string) $m->idempotency_key, $x)) {
                 $ids = [...$ids, ...$this->pedidosDeLiquidacion((int) $x[1], $vistas + [$liquidacionId => true])];
             }
         }

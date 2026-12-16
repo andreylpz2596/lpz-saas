@@ -19,7 +19,8 @@ use Webkul\User\Models\Admin;
  */
 class InstalarTipos99Command extends Command
 {
-    protected $signature = 'cargues:instalar-99 {--admin= : id del administrador que figura como creador}';
+    protected $signature = 'cargues:instalar-99 {--admin= : id del administrador que figura como creador}
+        {--recrear : recrea un procedimiento existente cuyo cuerpo difiere del archivo (borra sus permisos EXECUTE: hay que volver a concederlos a VALIDAR)}';
 
     protected $description = 'Instala o completa los tipos de cargue de la conciliación 99 Envíos (cartera, extracto, retiros).';
 
@@ -43,8 +44,7 @@ class InstalarTipos99Command extends Command
 
         foreach (self::TIPOS as $proc => [$nombre, $accion, $descripcion]) {
             $sql = str_replace('END$$', 'END', preg_replace('/^DELIMITER.*$/m', '', (string) file_get_contents($dir.$proc.'.sql')));
-            DB::unprepared('DROP PROCEDURE IF EXISTS '.$proc);
-            DB::unprepared(trim(preg_split('/^DROP PROCEDURE IF EXISTS '.$proc.';/m', $sql)[1]));
+            $this->instalarProcedimiento($proc, trim(preg_split('/^DROP PROCEDURE IF EXISTS '.$proc.';/m', $sql)[1]));
 
             $tipo = Tipo::query()->whereIn('id', DB::table('bylopez_cg_tipo_versiones')->where('procedimiento', $proc)->pluck('tipo_id'))->first();
 
@@ -71,5 +71,41 @@ class InstalarTipos99Command extends Command
         }
 
         return self::SUCCESS;
+    }
+
+    /**
+     * DROP + CREATE borra los permisos EXECUTE concedidos a la cuenta restringida de VALIDAR (doc 12): por eso solo se crea si falta y
+     * no se toca si el cuerpo instalado es el del archivo. Un procedimiento versionado no debería cambiar (un cambio es un _v2); si difiere,
+     * se avisa y solo se recrea con --recrear.
+     */
+    protected function instalarProcedimiento(string $proc, string $crear): void
+    {
+        $actual = DB::selectOne("SELECT ROUTINE_DEFINITION AS d FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA = DATABASE() AND ROUTINE_TYPE = 'PROCEDURE' AND ROUTINE_NAME = ?", [$proc]);
+
+        if ($actual === null) {
+            DB::unprepared($crear);
+            $this->line('  '.$proc.': creado. Conceda EXECUTE a la cuenta de VALIDAR (doc 12).');
+
+            return;
+        }
+
+        $normalizar = fn (string $s) => preg_replace('/\s+/', ' ', trim($s));
+        $cuerpo = substr($crear, (int) strpos($crear, "\nBEGIN") + 1);
+
+        if ($normalizar((string) $actual->d) === $normalizar($cuerpo)) {
+            $this->line('  '.$proc.': sin cambios (se conservan sus permisos).');
+
+            return;
+        }
+
+        if (! $this->option('recrear')) {
+            $this->warn('  '.$proc.': el instalado difiere del archivo; NO se recrea. Use --recrear y vuelva a conceder EXECUTE a VALIDAR.');
+
+            return;
+        }
+
+        DB::unprepared('DROP PROCEDURE IF EXISTS '.$proc);
+        DB::unprepared($crear);
+        $this->warn('  '.$proc.': recreado. Sus permisos EXECUTE se perdieron: vuelva a concederlos a la cuenta de VALIDAR.');
     }
 }

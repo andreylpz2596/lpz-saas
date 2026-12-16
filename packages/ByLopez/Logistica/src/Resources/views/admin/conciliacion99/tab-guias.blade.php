@@ -5,10 +5,10 @@
     $esIncidencias = $tab === 'diferencias';
     $estados = $esIncidencias
         ? \ByLopez\Logistica\Http\Controllers\Admin\Conciliacion99Controller::INCIDENCIAS
-        : ['', 'pendiente', 'aprobada', 'descartada', 'acreditado', 'con_pedido', 'diferencias', 'conciliable', 'sin_entrega', 'sin_acreditacion', 'sin_pedido', 'ya_cobrado', 'devolucion_reportada', 'no_pagado'];
+        : ['', 'intervencion', 'pendiente', 'aprobada', 'por_justificar', 'descartada', 'con_saldo', 'acreditado', 'con_pedido', 'diferencias', 'conciliable', 'sin_entrega', 'sin_acreditacion', 'sin_pedido', 'ya_cobrado', 'devolucion_reportada', 'no_pagado'];
     $etiquetaEstado = fn ($e) => match (true) {
         $e === '' => $t('filtro.todos'),
-        in_array($e, ['pendiente', 'aprobada', 'descartada', 'diferencias', 'acreditado', 'con_pedido'], true) => $t('filtro.'.$e),
+        in_array($e, ['pendiente', 'aprobada', 'descartada', 'diferencias', 'acreditado', 'con_pedido', 'intervencion', 'por_justificar', 'con_saldo', 'por_acreditar'], true) => $t('filtro.'.$e),
         default => $t('clasificaciones.'.$e),
     };
     $seleccionable = $admin && ! $esIncidencias;
@@ -17,10 +17,27 @@
 @if ($esIncidencias)
     <div class="c99-chips mb-3" data-incidencias>
         @foreach ($estados as $e)
-            <a href="{{ $url(['tab' => 'diferencias', 'estado' => $e]) }}" class="c99-chip {{ $estado === $e ? 'c99-chip--activa' : '' }}">{{ $etiquetaEstado($e) }}</a>
+            <a href="{{ $url(['tab' => 'diferencias', 'estado' => $e]) }}" class="c99-chip {{ $estado === $e && empty($filtros['incidencia']) ? 'c99-chip--activa' : '' }}">{{ $etiquetaEstado($e) }}</a>
         @endforeach
+        <a href="{{ $url(['tab' => 'diferencias', 'incidencia' => 'por_acreditar']) }}" class="c99-chip {{ ($filtros['incidencia'] ?? null) === 'por_acreditar' ? 'c99-chip--activa' : '' }}" data-chip-por-acreditar>{{ $t('filtro.por_acreditar') }}</a>
     </div>
 @endif
+
+@isset($porAcreditar)
+    <div class="lg-panel mb-3 p-3" data-por-acreditar>
+        <h2 class="text-base font-bold text-gray-900 dark:text-white">{{ $t('filtro.por_acreditar') }}</h2>
+        <p class="lg-sub">{{ $t('kpi_ayuda.por_acreditar') }}</p>
+        @if ($porAcreditar === [])
+            <p class="lg-sub mt-2">{{ $t('vacio') }}</p>
+        @else
+            <div class="c99-movs mt-2">
+                @foreach ($porAcreditar as $g)
+                    <label><span><a class="lge-enlace" href="{{ route('admin.sales.orders.view', $g->order_id) }}" target="_blank" rel="noopener">{{ $g->increment_id }}</a> · <span class="font-mono">{{ $g->numero_guia }}</span> <span class="lg-sub">{{ $t('col.entregado', ['f' => substr((string) $g->entregado_en, 0, 10)]) }}</span></span><strong>{{ Moneda::formatear($g->recaudo_esperado) }}</strong></label>
+                @endforeach
+            </div>
+        @endif
+    </div>
+@endisset
 
 <details class="c99-filtros-det" open data-c99-filtros>
     <summary class="lg-btn">{{ $t('filtro.filtrar') }}@if (array_filter(array_diff_key($filtros, ['estado' => 1]))) ·  ●@endif</summary>

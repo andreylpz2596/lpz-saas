@@ -6,6 +6,30 @@
 
 <p class="lg-nota-fina">{{ $t('retiro.nunca_ejecuta') }} {{ $t('retiro.verbal') }}</p>
 
+<nav class="c99-chips mt-2" data-filtro-retiros>
+    @foreach (['' => 'todos', 'sin_recepcion' => 'sin_recepcion', 'recibido' => 'recibido', 'sin_distribuir' => 'sin_distribuir', 'pendiente' => 'pendiente', 'rechazado' => 'rechazado'] as $valor => $clave)
+        <a href="{{ $url(['tab' => 'retiros'] + ($valor === '' ? [] : ['estado' => $valor])) }}" class="c99-chip {{ ($filtros['estado'] ?? '') === $valor && ($filtros['vista'] ?? null) === null ? 'c99-chip--activa' : '' }}">{{ $t('retiro.filtro.'.$clave) }}</a>
+    @endforeach
+    <a href="{{ $url(['tab' => 'retiros', 'vista' => 'custodia']) }}" class="c99-chip {{ ($filtros['vista'] ?? null) === 'custodia' ? 'c99-chip--activa' : '' }}" data-vista-custodia>{{ $t('retiro.filtro.custodia') }}</a>
+</nav>
+
+@if (($filtros['vista'] ?? null) === 'custodia')
+    <div class="lg-panel mt-3 p-3" data-partidas>
+        <h2 class="text-base font-bold text-gray-900 dark:text-white">{{ $t('partida.titulo') }}</h2>
+        <p class="lg-sub">{{ $t('partida.ayuda') }}</p>
+        @if (($partidas ?? []) === [])
+            <p class="lg-sub mt-2">{{ $t('vacio') }}</p>
+        @else
+            <div class="c99-movs mt-2">
+                @foreach ($partidas as $m)
+                    <label><span><span class="lg-pill lg-pill--{{ $m['tipo'] === 'recaudo' ? 'azul' : 'amarillo' }}">{{ $t('partida.'.$m['tipo']) }}</span> {{ $m['pedido'] ?? '—' }} · <span class="font-mono">{{ $m['numero_guia'] ?? '' }}</span> <span class="lg-sub">{{ $m['fecha'] }}</span></span><strong>{{ Moneda::formatear($m['importe'], true) }}</strong></label>
+                @endforeach
+            </div>
+            <p class="mt-2 text-sm font-semibold">{{ $t('partida.total', ['v' => Moneda::formatear(number_format(array_sum(array_map(fn ($p) => (float) $p['importe'], $partidas)), 2, '.', ''))]) }}</p>
+        @endif
+    </div>
+@endif
+
 @if ($retirosLista === [])
     <p class="lg-panel mt-3 p-6 text-center text-sm text-slate-500">{{ $t('vacio') }}</p>
 @else

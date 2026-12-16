@@ -211,8 +211,23 @@ return new class extends Migration
         ]);
     }
 
+    /**
+     * Solo sin evidencia financiera: cobros aprobados (pago_id), recepciones bancarias, distribuciones o cortes. Con evidencia falla
+     * —la reversa segura (doc 21 §11) desactiva y conserva—. Lo cargado desde los archivos de 99 se puede volver a cargar.
+     */
     public function down(): void
     {
+        if (Schema::hasTable('bylopez_lg_99_cartera')) {
+            $evidencia = DB::table('bylopez_lg_99_cartera')->whereNotNull('pago_id')->count()
+                + DB::table('bylopez_lg_99_retiros')->whereNotNull('recibido_banco')->count()
+                + DB::table('bylopez_lg_99_retiro_liquidaciones')->count()
+                + DB::table('bylopez_lg_99_cortes')->count();
+
+            if ($evidencia > 0) {
+                throw new RuntimeException('Hay '.$evidencia.' registros financieros de la conciliación 99 (cobros aprobados, recepciones, distribuciones o cortes). No se borran: ver doc 21 §11.');
+            }
+        }
+
         foreach (['bylopez_lg_99_tolerancia_historial', 'bylopez_lg_99_tolerancias', 'bylopez_lg_99_corte_eventos', 'bylopez_lg_99_cortes',
             'bylopez_lg_99_retiro_liquidaciones', 'bylopez_lg_99_retiro_eventos', 'bylopez_lg_99_retiros', 'bylopez_lg_99_cartera',
             'bylopez_lg_99_movimientos'] as $tabla) {

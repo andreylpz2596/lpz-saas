@@ -18,10 +18,15 @@
         <dt>{{ $t('retiro.externo') }}</dt><dd>{{ $r->id_externo ?? '—' }}</dd>
         <dt>{{ $t('retiro.solicitud') }}</dt><dd>{{ substr((string) $r->fecha_solicitud, 0, 16) }}</dd>
         <dt>{{ $t('col.solicitado') }}</dt><dd>{{ Moneda::formatear($r->solicitado) }}</dd>
+        <dt>{{ $t('col.comision') }}</dt><dd>{{ Moneda::formatear($r->comision) }}</dd>
         <dt>{{ $t('col.neto') }}</dt><dd>{{ Moneda::formatear($r->neto) }}</dd>
         <dt>{{ $t('col.cuenta') }}</dt><dd>{{ $r->cuenta_mask ?? '—' }}</dd>
         <dt>{{ $t('retiro.salida') }}</dt><dd>{{ $retiroSalida ? substr((string) $retiroSalida->fecha, 0, 16).' · '.Moneda::formatear($retiroSalida->importe) : $t('retiro.sin_salida') }}</dd>
     </dl>
+
+    @if ($recibido && ! in_array($r->estado_norm, ['pagado', 'parcial'], true))
+        <p class="c99-consecuencia c99-consecuencia--rojo mt-2" data-incidencia-reintegro>{{ $t('retiro.reintegrado_con_recepcion') }}</p>
+    @endif
 
     <h3>{{ $t('retiro.recepcion') }}</h3>
     @if ($recibido)
@@ -61,12 +66,26 @@
     @endif
 
     <h3>{{ $t('retiro.distribucion') }}</h3>
-    @if ($retiroLiquidaciones->isNotEmpty())
-        <dl class="c99-dl mb-2">
+    @if ($retiroLiquidaciones !== [])
+        <ul class="c99-traza mb-2" data-distribuciones>
             @foreach ($retiroLiquidaciones as $l)
-                <dt>#{{ $l->consecutivo }} · {{ substr((string) $l->created_at, 0, 10) }}</dt><dd>{{ Moneda::formatear($l->importe) }}</dd>
+                <li class="{{ $l->reversada_en ? 'c99-traza--tachado' : '' }}" data-distribucion="{{ $l->id }}">
+                    <strong>LIQ-{{ str_pad((string) $l->consecutivo, 6, '0', STR_PAD_LEFT) }}</strong> · {{ substr((string) $l->created_at, 0, 16) }} · {{ Moneda::formatear($l->importe) }} · {{ $t('retiro.partidas_n', ['n' => $l->movimientos_count]) }}
+                    @if ($l->reversada_en)
+                        <div class="lg-sub">{{ $t('retiro.reversada', ['fecha' => substr((string) $l->reversada_en, 0, 16), 'motivo' => $l->motivo_reverso]) }}</div>
+                    @elseif ($admin)
+                        <details><summary class="lge-enlace lge-enlace--rojo">{{ $t('acciones.reversar_distribucion') }}</summary>
+                            <p class="lg-nota-fina">{{ $t('retiro.reversar_ayuda') }}</p>
+                            <form method="POST" action="{{ route('admin.logistica.conciliacion99.distribucion.reversar', [$r->id, $l->id]) }}" class="c99-form" data-c99-form data-confirmar="{{ $t('retiro.reversar_confirmar', ['v' => Moneda::formatear($l->importe)]) }}">
+                                @csrf
+                                <div class="c99-campo"><label>{{ $t('retiro.motivo_reverso_dist') }}</label><textarea class="lg-input" name="motivo" required maxlength="500"></textarea></div>
+                                <div><button type="submit" class="lg-btn" data-btn-reversar-dist>{{ $t('acciones.reversar_distribucion') }}</button></div>
+                            </form>
+                        </details>
+                    @endif
+                </li>
             @endforeach
-        </dl>
+        </ul>
     @endif
 
     @if (! $recibido)
@@ -83,11 +102,19 @@
                     @csrf
                     <div class="c99-movs">
                         @foreach ($recaudos as $m)
-                            <label>
-                                <input type="checkbox" name="movimientos[]" value="{{ $m['movimiento_id'] }}" data-c99-mov data-importe="{{ $m['importe'] }}" @checked(in_array($m['movimiento_id'], $fifoIds, true))>
-                                <span>{{ $m['pedido'] ?? '—' }} · <span class="font-mono">{{ $m['numero_guia'] ?? '—' }}</span> <span class="lg-sub">{{ $m['fecha'] }}</span></span>
-                                <strong>{{ Moneda::formatear($m['importe']) }}</strong>
-                            </label>
+                            @if (in_array($m['tipo'], ['diferencia', 'comision_retiro'], true))
+                                <label class="c99-movs__auto" data-partida-auto="{{ $m['tipo'] }}">
+                                    <input type="checkbox" disabled>
+                                    <span>{{ $t('partida.'.$m['tipo']) }} · {{ $m['pedido'] ?? '—' }} <span class="font-mono">{{ $m['numero_guia'] ?? '' }}</span> <span class="lg-sub">{{ $t('partida.'.$m['tipo'].'_ayuda') }}</span></span>
+                                    <strong>{{ Moneda::formatear($m['importe'], true) }}</strong>
+                                </label>
+                            @else
+                                <label>
+                                    <input type="checkbox" name="movimientos[]" value="{{ $m['movimiento_id'] }}" data-c99-mov data-importe="{{ $m['importe'] }}" data-guia="{{ $m['guia_id'] }}" @checked(in_array($m['movimiento_id'], $fifoIds, true))>
+                                    <span>@if ($m['tipo'] !== 'recaudo')<span class="lg-pill lg-pill--amarillo">{{ $t('partida.'.$m['tipo']) }}</span> @endif{{ $m['pedido'] ?? '—' }} · <span class="font-mono">{{ $m['numero_guia'] ?? '—' }}</span> <span class="lg-sub">{{ $m['fecha'] }}</span></span>
+                                    <strong>{{ Moneda::formatear($m['importe']) }}</strong>
+                                </label>
+                            @endif
                         @endforeach
                     </div>
                     <div class="c99-grid2">
@@ -96,6 +123,10 @@
                         </div>
                         <div class="c99-campo"><label>{{ $t('retiro.motivo') }}</label><input class="lg-input" name="motivo" maxlength="400"></div>
                     </div>
+                    @if ((float) $r->comision > 0)
+                        <label class="c99-check"><input type="checkbox" name="incluir_comision" value="1" @checked(! $r->comision_movimiento_id)> {{ $t('retiro.incluir_comision', ['v' => Moneda::formatear($r->comision)]) }}</label>
+                    @endif
+                    <p class="lg-nota-fina">{{ $t('retiro.diferencias_auto') }}</p>
                     <div><button type="submit" class="lg-btn lge-principal">{{ $t('acciones.distribuir') }}</button></div>
                 </form>
             @endif

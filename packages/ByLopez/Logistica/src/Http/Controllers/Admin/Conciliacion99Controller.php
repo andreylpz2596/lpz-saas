@@ -6,11 +6,13 @@ use ByLopez\Logistica\Services\Conciliacion99\Acceso99;
 use ByLopez\Logistica\Services\Conciliacion99\Clasificador99;
 use ByLopez\Logistica\Services\Conciliacion99\Conciliacion99Exception;
 use ByLopez\Logistica\Services\Conciliacion99\Cortes99Service;
+use ByLopez\Logistica\Services\Conciliacion99\Diferencias99Service;
 use ByLopez\Logistica\Services\Conciliacion99\Formato99;
 use ByLopez\Logistica\Services\Conciliacion99\Panel99Service;
 use ByLopez\Logistica\Services\Conciliacion99\Propuestas99Service;
 use ByLopez\Logistica\Services\Conciliacion99\Retiros99Service;
 use ByLopez\Logistica\Services\Conciliacion99\Tolerancias99Service;
+use ByLopez\Logistica\Services\Conciliacion99\Vinculos99Service;
 use ByLopez\Logistica\Support\ConflictoDeConcurrencia;
 use Closure;
 use Illuminate\Http\RedirectResponse;
@@ -32,7 +34,7 @@ class Conciliacion99Controller extends Controller
 {
     public const TABS = ['resumen', 'guias', 'movimientos', 'retiros', 'cortes', 'diferencias'];
 
-    public const INCIDENCIAS = ['diferencias', 'sin_pedido', 'sin_entrega', 'sin_acreditacion', 'devolucion_reportada', 'acreditacion_ambigua', 'guia_ambigua', 'origen_distinto', 'fuera_de_cartera', 'cobro_insuficiente'];
+    public const INCIDENCIAS = ['diferencias', 'por_justificar', 'sin_pedido', 'sin_entrega', 'sin_acreditacion', 'devolucion_reportada', 'acreditacion_ambigua', 'guia_ambigua', 'origen_distinto', 'fuera_de_cartera', 'cobro_insuficiente'];
 
     public function __construct(
         protected Acceso99 $acceso,
@@ -42,6 +44,8 @@ class Conciliacion99Controller extends Controller
         protected Cortes99Service $cortes,
         protected Tolerancias99Service $tolerancias,
         protected Clasificador99 $clasificador,
+        protected Diferencias99Service $diferencias,
+        protected Vinculos99Service $vinculos,
     ) {}
 
     public function index(Request $request): View
@@ -51,7 +55,7 @@ class Conciliacion99Controller extends Controller
 
         $tab = in_array($request->query('tab'), self::TABS, true) ? $request->query('tab') : 'resumen';
         $pagina = max(1, (int) $request->query('page', 1));
-        $filtros = $request->only(['pedido', 'guia', 'cliente', 'transportadora', 'asesor', 'desde', 'hasta', 'estado', 'corte', 'solo_diferencia', 'concepto']);
+        $filtros = $request->only(['pedido', 'guia', 'cliente', 'transportadora', 'asesor', 'desde', 'hasta', 'estado', 'corte', 'solo_diferencia', 'concepto', 'vista', 'incidencia']);
 
         try {
             $cuenta = $this->retiros->cuenta();
@@ -82,6 +86,10 @@ class Conciliacion99Controller extends Controller
                     $datos['filtros'] = $filtros;
                 }
 
+                if ($tab === 'diferencias' && ($filtros['incidencia'] ?? null) === 'por_acreditar') {
+                    $datos['porAcreditar'] = $this->panel->porAcreditar();
+                }
+
                 $datos['guias'] = $this->panel->guias($filtros, $pagina);
                 $datos['situacionesFila'] = $datos['guias']['filas']->count() ? $this->panel->situaciones($datos['guias']['filas']->pluck('order_id')->filter()->map(fn ($v) => (int) $v)->unique()->values()->all()) : [];
 
@@ -101,7 +109,8 @@ class Conciliacion99Controller extends Controller
                 break;
 
             case 'retiros':
-                $datos['retirosLista'] = $this->panel->retiros();
+                $datos['retirosLista'] = $this->panel->retiros($filtros);
+                $datos['partidas'] = $cuenta && ($filtros['vista'] ?? null) === 'custodia' ? $this->retiros->recaudosAbiertos() : null;
 
                 if ($id = (int) $request->query('retiro')) {
                     $datos['retiro'] = DB::table('bylopez_lg_99_retiros')->where('id', $id)->first();
@@ -109,8 +118,7 @@ class Conciliacion99Controller extends Controller
                     if ($datos['retiro'] !== null) {
                         $datos['retiroEventos'] = DB::table('bylopez_lg_99_retiro_eventos')->where('retiro_id', $id)->orderByDesc('id')->get();
                         $datos['retiroSalida'] = $datos['retiro']->movimiento_id ? DB::table('bylopez_lg_99_movimientos')->where('id', $datos['retiro']->movimiento_id)->first() : null;
-                        $datos['retiroLiquidaciones'] = DB::table('bylopez_lg_99_retiro_liquidaciones as rl')->join('bylopez_lg_liquidaciones_transportadora as l', 'l.id', '=', 'rl.liquidacion_id')
-                            ->where('rl.retiro_id', $id)->orderBy('rl.id')->get(['rl.importe', 'rl.created_at', 'l.id', 'l.consecutivo']);
+                        $datos['retiroLiquidaciones'] = $this->retiros->distribuciones($id);
                         $datos['recaudos'] = $cuenta ? $this->retiros->recaudosAbiertos() : [];
                         $datos['fifo'] = $request->boolean('fifo') ? $this->retiros->sugerirFifo($id) : null;
                     }
@@ -189,10 +197,55 @@ class Conciliacion99Controller extends Controller
     public function distribuir(int $retiro, Request $request): RedirectResponse
     {
         return $this->operar(function () use ($retiro, $request) {
-            $r = $this->retiros->distribuir($this->actor(), $retiro, (array) $request->input('movimientos', []), $request->only(['importe', 'motivo']));
+            $r = $this->retiros->distribuir($this->actor(), $retiro, (array) $request->input('movimientos', []), $request->only(['importe', 'motivo', 'incluir_comision']));
 
             return trans('logistica::conciliacion99.ok.distribuido', ['n' => $r['consecutivo'], 'resto' => $r['sin_distribuir']]);
         }, ['tab' => 'retiros', 'retiro' => $retiro]);
+    }
+
+    public function reversarDistribucion(int $retiro, int $distribucion, Request $request): RedirectResponse
+    {
+        return $this->operar(function () use ($distribucion, $request) {
+            $r = $this->retiros->reversarDistribucion($this->actor(), $distribucion, $request->input('motivo'));
+
+            return trans('logistica::conciliacion99.ok.distribucion_reversada', ['resto' => $r['sin_distribuir']]);
+        }, ['tab' => 'retiros', 'retiro' => $retiro]);
+    }
+
+    public function justificar(int $cartera, Request $request): RedirectResponse
+    {
+        return $this->operar(function () use ($cartera, $request) {
+            $this->diferencias->justificar($this->actor(), $cartera, $request->only(['categoria', 'motivo', 'evidencia']));
+
+            return trans('logistica::conciliacion99.ok.justificada');
+        }, ['tab' => $request->input('tab', 'guias'), 'revisar' => $cartera]);
+    }
+
+    public function reversarJustificacion(int $cartera, int $diferencia, Request $request): RedirectResponse
+    {
+        return $this->operar(function () use ($diferencia, $request) {
+            $this->diferencias->reversar($this->actor(), $diferencia, $request->input('motivo'));
+
+            return trans('logistica::conciliacion99.ok.justificacion_reversada');
+        }, ['tab' => $request->input('tab', 'guias'), 'revisar' => $cartera]);
+    }
+
+    public function vincular(int $cartera, Request $request): RedirectResponse
+    {
+        return $this->operar(function () use ($cartera, $request) {
+            $c = $this->vinculos->vincular($this->actor(), $cartera, $request->input('guia'), $request->input('motivo'), $request->input('evidencia'));
+
+            return trans('logistica::conciliacion99.ok.vinculada', ['c' => trans('logistica::conciliacion99.clasificaciones.'.$c)]);
+        }, ['tab' => $request->input('tab', 'guias'), 'revisar' => $cartera]);
+    }
+
+    public function desvincular(int $cartera, Request $request): RedirectResponse
+    {
+        return $this->operar(function () use ($cartera, $request) {
+            $this->vinculos->desvincular($this->actor(), $cartera, $request->input('motivo'));
+
+            return trans('logistica::conciliacion99.ok.desvinculada');
+        }, ['tab' => $request->input('tab', 'guias'), 'revisar' => $cartera]);
     }
 
     public function comprobante(int $retiro): BinaryFileResponse
@@ -265,7 +318,8 @@ class Conciliacion99Controller extends Controller
         }
 
         return ['fila' => $c, 'evaluacion' => $c->propuesta_estado === 'aprobada' ? null : $this->clasificador->evaluar($c),
-            'previa' => $this->propuestas->vistaPrevia([$id], false)['filas'][0] ?? null];
+            'previa' => $this->propuestas->vistaPrevia([$id], false)['filas'][0] ?? null, 'desglose' => $this->panel->desglose($c),
+            'pendienteJustificar' => $this->diferencias->pendiente($c), 'vinculos' => $this->vinculos->historial($id)];
     }
 
     protected function actor()

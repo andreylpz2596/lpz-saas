@@ -21,30 +21,44 @@ return [
     ],
 
     'kpi' => [
-        'entregado_sin_acreditar' => 'Entregado sin acreditar',
-        'acreditado_99' => 'Acreditado por 99',
-        'por_conciliar' => 'Por aprobar',
+        'deuda_nacional' => 'Me deben los clientes (99)',
+        'por_acreditar' => 'Pendiente de acreditar en 99',
         'en_custodia' => 'En custodia de 99',
-        'disponible' => 'Disponible informado',
-        'retiros_en_proceso' => 'Retiros en proceso',
+        'disponible' => 'Puedo retirar (según 99)',
+        'retiros_en_proceso' => 'En proceso de retiro',
         'recibido_banco' => 'Recibido en banco',
-        'diferencias' => 'Con diferencia',
+        'sin_distribuir' => 'Pendiente de distribuir',
+        'diferencias' => 'Dinero con diferencias',
+        'intervencion' => 'Requieren mi intervención',
         'sin_pedido' => 'Guías sin pedido',
-        'devoluciones' => 'Devoluciones sin recibir',
         'guias' => 'guías',
     ],
 
+    'kpi_pregunta' => [
+        'deuda_nacional' => '¿Cuánto me deben los clientes nacionales?',
+        'por_acreditar' => '¿Cuánto falta que 99 acredite?',
+        'en_custodia' => '¿Cuánto tiene 99 en custodia?',
+        'disponible' => '¿Cuánto puedo retirar según la plataforma?',
+        'retiros_en_proceso' => '¿Cuánto está en proceso de retiro?',
+        'recibido_banco' => '¿Cuánto recibí en el banco?',
+        'sin_distribuir' => '¿Cuánto falta por distribuir?',
+        'diferencias' => '¿Cuánto dinero tiene diferencias?',
+        'intervencion' => '¿Qué pedidos requieren mi intervención?',
+        'sin_pedido' => '¿Qué acreditó 99 sin pedido en ByLopez?',
+    ],
+
+    'kpi_unidad' => ['deuda_nacional' => 'pedido|pedidos', 'por_acreditar' => 'guía|guías', 'en_custodia' => 'partida|partidas', 'disponible' => '', 'retiros_en_proceso' => 'retiro|retiros', 'recibido_banco' => 'retiro|retiros', 'sin_distribuir' => 'retiro|retiros', 'diferencias' => 'guía|guías', 'intervencion' => 'caso|casos', 'sin_pedido' => 'guía|guías'],
     'kpi_ayuda' => [
-        'entregado_sin_acreditar' => 'Guías de 99 entregadas en ByLopez sin acreditación ni cobro registrado (recaudo esperado).',
-        'acreditado_99' => 'Lo que 99 acreditó en su plataforma por guías de pedidos ByLopez (no es dinero en el banco).',
-        'por_conciliar' => 'Propuestas de cobro pendientes de aprobación del administrador.',
-        'en_custodia' => 'Cobros al cliente ya registrados que 99 aún no ha entregado a ByLopez (pendientes de recepción).',
+        'deuda_nacional' => 'Saldo real de Cartera de los pedidos con guía de 99 (lo que el cliente todavía debe). Un cobro aprobado ya no cuenta aquí.',
+        'por_acreditar' => 'Guías de 99 entregadas en ByLopez, con recaudo, sin acreditación comprobada en el extracto ni cobro registrado.',
+        'en_custodia' => 'Saldo vivo de la cuenta 99ENVIOS: cobros al cliente aprobados (y sus diferencias justificadas) que 99 aún no ha entregado a ByLopez.',
         'disponible' => 'Disponible INFORMADO por 99 en el último corte (:corte). Saldo reconstruido del extracto cargado: :extracto (sin saldo inicial: no son comparables directamente).',
         'retiros_en_proceso' => 'Retiros solicitados en 99 aún no pagados.',
-        'recibido_banco' => 'Retiros con recepción bancaria registrada y comprobante. Sin distribuir: :resto.',
-        'diferencias' => 'Guías con diferencia económica, cobro insuficiente o vínculo dudoso: requieren revisión individual.',
-        'sin_pedido' => 'Guías acreditadas por 99 que no existen en ByLopez (históricas o de otro remitente). No se asignan a pedidos.',
-        'devoluciones' => 'Devoluciones reportadas por 99 sin recepción confirmada en bodega.',
+        'recibido_banco' => 'Retiros con recepción bancaria registrada y comprobante.',
+        'sin_distribuir' => 'Dinero recibido en el banco que todavía no se asignó a recaudos (histórico, guías sin pedido u otros).',
+        'diferencias' => 'Diferencias abiertas (sin aprobar) y diferencias de cobros aprobados aún sin justificar.',
+        'intervencion' => ':propuestas propuestas por aprobar y :incidencias pedidos con incidencia (sin entrega, sin acreditación, vínculo dudoso, cobro parcial, devolución).',
+        'sin_pedido' => 'Guías acreditadas por 99 que no existen en ByLopez (históricas o de otro remitente). Se vinculan solo manualmente, con evidencia.',
     ],
 
     'saldos' => [
@@ -61,6 +75,7 @@ return [
         'desde' => 'Desde', 'hasta' => 'Hasta', 'estado' => 'Estado', 'corte' => 'Corte', 'solo_diferencia' => 'Solo con diferencia',
         'concepto' => 'Concepto', 'todos' => 'Todos', 'filtrar' => 'Filtrar', 'limpiar' => 'Limpiar',
         'pendiente' => 'Por aprobar', 'aprobada' => 'Aprobadas', 'descartada' => 'Descartadas', 'diferencias' => 'Con diferencias', 'acreditado' => 'Acreditadas con pedido', 'con_pedido' => 'Con pedido',
+        'intervencion' => 'Requieren intervención', 'por_justificar' => 'Diferencia por justificar', 'con_saldo' => 'Cliente con saldo', 'por_acreditar' => 'Entregado sin acreditar',
     ],
 
     'col' => [
@@ -70,6 +85,7 @@ return [
         'consecutivo' => 'Corte', 'periodo' => 'Período', 'saldo_inicial' => 'Saldo inicial', 'saldo_final' => 'Saldo final calculado', 'reportado' => 'Disponible informado',
         'acreditaciones' => 'Acreditaciones', 'descuentos' => 'Devoluciones y descuentos', 'retiros' => 'Retiros', 'reintegros' => 'Reintegros', 'otros' => 'Otros', 'movimientos' => 'Movimientos',
         'cuenta' => 'Cuenta destino', 'transportadora' => 'Transportadora efectiva', 'flete' => 'Flete cobrado al cliente', 'esperado' => 'Recaudo esperado', 'exigible' => 'Saldo exigible',
+        'comision' => 'Comisión del retiro', 'entregado' => 'entregado :f',
     ],
 
     'clasificaciones' => [
@@ -97,6 +113,7 @@ return [
     'retiro_estado' => [
         'pagado' => 'Pagado por 99', 'parcial' => 'Pagado parcial', 'pendiente' => 'En proceso', 'rechazado' => 'Rechazado', 'desconocido' => 'Estado desconocido',
         'sin_recepcion' => 'Sin recepción bancaria', 'recibido' => 'Recibido en banco', 'recibido_con_diferencia' => 'Recibido con diferencia',
+        'reintegrado' => 'Reintegrado',
     ],
 
     'corte_estado' => [
@@ -113,6 +130,7 @@ return [
         'ver_comprobante' => 'Ver comprobante', 'registrar_recepcion' => 'Registrar recepción bancaria', 'reversar_recepcion' => 'Reversar recepción',
         'distribuir' => 'Distribuir en recaudos', 'sugerir_fifo' => 'Sugerir (FIFO)', 'nuevo_corte' => 'Nuevo corte', 'recalcular' => 'Recalcular / guardar',
         'reclasificar' => 'Reclasificar todo', 'guardar_tolerancia' => 'Guardar tolerancia', 'anterior' => 'Anterior', 'siguiente' => 'Siguiente', 'ver' => 'Ver',
+        'justificar' => 'Justificar diferencia', 'reversar' => 'Reversar', 'reversar_distribucion' => 'Reversar distribución',
     ],
 
     'detalle' => [
@@ -122,6 +140,7 @@ return [
         'motivo_aprobar' => 'Motivo de la aprobación (obligatorio si hay diferencia)', 'motivo_descartar' => 'Motivo del descarte', 'motivo_reabrir' => 'Motivo para reabrir',
         'no_aprobable' => 'No se puede aprobar: :motivo', 'pago' => 'Cobro registrado (pago #:id)', 'revisado' => 'Revisado por administrador #:id el :fecha', 'sin_pedido' => 'Sin pedido en ByLopez',
         'diferencia_nota' => 'La diferencia no se ajusta ni se convierte en costo: queda registrada para revisión (flete, costo de 99, seguro, redondeo).',
+        'intermediario' => 'responsable del recaudo: 99 Envíos', 'diferencia_despues' => 'Diferencia entre lo acreditado y lo aplicado: :v. Se podrá justificar después de aprobar; si no se justifica, queda pendiente del intermediario.',
     ],
 
     'lote' => [
@@ -139,6 +158,12 @@ return [
         'distribucion' => 'Distribución en recaudos en custodia', 'disponible' => 'Disponible para distribuir: :v', 'importe' => 'Importe a distribuir', 'sin_recaudos' => 'No hay recaudos en custodia de 99.',
         'historial' => 'Historial', 'no_pagado' => '99 no reporta este retiro como pagado: no se registra recepción.', 'nunca_ejecuta' => 'El aplicativo no solicita ni ejecuta retiros: solo registra los existentes y su recepción.',
         'verbal' => 'Un retiro confirmado solo verbalmente no se registra como recibido: hace falta el comprobante.',
+        'reintegrado_con_recepcion' => '99 ya no reporta este retiro como pagado (rechazado o reintegrado), pero tiene recepción registrada. Reverse sus distribuciones y la recepción si el dinero no llegó.',
+        'partidas_n' => ':n partidas', 'reversada' => 'Reversada el :fecha: :motivo', 'reversar_ayuda' => 'Deshace la distribución con registros de reverso (no borra nada): las guías vuelven a custodia de 99 y el importe vuelve a «sin distribuir» en el retiro.',
+        'reversar_confirmar' => '¿Reversar la distribución de :v? Las guías vuelven a custodia de 99.', 'motivo_reverso_dist' => 'Motivo del reverso de la distribución',
+        'incluir_comision' => 'Incluir la comisión del retiro (:v) como descuento de 99: compensa recaudos sin inventar efectivo.',
+        'diferencias_auto' => 'Las diferencias justificadas de las guías elegidas entran solas con su recaudo.',
+        'filtro' => ['todos' => 'Todos', 'sin_recepcion' => 'Pagados sin recepción', 'recibido' => 'Recibidos', 'sin_distribuir' => 'Con dinero sin distribuir', 'pendiente' => 'En proceso', 'rechazado' => 'Rechazados / reintegrados', 'custodia' => 'Partidas en custodia'],
     ],
 
     'corte' => [
@@ -170,8 +195,47 @@ return [
         'estado' => 'Estado del corte actualizado.',
         'tolerancia' => 'Tolerancia actualizada. Las propuestas se reclasificaron.',
         'reclasificado' => ':n guías reclasificadas.',
+        'distribucion_reversada' => 'Distribución reversada. Sin distribuir en el retiro: :resto.', 'justificada' => 'Diferencia justificada. Ya no queda como dinero pendiente de 99.', 'justificacion_reversada' => 'Justificación reversada: la diferencia vuelve a quedar pendiente del intermediario.',
+        'vinculada' => 'Guía vinculada manualmente. Nueva clasificación: :c.', 'desvinculada' => 'Vínculo manual retirado.',
     ],
     'error_inesperado' => 'No se pudo completar la operación. Referencia: :ref',
+
+    'desglose' => [
+        'titulo' => 'Cómo se compone el dinero',
+        'a' => 'Valor comercial del pedido', 'b' => 'Saldo pendiente del cliente (hoy)', 'c' => 'Recaudado al cliente por 99', 'd' => 'Flete cobrado al cliente (C − recaudo esperado)',
+        'e' => 'Descuentos de 99 (C − F)', 'e_servicio' => 'servicio reportado :v', 'f' => 'Neto acreditado en 99', 'aplicado' => 'Aplicado al pedido (cobro aprobado o propuesto)',
+        'g' => 'Diferencia económica (F − aplicado)', 'g_justificada' => 'justificada :v', 'h' => 'Recibido en banco (atribuido a esta guía)', 'i' => 'Distribuido desde retiros',
+        'i_compensado' => 'incluye compensado :v', 'custodia' => 'Sigue en custodia de 99',
+        'hipotesis' => 'Posible explicación (no demostrada): flete cobrado al cliente :d − servicio de 99 :e = :r. No se clasifica sola: justifíquela con evidencia o déjela abierta.',
+    ],
+    'dif' => [
+        'titulo' => 'Diferencia sin justificar: :v', 'por_justificar' => 'Diferencia por justificar :v',
+        'explica_negativa' => '99 acreditó menos de lo que el cliente pagó. Si la justifica (costo de 99, flete…), queda como descuento de 99 en la cuenta y el recaudo se concilia con lo que realmente llegue al banco. Si no, queda pendiente del intermediario.',
+        'explica_positiva' => '99 acreditó más de lo aplicado al pedido. Si la justifica (excedente del cliente, flete a favor…), queda como valor que 99 debe y se distribuye con el retiro. Nunca se suma al pedido.',
+        'categoria' => 'Categoría', 'motivo' => 'Motivo', 'evidencia' => 'Evidencia', 'evidencia_ph' => 'Ej.: extracto 99 fila 9; captura del detalle de la guía',
+        'confirmar' => '¿Justificar la diferencia de :v?', 'sin_justificar' => 'Sin justificar, la diferencia sigue visible en «Diferencias» y en la cuenta de 99. Nada se ajusta automáticamente.',
+        'historial' => 'Justificaciones', 'reversada' => 'Reversada el :fecha: :motivo', 'motivo_reverso' => 'Motivo del reverso',
+    ],
+    'dif_categoria' => [
+        'costo_recaudo_99' => 'Costo de recaudo / comisión de 99', 'flete_descontado_99' => 'Flete o servicio descontado por 99', 'retencion_impuesto' => 'Retención o impuesto',
+        'redondeo' => 'Redondeo', 'excedente_cliente' => 'Excedente pagado por el cliente', 'flete_a_favor' => 'Flete a favor de ByLopez', 'otro' => 'Otro (explíquelo en el motivo)',
+    ],
+    'vinculo' => [
+        'titulo' => 'Vincular manualmente con una guía de ByLopez', 'quitar' => 'Quitar vínculo manual', 'manual' => 'Vínculo manual',
+        'ayuda' => 'Solo con evidencia (soporte de 99, rótulo, conversación). Nunca por teléfono, nombre o valor. Queda en el historial y se puede quitar mientras el cobro no esté aprobado.',
+        'guia' => 'Guía de ByLopez (número o id)', 'guia_ph' => 'Número completo de la guía o id interno', 'evidencia' => 'Evidencia', 'motivo' => 'Motivo',
+        'vincular' => 'Vinculada a', 'desvincular' => 'Vínculo retirado de',
+    ],
+    'partida' => [
+        'titulo' => 'Partidas en custodia de 99', 'ayuda' => 'Lo que 99 tiene de ByLopez hoy, partida por partida. Las diferencias justificadas restan.', 'total' => 'Saldo vivo: :v',
+        'recaudo' => 'Recaudo', 'resto' => 'Resto de distribución parcial', 'reverso' => 'Reabierto por reverso', 'diferencia' => 'Diferencia justificada', 'comision_retiro' => 'Comisión de retiro', 'ajuste' => 'Ajuste',
+        'diferencia_ayuda' => 'entra sola con el recaudo de su guía', 'comision_retiro_ayuda' => 'se incluye con la casilla de comisión',
+    ],
+    'traza' => [
+        'titulo' => 'Trazabilidad', 'pedido' => 'Pedido', 'mov99' => 'Acreditación en el extracto de 99', 'carga' => 'cargue #:id', 'carga_tecnica' => 'carga técnica (fuera del motor de Cargues)',
+        'cobro' => 'Cobro aprobado en Cartera', 'movimiento' => 'Movimiento de custodia #:id', 'retiro' => 'retiro #:id', 'efectivo' => 'efectivo', 'compensado' => 'compensado', 'reverso' => 'reverso',
+        'banco' => 'Banco (retiro #:id)', 'corte' => 'Corte',
+    ],
 
     'morosos' => [
         'titulo' => 'Cobro por 99 Envíos',

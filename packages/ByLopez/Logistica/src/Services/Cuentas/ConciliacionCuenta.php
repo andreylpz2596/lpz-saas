@@ -33,6 +33,9 @@ use Illuminate\Support\Facades\DB;
 class ConciliacionCuenta
 {
     /** @var list<string> conceptos que se concilian directamente */
+    /** Apertura viva de una liquidación: su diferencia (`diferencia`) o el reverso N de su distribución (`reverso:N`, conciliación 99). */
+    public const PATRON_APERTURA = '/^liquidacion:(\d+):(?:diferencia|reverso:\d+):apertura$/';
+
     private const CONCEPTOS_HOJA = ['recaudo', 'servicio', 'costo_devolucion', 'ajuste'];
 
     /**
@@ -208,7 +211,7 @@ class ConciliacionCuenta
     private function expandir(array $m, bool $bloquear, array $vistas): array
     {
         if ($m['concepto'] === Concepto::DIFERENCIA_LIQUIDACION->value
-            && preg_match('/^liquidacion:(\d+):diferencia:apertura$/', (string) $m['idempotency_key'], $x)
+            && preg_match(self::PATRON_APERTURA, (string) $m['idempotency_key'], $x)
             && ! isset($vistas[(int) $x[1]])) {
             $origen = (int) $x[1];
 
@@ -225,8 +228,14 @@ class ConciliacionCuenta
 
                 $signado = array_sum(array_map(fn ($h) => $h['signo'] * $h['restante'], $hojas));
 
-                // Solo se expande si lo pendiente de la liquidacion de origen cuadra con la apertura (si no, es su propia hoja).
-                if ($hojas !== [] && $signado === (int) round((float) $m['importe'] * 100)) {
+                // Conciliación 99 (doc 21 §10): una liquidación puede tener VARIAS aperturas vivas (su diferencia y los reversos de su
+                // distribución). Lo pendiente de sus hojas se compara con esta apertura MÁS las otras aperturas abiertas del mismo origen.
+                $otras = (int) round((float) DB::table('bylopez_lg_cuenta_movimientos')->where('concepto', Concepto::DIFERENCIA_LIQUIDACION->value)
+                    ->where('estado', 'abierto')->where('id', '<>', (int) $m['id'])->where('idempotency_key', 'like', 'liquidacion:'.$origen.':%:apertura')
+                    ->sum('importe') * 100);
+
+                // Solo se expande si lo pendiente de la liquidacion de origen cuadra con la(s) apertura(s) (si no, es su propia hoja).
+                if ($hojas !== [] && $signado === (int) round((float) $m['importe'] * 100) + $otras) {
                     return array_values($hojas);
                 }
             }
@@ -244,7 +253,7 @@ class ConciliacionCuenta
             return [];
         }
 
-        if ($m['concepto'] === Concepto::DIFERENCIA_LIQUIDACION->value && ! str_ends_with((string) $m['idempotency_key'], ':diferencia:apertura')) {
+        if ($m['concepto'] === Concepto::DIFERENCIA_LIQUIDACION->value && ! preg_match(self::PATRON_APERTURA, (string) $m['idempotency_key'])) {
             return [];
         }
 

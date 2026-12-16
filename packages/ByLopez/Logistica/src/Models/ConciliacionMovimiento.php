@@ -18,6 +18,9 @@ class ConciliacionMovimiento extends Model
 
     public const ORIGEN_MANUAL = 'manual';
 
+    /** Conciliación 99 (doc 21 §10): fila NEGATIVA que deshace exactamente una conciliación anterior al reversar una distribución. */
+    public const ORIGEN_REVERSO = 'reverso';
+
     protected $table = 'bylopez_lg_conciliaciones_movimiento';
 
     protected $fillable = ['liquidacion_id', 'movimiento_id', 'efectivo', 'compensado', 'origen', 'motivo', 'actor_admin_id'];

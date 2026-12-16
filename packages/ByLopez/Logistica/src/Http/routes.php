@@ -138,6 +138,11 @@ Route::group(['middleware' => ['admin', NoCacheMiddleware::class], 'prefix' => c
         Route::post('retiros/{retiro}/recepcion', [Conciliacion99Controller::class, 'recepcion'])->whereNumber('retiro')->name('admin.logistica.conciliacion99.recepcion');
         Route::post('retiros/{retiro}/reverso', [Conciliacion99Controller::class, 'reverso'])->whereNumber('retiro')->name('admin.logistica.conciliacion99.reverso');
         Route::post('retiros/{retiro}/distribuir', [Conciliacion99Controller::class, 'distribuir'])->whereNumber('retiro')->name('admin.logistica.conciliacion99.distribuir');
+        Route::post('retiros/{retiro}/distribuciones/{distribucion}/reversar', [Conciliacion99Controller::class, 'reversarDistribucion'])->whereNumber(['retiro', 'distribucion'])->name('admin.logistica.conciliacion99.distribucion.reversar');
+        Route::post('propuestas/{cartera}/justificar', [Conciliacion99Controller::class, 'justificar'])->whereNumber('cartera')->name('admin.logistica.conciliacion99.justificar');
+        Route::post('propuestas/{cartera}/justificaciones/{diferencia}/reversar', [Conciliacion99Controller::class, 'reversarJustificacion'])->whereNumber(['cartera', 'diferencia'])->name('admin.logistica.conciliacion99.justificacion.reversar');
+        Route::post('propuestas/{cartera}/vincular', [Conciliacion99Controller::class, 'vincular'])->whereNumber('cartera')->name('admin.logistica.conciliacion99.vincular');
+        Route::post('propuestas/{cartera}/desvincular', [Conciliacion99Controller::class, 'desvincular'])->whereNumber('cartera')->name('admin.logistica.conciliacion99.desvincular');
         Route::post('cortes', [Conciliacion99Controller::class, 'crearCorte'])->name('admin.logistica.conciliacion99.cortes.crear');
         Route::post('cortes/{corte}/recalcular', [Conciliacion99Controller::class, 'recalcularCorte'])->whereNumber('corte')->name('admin.logistica.conciliacion99.cortes.recalcular');
         Route::post('cortes/{corte}/estado', [Conciliacion99Controller::class, 'estadoCorte'])->whereNumber('corte')->name('admin.logistica.conciliacion99.cortes.estado');

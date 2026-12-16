@@ -16,12 +16,6 @@
         'acreditacion_ambigua' => 'rojo', 'guia_ambigua' => 'rojo', 'origen_distinto' => 'rojo', 'sin_entrega' => 'amarillo', 'sin_acreditacion' => 'amarillo',
         'sin_pedido' => 'gris', 'fuera_de_cartera' => 'gris', 'devolucion_reportada' => 'lila', 'no_pagado' => 'gris', 'sin_clasificar' => 'gris',
     ];
-    $kpiDestino = [
-        'entregado_sin_acreditar' => ['tab' => 'diferencias', 'estado' => 'sin_acreditacion'], 'acreditado_99' => ['tab' => 'guias', 'estado' => 'acreditado'],
-        'por_conciliar' => ['tab' => 'guias', 'estado' => 'pendiente'], 'en_custodia' => ['tab' => 'retiros'], 'disponible' => ['tab' => 'cortes'],
-        'retiros_en_proceso' => ['tab' => 'retiros'], 'recibido_banco' => ['tab' => 'retiros'], 'diferencias' => ['tab' => 'diferencias', 'estado' => 'diferencias'],
-        'sin_pedido' => ['tab' => 'diferencias', 'estado' => 'sin_pedido'], 'devoluciones' => ['tab' => 'diferencias', 'estado' => 'devolucion_reportada'],
-    ];
 @endphp
 
 <x-admin::layouts>
@@ -62,11 +56,12 @@
                 <p class="lg-nota-fina mt-3">{{ $t('etapas') }}</p>
                 <div class="c99-kpis mt-2">
                     @foreach ($indicadores as $clave => $k)
-                        <a href="{{ $url($kpiDestino[$clave] ?? ['tab' => 'resumen']) }}" class="lg-panel c99-kpi {{ in_array($clave, ['diferencias', 'entregado_sin_acreditar'], true) && $k['n'] > 0 ? 'c99-kpi--alerta' : '' }}" data-kpi="{{ $clave }}" title="{{ $k['ayuda'] }}">
+                        <a href="{{ $url($k['enlace'] ?? ['tab' => 'resumen']) }}" class="lg-panel c99-kpi {{ in_array($clave, ['diferencias', 'intervencion', 'sin_distribuir'], true) && $k['n'] > 0 ? 'c99-kpi--alerta' : '' }}" data-kpi="{{ $clave }}" title="{{ $k['ayuda'] }}">
                             <span class="lg-kpi-label">{{ $t('kpi.'.$clave) }}</span>
+                            <span class="lg-kpi-pregunta">{{ $t('kpi_pregunta.'.$clave) }}</span>
                             <span class="c99-kpi-valor">{{ $k['valor'] === null ? ($clave === 'disponible' ? $t('saldos.sin_dato') : $k['n']) : Moneda::formatear($k['valor']) }}</span>
                             @if ($k['valor'] !== null && $clave !== 'disponible')
-                                <span class="lg-sub">{{ $k['n'] }} {{ $t('kpi.guias') }}</span>
+                                <span class="lg-sub">{{ $k['n'] }} {{ trans_choice('logistica::conciliacion99.kpi_unidad.'.$clave, $k['n']) }}</span>
                             @endif
                             <span class="c99-kpi-ayuda">{{ $k['ayuda'] }}</span>
                         </a>

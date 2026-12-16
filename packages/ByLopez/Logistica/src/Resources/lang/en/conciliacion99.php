@@ -21,30 +21,44 @@ return [
     ],
 
     'kpi' => [
-        'entregado_sin_acreditar' => 'Delivered, not credited',
-        'acreditado_99' => 'Credited by 99',
-        'por_conciliar' => 'To approve',
+        'deuda_nacional' => 'Customers owe me (99)',
+        'por_acreditar' => 'Pending credit in 99',
         'en_custodia' => 'In 99 custody',
-        'disponible' => 'Reported available',
+        'disponible' => 'I can withdraw (per 99)',
         'retiros_en_proceso' => 'Withdrawals in progress',
         'recibido_banco' => 'Received in bank',
-        'diferencias' => 'With difference',
+        'sin_distribuir' => 'Pending distribution',
+        'diferencias' => 'Money with differences',
+        'intervencion' => 'Need my action',
         'sin_pedido' => 'Waybills without order',
-        'devoluciones' => 'Returns not received',
         'guias' => 'waybills',
     ],
 
+    'kpi_pregunta' => [
+        'deuda_nacional' => 'How much do national customers owe me?',
+        'por_acreditar' => 'How much has 99 yet to credit?',
+        'en_custodia' => 'How much does 99 hold in custody?',
+        'disponible' => 'How much can I withdraw per the platform?',
+        'retiros_en_proceso' => 'How much is being withdrawn?',
+        'recibido_banco' => 'How much did I receive in the bank?',
+        'sin_distribuir' => 'How much is left to distribute?',
+        'diferencias' => 'How much money has differences?',
+        'intervencion' => 'Which orders need my action?',
+        'sin_pedido' => 'What did 99 credit without a ByLopez order?',
+    ],
+
+    'kpi_unidad' => ['deuda_nacional' => 'order|orders', 'por_acreditar' => 'waybill|waybills', 'en_custodia' => 'item|items', 'disponible' => '', 'retiros_en_proceso' => 'withdrawal|withdrawals', 'recibido_banco' => 'withdrawal|withdrawals', 'sin_distribuir' => 'withdrawal|withdrawals', 'diferencias' => 'waybill|waybills', 'intervencion' => 'case|cases', 'sin_pedido' => 'waybill|waybills'],
     'kpi_ayuda' => [
-        'entregado_sin_acreditar' => '99 waybills delivered in ByLopez without credit or recorded collection (expected collection).',
-        'acreditado_99' => 'What 99 credited on its platform for ByLopez order waybills (not money in the bank).',
-        'por_conciliar' => 'Collection proposals pending administrator approval.',
-        'en_custodia' => 'Customer collections already recorded that 99 has not yet handed to ByLopez (pending receipt).',
+        'deuda_nacional' => 'Real Receivables balance of orders with a 99 waybill (what the customer still owes). An approved collection no longer counts here.',
+        'por_acreditar' => '99 waybills delivered in ByLopez, with collection, without verified credit in the statement or recorded collection.',
+        'en_custodia' => 'Live balance of the 99ENVIOS account: approved customer collections (and their justified differences) that 99 has not yet handed to ByLopez.',
         'disponible' => 'Available REPORTED by 99 in the latest cut-off (:corte). Balance rebuilt from the loaded statement: :extracto (no opening balance: not directly comparable).',
         'retiros_en_proceso' => 'Withdrawals requested in 99 not yet paid.',
-        'recibido_banco' => 'Withdrawals with recorded bank receipt and proof. Not distributed: :resto.',
-        'diferencias' => 'Waybills with economic difference, insufficient collection or doubtful link: individual review required.',
-        'sin_pedido' => 'Waybills credited by 99 that do not exist in ByLopez (historical or another sender). Not assigned to orders.',
-        'devoluciones' => 'Returns reported by 99 without confirmed receipt in the warehouse.',
+        'recibido_banco' => 'Withdrawals with recorded bank receipt and proof.',
+        'sin_distribuir' => 'Money received in the bank not yet assigned to collections (historical, waybills without order or other).',
+        'diferencias' => 'Open differences (not approved) and differences of approved collections not yet justified.',
+        'intervencion' => ':propuestas proposals to approve and :incidencias orders with an incident (no delivery, no credit, doubtful link, partial collection, return).',
+        'sin_pedido' => 'Waybills credited by 99 that do not exist in ByLopez (historical or another sender). Linked only manually, with evidence.',
     ],
 
     'saldos' => [
@@ -61,6 +75,7 @@ return [
         'desde' => 'From', 'hasta' => 'To', 'estado' => 'Status', 'corte' => 'Cut-off', 'solo_diferencia' => 'Only with difference',
         'concepto' => 'Concept', 'todos' => 'All', 'filtrar' => 'Filter', 'limpiar' => 'Clear',
         'pendiente' => 'To approve', 'aprobada' => 'Approved', 'descartada' => 'Discarded', 'diferencias' => 'With differences', 'acreditado' => 'Credited with order', 'con_pedido' => 'With order',
+        'intervencion' => 'Need action', 'por_justificar' => 'Difference to justify', 'con_saldo' => 'Customer with balance', 'por_acreditar' => 'Delivered, not credited',
     ],
 
     'col' => [
@@ -70,6 +85,7 @@ return [
         'consecutivo' => 'Cut-off', 'periodo' => 'Period', 'saldo_inicial' => 'Opening balance', 'saldo_final' => 'Calculated closing balance', 'reportado' => 'Reported available',
         'acreditaciones' => 'Credits', 'descuentos' => 'Returns and deductions', 'retiros' => 'Withdrawals', 'reintegros' => 'Refunds', 'otros' => 'Other', 'movimientos' => 'Movements',
         'cuenta' => 'Destination account', 'transportadora' => 'Effective carrier', 'flete' => 'Freight charged to customer', 'esperado' => 'Expected collection', 'exigible' => 'Collectible balance',
+        'comision' => 'Withdrawal fee', 'entregado' => 'delivered :f',
     ],
 
     'clasificaciones' => [
@@ -97,6 +113,7 @@ return [
     'retiro_estado' => [
         'pagado' => 'Paid by 99', 'parcial' => 'Partially paid', 'pendiente' => 'In progress', 'rechazado' => 'Rejected', 'desconocido' => 'Unknown status',
         'sin_recepcion' => 'No bank receipt', 'recibido' => 'Received in bank', 'recibido_con_diferencia' => 'Received with difference',
+        'reintegrado' => 'Refunded',
     ],
 
     'corte_estado' => [
@@ -113,6 +130,7 @@ return [
         'ver_comprobante' => 'View receipt', 'registrar_recepcion' => 'Record bank receipt', 'reversar_recepcion' => 'Reverse receipt',
         'distribuir' => 'Distribute to collections', 'sugerir_fifo' => 'Suggest (FIFO)', 'nuevo_corte' => 'New cut-off', 'recalcular' => 'Recalculate / save',
         'reclasificar' => 'Reclassify all', 'guardar_tolerancia' => 'Save tolerance', 'anterior' => 'Previous', 'siguiente' => 'Next', 'ver' => 'View',
+        'justificar' => 'Justify difference', 'reversar' => 'Reverse', 'reversar_distribucion' => 'Reverse distribution',
     ],
 
     'detalle' => [
@@ -122,6 +140,7 @@ return [
         'motivo_aprobar' => 'Approval reason (required when there is a difference)', 'motivo_descartar' => 'Discard reason', 'motivo_reabrir' => 'Reason to reopen',
         'no_aprobable' => 'Cannot be approved: :motivo', 'pago' => 'Collection recorded (payment #:id)', 'revisado' => 'Reviewed by administrator #:id on :fecha', 'sin_pedido' => 'No order in ByLopez',
         'diferencia_nota' => 'The difference is not adjusted or turned into a cost: it stays recorded for review (freight, 99 cost, insurance, rounding).',
+        'intermediario' => 'collection responsible: 99 Envíos', 'diferencia_despues' => 'Difference between credited and applied: :v. It can be justified after approval; if not justified, it stays pending from the intermediary.',
     ],
 
     'lote' => [
@@ -139,6 +158,12 @@ return [
         'distribucion' => 'Distribution to collections in custody', 'disponible' => 'Available to distribute: :v', 'importe' => 'Amount to distribute', 'sin_recaudos' => 'There are no collections in 99 custody.',
         'historial' => 'History', 'no_pagado' => '99 does not report this withdrawal as paid: no receipt is recorded.', 'nunca_ejecuta' => 'The application never requests or executes withdrawals: it only records existing ones and their receipt.',
         'verbal' => 'A withdrawal confirmed only verbally is not recorded as received: the proof is required.',
+        'reintegrado_con_recepcion' => '99 no longer reports this withdrawal as paid (rejected or refunded), but it has a recorded receipt. Reverse its distributions and the receipt if the money did not arrive.',
+        'partidas_n' => ':n items', 'reversada' => 'Reversed on :fecha: :motivo', 'reversar_ayuda' => 'Undoes the distribution with reversal records (nothing is deleted): the waybills go back to 99 custody and the amount returns to «not distributed» in the withdrawal.',
+        'reversar_confirmar' => 'Reverse the distribution of :v? The waybills go back to 99 custody.', 'motivo_reverso_dist' => 'Reason for reversing the distribution',
+        'incluir_comision' => 'Include the withdrawal fee (:v) as a 99 deduction: it offsets collections without inventing cash.',
+        'diferencias_auto' => 'Justified differences of the chosen waybills are included with their collection.',
+        'filtro' => ['todos' => 'All', 'sin_recepcion' => 'Paid without receipt', 'recibido' => 'Received', 'sin_distribuir' => 'With undistributed money', 'pendiente' => 'In progress', 'rechazado' => 'Rejected / refunded', 'custodia' => 'Items in custody'],
     ],
 
     'corte' => [
@@ -170,8 +195,47 @@ return [
         'estado' => 'Cut-off status updated.',
         'tolerancia' => 'Tolerance updated. Proposals were reclassified.',
         'reclasificado' => ':n waybills reclassified.',
+        'distribucion_reversada' => 'Distribution reversed. Not distributed in the withdrawal: :resto.', 'justificada' => 'Difference justified. It no longer remains as money pending from 99.', 'justificacion_reversada' => 'Justification reversed: the difference is pending from the intermediary again.',
+        'vinculada' => 'Waybill linked manually. New classification: :c.', 'desvinculada' => 'Manual link removed.',
     ],
     'error_inesperado' => 'The operation could not be completed. Reference: :ref',
+
+    'desglose' => [
+        'titulo' => 'How the money is made up',
+        'a' => 'Order commercial value', 'b' => 'Customer outstanding balance (today)', 'c' => 'Collected from the customer by 99', 'd' => 'Freight charged to the customer (C − expected collection)',
+        'e' => '99 deductions (C − F)', 'e_servicio' => 'reported service :v', 'f' => 'Net credited in 99', 'aplicado' => 'Applied to the order (approved or proposed collection)',
+        'g' => 'Economic difference (F − applied)', 'g_justificada' => 'justified :v', 'h' => 'Received in bank (attributed to this waybill)', 'i' => 'Distributed from withdrawals',
+        'i_compensado' => 'includes offset :v', 'custodia' => 'Still in 99 custody',
+        'hipotesis' => 'Possible explanation (not proven): freight charged to customer :d − 99 service :e = :r. It is not classified automatically: justify it with evidence or leave it open.',
+    ],
+    'dif' => [
+        'titulo' => 'Unjustified difference: :v', 'por_justificar' => 'Difference to justify :v',
+        'explica_negativa' => '99 credited less than the customer paid. If you justify it (99 cost, freight…), it is recorded as a 99 deduction in the account and the collection is reconciled with what actually reaches the bank. Otherwise it stays pending from the intermediary.',
+        'explica_positiva' => '99 credited more than what was applied to the order. If you justify it (customer surplus, freight in favor…), it is recorded as an amount 99 owes and is distributed with the withdrawal. It is never added to the order.',
+        'categoria' => 'Category', 'motivo' => 'Reason', 'evidencia' => 'Evidence', 'evidencia_ph' => 'E.g.: 99 statement row 9; waybill detail screenshot',
+        'confirmar' => 'Justify the difference of :v?', 'sin_justificar' => 'If not justified, the difference stays visible in «Differences» and in the 99 account. Nothing is adjusted automatically.',
+        'historial' => 'Justifications', 'reversada' => 'Reversed on :fecha: :motivo', 'motivo_reverso' => 'Reversal reason',
+    ],
+    'dif_categoria' => [
+        'costo_recaudo_99' => '99 collection cost / fee', 'flete_descontado_99' => 'Freight or service deducted by 99', 'retencion_impuesto' => 'Withholding or tax',
+        'redondeo' => 'Rounding', 'excedente_cliente' => 'Surplus paid by the customer', 'flete_a_favor' => 'Freight in favor of ByLopez', 'otro' => 'Other (explain in the reason)',
+    ],
+    'vinculo' => [
+        'titulo' => 'Link manually with a ByLopez waybill', 'quitar' => 'Remove manual link', 'manual' => 'Manual link',
+        'ayuda' => 'Only with evidence (99 support, label, conversation). Never by phone, name or amount. It stays in the history and can be removed while the collection is not approved.',
+        'guia' => 'ByLopez waybill (number or id)', 'guia_ph' => 'Full waybill number or internal id', 'evidencia' => 'Evidence', 'motivo' => 'Reason',
+        'vincular' => 'Linked to', 'desvincular' => 'Link removed from',
+    ],
+    'partida' => [
+        'titulo' => 'Items in 99 custody', 'ayuda' => 'What 99 holds for ByLopez today, item by item. Justified differences subtract.', 'total' => 'Live balance: :v',
+        'recaudo' => 'Collection', 'resto' => 'Remainder of a partial distribution', 'reverso' => 'Reopened by reversal', 'diferencia' => 'Justified difference', 'comision_retiro' => 'Withdrawal fee', 'ajuste' => 'Adjustment',
+        'diferencia_ayuda' => 'included automatically with its waybill collection', 'comision_retiro_ayuda' => 'included with the fee checkbox',
+    ],
+    'traza' => [
+        'titulo' => 'Traceability', 'pedido' => 'Order', 'mov99' => 'Credit in the 99 statement', 'carga' => 'import #:id', 'carga_tecnica' => 'technical load (outside the Imports engine)',
+        'cobro' => 'Collection approved in Receivables', 'movimiento' => 'Custody movement #:id', 'retiro' => 'withdrawal #:id', 'efectivo' => 'cash', 'compensado' => 'offset', 'reverso' => 'reversal',
+        'banco' => 'Bank (withdrawal #:id)', 'corte' => 'Cut-off',
+    ],
 
     'morosos' => [
         'titulo' => 'Collection by 99 Envíos',

@@ -191,7 +191,7 @@ class Propuestas99Service
             return 'Descartada por un administrador.';
         }
 
-        if (! in_array($r['clasificacion'], ['conciliable', 'conciliable_con_diferencia'], true)) {
+        if (! Clasificador99::aprobable($r)) {
             return (string) $r['motivo'];
         }
 
