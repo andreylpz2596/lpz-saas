@@ -384,6 +384,24 @@
                                 {{-- Acciones segun estado y permisos (el servidor las vuelve a validar). --}}
                                 <div v-if="accion" class="pv-sec" data-pv="panel-accion">
                                     <h4>@{{ textos.acc[accion] }}</h4>
+                                    <template v-if="accion === 'recibir'">
+                                        <p class="lg-sub mb-2">@{{ textos.p2.recibir_nota }}</p>
+                                        <div v-for="l in detalle.lineas" :key="l.id" class="pv-fila">
+                                            <div class="pv-cuerpo">
+                                                <p class="pv-nombre">@{{ l.sku }} · @{{ l.cantidad }} u.</p>
+                                                <div class="pv-dos mt-2">
+                                                    <div><label class="lg-caption">@{{ textos.p2.defectuosa }}</label>
+                                                        <div class="pv-paso"><button type="button" @click="cambiarDanadas(l, -1)" :disabled="(danadas[l.id] || {}).n <= 0">−</button><input type="number" readonly :value="(danadas[l.id] || {}).n || 0"><button type="button" @click="cambiarDanadas(l, 1)" :disabled="(danadas[l.id] || {}).n >= l.cantidad">+</button></div>
+                                                    </div>
+                                                    <div v-if="((danadas[l.id] || {}).n || 0) > 0">
+                                                        <label class="lg-caption">@{{ textos.p2.motivo_defecto }}</label>
+                                                        <select class="lg-input" style="min-height: 44px" v-model="danadas[l.id].motivo"><option value="">—</option><option v-for="d in defectos" :key="d.codigo" :value="d.codigo">@{{ d.nombre }}</option></select>
+                                                    </div>
+                                                </div>
+                                                <p class="pv-meta mt-1">@{{ textos.p2.apta }}: @{{ l.cantidad - ((danadas[l.id] || {}).n || 0) }} · @{{ textos.p2.defectuosa }}: @{{ (danadas[l.id] || {}).n || 0 }}</p>
+                                            </div>
+                                        </div>
+                                    </template>
                                     <textarea v-if="accion !== 'recibir' && accion !== 'completar'" class="pv-area" v-model="motivoAccion" maxlength="500" :placeholder="textos.acc.motivo" data-pv="motivo-accion"></textarea>
                                     <template v-if="accion === 'completar'">
                                         <div v-if="detalle.financiero && detalle.financiero.pedidos" class="lg-sub mb-2">@{{ textos.p4.cambio_requiere_permisos }}</div>
@@ -425,7 +443,7 @@
                     tipo: 'devolucion', categoria: 'devolucion_comercial', canal: 'mostrador', motivo: '',
                     busqueda: '', variantes: [], cargandoVar: false, salidas: {}, salidasInfo: {}, aviso: null, asignado: {}, colorElegido: {}, opcionesLinea: {}, tallasPorColor: {},
                     vista: null, calculando: false, errorPrev: null,
-                    confirmarConteo: false, recibirAhora: true, cobrar: false, medio: '', entregarAhora: true,
+                    confirmarConteo: false, danadas: {}, recibirAhora: true, cobrar: false, medio: '', entregarAhora: true,
                     detalle: null, accion: null, motivoAccion: '', temporizador: null, temporizadorVar: null,
                 };
             },
@@ -683,14 +701,24 @@
                     this.reiniciar(); this.modo = 'ver'; this.$refs.drawer.open();
                     this.$axios.get(this.url(this.urlDetalle, id)).then(r => { this.detalle = r.data.posventa; }).catch(e => { this.error = this.mensaje(e); });
                 },
-                abrirAccion(a) { this.accion = a; this.error = null; this.motivoAccion = ''; this.confirmarConteo = false; },
+                abrirAccion(a) {
+                    this.accion = a; this.error = null; this.motivoAccion = ''; this.confirmarConteo = false; this.danadas = {};
+                    if (a === 'recibir') this.detalle.lineas.forEach(l => { this.danadas[l.id] = { n: 0, motivo: '' }; });
+                },
+                cambiarDanadas(l, d) {
+                    const f = this.danadas[l.id];
+                    f.n = Math.max(0, Math.min(l.cantidad, f.n + d));
+                    if (f.n === 0) f.motivo = '';
+                },
                 ejecutarAccion() {
                     const id = this.detalle.id;
                     const mapa = { aprobar: this.urlAprobar, rechazar: this.urlRechazar, anular: this.urlAnular, fiscal: this.urlFiscal, recibir: this.urlRecibir, completar: this.urlCompletar };
                     let cuerpo = { motivo: this.motivoAccion, nota: this.motivoAccion };
                     if (this.accion === 'recibir') {
                         const lineas = {};
-                        this.detalle.lineas.forEach(l => { lineas[l.id] = { recibidas: l.cantidad, aptas: l.cantidad, novedad: 0 }; });
+                        const sinMotivo = this.detalle.lineas.some(l => this.danadas[l.id].n > 0 && ! this.danadas[l.id].motivo);
+                        if (sinMotivo) { this.error = this.textos.p2.motivo_requerido; return; }
+                        this.detalle.lineas.forEach(l => { const d = this.danadas[l.id]; lineas[l.id] = { recibidas: l.cantidad, aptas: l.cantidad - d.n, novedad: d.n, motivo_codigo: d.n > 0 ? d.motivo : null }; });
                         // La fecha de recepción la pone el servidor (hora de Colombia): toISOString() es UTC y desde las 7:00 p. m. ya es «mañana».
                         cuerpo = { lineas, idempotency_key: this.nuevaClave(), confirmar_conteo: this.confirmarConteo };
                     }
