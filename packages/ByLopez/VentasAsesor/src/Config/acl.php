@@ -538,6 +538,8 @@ return [
             'admin.autoservicio.confirmar',
             'admin.autoservicio.pedidos.data',
             'admin.autoservicio.pedidos.show',
+            'admin.autoservicio.pagos.data',
+            'admin.autoservicio.pagos.comprobante',
         ],
         'sort' => 20,
     ], [

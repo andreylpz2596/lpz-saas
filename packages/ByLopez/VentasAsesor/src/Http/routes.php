@@ -32,6 +32,8 @@ Route::group(['middleware' => ['admin', NoCacheMiddleware::class], 'prefix' => c
         Route::get('pedidos', [AutoservicioController::class, 'pedidosPantalla'])->name('pedidos.index');
         Route::get('pedidos/datos', [AutoservicioController::class, 'pedidosData'])->name('pedidos.data');
         Route::get('pedidos/{pedido}', [AutoservicioController::class, 'pedidoDetalle'])->whereNumber('pedido')->name('pedidos.show');
+        Route::get('pagos/datos', [AutoservicioController::class, 'pagosData'])->name('pagos.data');
+        Route::get('pagos/{pago}/comprobantes/{evento}', [AutoservicioController::class, 'comprobantePago'])->whereNumber(['pago', 'evento'])->name('pagos.comprobante');
         Route::get('bootstrap', [AutoservicioController::class, 'bootstrap'])->name('estado_inicial');
         Route::get('lineas/{clave}/colores', [AutoservicioController::class, 'colores'])->name('lineas.colores');
         Route::get('matrices', [AutoservicioController::class, 'matrices'])->name('matrices');
