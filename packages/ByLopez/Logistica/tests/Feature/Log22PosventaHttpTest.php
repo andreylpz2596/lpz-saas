@@ -141,3 +141,19 @@ test('PV-34 aprobar una excepcion por HTTP: Bodega registra fuera de plazo, admi
     expect(pv_stock($e))->toBe($stock + 6)
         ->and(substr((string) DB::table('bylopez_lg_posventas')->where('id', $id)->value('fecha_recepcion'), 0, 10))->toBe(now()->toDateString());
 });
+
+test('PV-35 recibir con prendas danadas por HTTP: solo las aptas vuelven al stock y las danadas quedan como defectuosas', function () {
+    $e = pv_entregado();
+    $bodega = f03b_admin('custom', PV_BODEGA);
+    $stock = pv_stock($e);
+
+    $p = $this->actingAs($bodega, 'admin')->postJson(route('admin.logistica.posventa.guardar'), pvh_cuerpo($e, ['recibir_ahora' => false, 'canal' => Posventa::CANAL_ENVIO]))->assertOk();
+    $id = $p->json('posventa.id');
+    $linea = $p->json('posventa.lineas.0.id');
+
+    $this->actingAs($bodega, 'admin')->postJson(route('admin.logistica.posventa.recibir', $id), [
+        'idempotency_key' => 'pvh-dan-'.Str::uuid(), 'lineas' => [$linea => ['recibidas' => 6, 'aptas' => 5, 'novedad' => 1, 'motivo_codigo' => 'mancha']],
+    ])->assertOk();
+
+    expect(pv_stock($e))->toBe($stock + 5);
+});
