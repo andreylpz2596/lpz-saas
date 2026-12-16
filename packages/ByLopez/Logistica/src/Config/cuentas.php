@@ -8,4 +8,14 @@
  */
 return [
     'recaudo_desde_cobro_desde' => env('LOGISTICA_RECAUDO_DESDE_COBRO'),
+
+    /*
+     * Conciliación 99 Envíos (Cargues doc 21, D5): `origen_guia` de un INTERMEDIARIO de recaudo => código de su cuenta. Una guía con ese
+     * origen guarda la transportadora EFECTIVA (p. ej. Inter Rapidísimo), pero el dinero cobrado al destinatario lo custodia y liquida el
+     * intermediario: su recaudo C6 va a la cuenta del intermediario y se rige por SU bandera `liquida_cuenta_corriente`, nunca a la
+     * transportadora efectiva (sin doble obligación). Ver CuentaResponsableGuia.
+     */
+    'intermediarios' => [
+        '99envios' => '99ENVIOS',
+    ],
 ];

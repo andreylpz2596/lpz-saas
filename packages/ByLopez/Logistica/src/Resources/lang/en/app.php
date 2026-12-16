@@ -45,6 +45,8 @@ return [
         'cuentas' => 'Carrier accounts',
         'cuentas-liquidar' => 'Close carrier settlements',
         'cuentas-ajustar' => 'Record adjustments in carrier accounts',
+        'conciliacion-99' => 'View the 99 Envíos reconciliation',
+        'conciliacion-99-aprobar' => '99 Envíos reconciliation: approve collections, receipts, distribution and cut-offs (administrator only)',
         'posventa' => 'View after-sale (returns and exchanges)',
         'posventa-registrar' => 'Register and receive returns and exchanges',
         'posventa-aprobar' => 'Approve or reject after-sale exceptions and settle the tax review',

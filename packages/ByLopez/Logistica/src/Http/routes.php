@@ -1,5 +1,6 @@
 <?php
 
+use ByLopez\Logistica\Http\Controllers\Admin\Conciliacion99Controller;
 use ByLopez\Logistica\Http\Controllers\Admin\CuentasTransportadoraController;
 use ByLopez\Logistica\Http\Controllers\Admin\DespachosController;
 use ByLopez\Logistica\Http\Controllers\Admin\EntregasController;
@@ -123,6 +124,24 @@ Route::group(['middleware' => ['admin', NoCacheMiddleware::class], 'prefix' => c
         Route::post('cobro-reportado', [CuentasTransportadoraController::class, 'cobro'])->name('admin.logistica.cuentas.cobro');
         Route::post('ajustes', [CuentasTransportadoraController::class, 'ajustar'])->name('admin.logistica.cuentas.ajustar');
         Route::post('envios/{envio}/revision', [CuentasTransportadoraController::class, 'revision'])->whereNumber('envio')->name('admin.logistica.cuentas.revision');
+    });
+
+    // Conciliación 99 Envíos (Cargues doc 21 §7): página de 6 pestañas + acciones del administrador (los servicios lo revalidan).
+    Route::prefix('cuentas/99envios')->group(function () {
+        Route::get('', [Conciliacion99Controller::class, 'index'])->name('admin.logistica.conciliacion99.index');
+        Route::get('retiros/{retiro}/comprobante', [Conciliacion99Controller::class, 'comprobante'])->whereNumber('retiro')->name('admin.logistica.conciliacion99.comprobante');
+        Route::post('propuestas/lote', [Conciliacion99Controller::class, 'aprobarLote'])->name('admin.logistica.conciliacion99.lote');
+        Route::post('propuestas/{cartera}/aprobar', [Conciliacion99Controller::class, 'aprobar'])->whereNumber('cartera')->name('admin.logistica.conciliacion99.aprobar');
+        Route::post('propuestas/{cartera}/descartar', [Conciliacion99Controller::class, 'descartar'])->whereNumber('cartera')->name('admin.logistica.conciliacion99.descartar');
+        Route::post('propuestas/{cartera}/reabrir', [Conciliacion99Controller::class, 'reabrir'])->whereNumber('cartera')->name('admin.logistica.conciliacion99.reabrir');
+        Route::post('reclasificar', [Conciliacion99Controller::class, 'reclasificar'])->name('admin.logistica.conciliacion99.reclasificar');
+        Route::post('retiros/{retiro}/recepcion', [Conciliacion99Controller::class, 'recepcion'])->whereNumber('retiro')->name('admin.logistica.conciliacion99.recepcion');
+        Route::post('retiros/{retiro}/reverso', [Conciliacion99Controller::class, 'reverso'])->whereNumber('retiro')->name('admin.logistica.conciliacion99.reverso');
+        Route::post('retiros/{retiro}/distribuir', [Conciliacion99Controller::class, 'distribuir'])->whereNumber('retiro')->name('admin.logistica.conciliacion99.distribuir');
+        Route::post('cortes', [Conciliacion99Controller::class, 'crearCorte'])->name('admin.logistica.conciliacion99.cortes.crear');
+        Route::post('cortes/{corte}/recalcular', [Conciliacion99Controller::class, 'recalcularCorte'])->whereNumber('corte')->name('admin.logistica.conciliacion99.cortes.recalcular');
+        Route::post('cortes/{corte}/estado', [Conciliacion99Controller::class, 'estadoCorte'])->whereNumber('corte')->name('admin.logistica.conciliacion99.cortes.estado');
+        Route::post('tolerancias', [Conciliacion99Controller::class, 'tolerancia'])->name('admin.logistica.conciliacion99.tolerancia');
     });
 
     Route::get('cuentas/liquidaciones/{liquidacion}', [CuentasTransportadoraController::class, 'liquidacion'])

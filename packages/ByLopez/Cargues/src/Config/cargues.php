@@ -1,6 +1,9 @@
 <?php
 
 use ByLopez\Cargues\Extensiones\ClientesHistoricos\ClientesHistoricosExtension;
+use ByLopez\Cargues\Extensiones\Conciliacion99\Cartera99Extension;
+use ByLopez\Cargues\Extensiones\Conciliacion99\Extracto99Extension;
+use ByLopez\Cargues\Extensiones\Conciliacion99\Retiros99Extension;
 use ByLopez\Cargues\Extensiones\EnviosCompletos\EnviosCompletosHitosExtension;
 use ByLopez\Cargues\Extensiones\InventarioConteo\InventarioConteoExtension;
 use ByLopez\Cargues\Extensiones\ProductosCamisetas\ProductosCamisetasExtension;
@@ -83,6 +86,9 @@ return [
         'crear_inactivos' => 'Crear inactivos (revisar antes de publicar)',
         'crear_activos' => 'Crear y activar los que tengan precio',
         'actualizar_cantidades' => 'Actualizar cantidades (conteo físico)',
+        'registrar_cartera' => 'Registrar cartera y proponer cobros (sin pagos)',
+        'registrar_movimientos' => 'Registrar movimientos del extracto',
+        'registrar_retiros' => 'Registrar historial de retiros',
     ],
 
     /*
@@ -96,6 +102,10 @@ return [
         'productos_camisetas' => ProductosCamisetasExtension::class,
         // «Inventario — Actualizar cantidades»: conteo fisico masivo de variantes EXISTENTES por el libro de inventario de CorteConfeccion (docs/18).
         'inventario_conteo' => InventarioConteoExtension::class,
+        // Conciliación 99 Envíos (docs/21): cartera, extracto y retiros. Registran hechos del proveedor; nunca crean pagos ni movimientos de cuenta.
+        'conciliacion99_cartera' => Cartera99Extension::class,
+        'conciliacion99_extracto' => Extracto99Extension::class,
+        'conciliacion99_retiros' => Retiros99Extension::class,
     ],
 
     /*

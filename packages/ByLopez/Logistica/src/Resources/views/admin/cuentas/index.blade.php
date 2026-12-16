@@ -17,9 +17,15 @@
     </x-slot>
 
     <div class="lg-page" data-vista="cuentas">
-        <div>
-            <h1 class="text-3xl font-bold leading-8 text-gray-900 dark:text-white">@lang('logistica::app.cuentas.titulo')</h1>
-            <p class="mt-1 text-sm text-slate-500 dark:text-gray-400">@lang('logistica::app.cuentas.subtitulo')</p>
+        <div style="display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px">
+            <div>
+                <h1 class="text-3xl font-bold leading-8 text-gray-900 dark:text-white">@lang('logistica::app.cuentas.titulo')</h1>
+                <p class="mt-1 text-sm text-slate-500 dark:text-gray-400">@lang('logistica::app.cuentas.subtitulo')</p>
+            </div>
+            {{-- Conciliación 99 Envíos (Cargues doc 21 §7): solo con su permiso de consulta. --}}
+            @if (app(\ByLopez\Logistica\Services\Conciliacion99\Acceso99::class)->puedeVer(auth()->guard('admin')->user()))
+                <a href="{{ route('admin.logistica.conciliacion99.index') }}" class="lg-btn lge-principal" data-entrada-c99><span class="icon-sales"></span>@lang('logistica::conciliacion99.entrada')</a>
+            @endif
         </div>
 
         @include('logistica::admin.flash')

@@ -5,7 +5,9 @@ namespace ByLopez\Logistica\Providers;
 use ByLopez\Logistica\Console\SincronizarCuentasTransportadora;
 use ByLopez\Logistica\Contracts\AccesoGuiaPedido;
 use ByLopez\Logistica\Contracts\AjustaInventario;
+use ByLopez\Logistica\Contracts\AlcancePedidoLogistica;
 use ByLopez\Logistica\Contracts\BuscaMunicipios;
+use ByLopez\Logistica\Contracts\CobroEnvioPedido;
 use ByLopez\Logistica\Contracts\DomiciliarioDeVenta;
 use ByLopez\Logistica\Contracts\DomiciliarioElegidoEnCarrito;
 use ByLopez\Logistica\Contracts\FotoFinancieraPedido;
@@ -24,7 +26,9 @@ use ByLopez\Logistica\Listeners\BloquearCancelacionNativaConDespachos;
 use ByLopez\Logistica\Listeners\MostrarEntregasEnPedido;
 use ByLopez\Logistica\Services\Despachos\DomiciliarioDeVentaService;
 use ByLopez\Logistica\Support\AccesoGuiaPorPermiso;
+use ByLopez\Logistica\Support\AlcanceTodosLosPedidos;
 use ByLopez\Logistica\Support\Cobro\CobroViaCartera;
+use ByLopez\Logistica\Support\CobroEnvioBagisto;
 use ByLopez\Logistica\Support\Inventario\AjusteViaCorteConfeccion;
 use ByLopez\Logistica\Support\Inventario\IntercambioViaCorteConfeccion;
 use ByLopez\Logistica\Support\Inventario\ReingresoViaCorteConfeccion;
@@ -68,8 +72,8 @@ class LogisticaServiceProvider extends ServiceProvider
         $this->app->bind(SugiereRecaudo::class, RecaudoSugeridoBagisto::class);
         $this->app->bind(AccesoGuiaPedido::class, AccesoGuiaPorPermiso::class);
         // «Cambiar envío»: sin VentasAsesor, todo pedido y solo las guardas de Bagisto sobre el cobro del envío.
-        $this->app->bind(\ByLopez\Logistica\Contracts\AlcancePedidoLogistica::class, \ByLopez\Logistica\Support\AlcanceTodosLosPedidos::class);
-        $this->app->bind(\ByLopez\Logistica\Contracts\CobroEnvioPedido::class, \ByLopez\Logistica\Support\CobroEnvioBagisto::class);
+        $this->app->bind(AlcancePedidoLogistica::class, AlcanceTodosLosPedidos::class);
+        $this->app->bind(CobroEnvioPedido::class, CobroEnvioBagisto::class);
         // Mensajes al cliente (WhatsApp): sin VentasAsesor no hay mensajes; VentasAsesor enlaza el servicio real.
         $this->app->bind(MensajesPedidoCliente::class, SinMensajesPedido::class);
 
@@ -77,6 +81,7 @@ class LogisticaServiceProvider extends ServiceProvider
         // contrato (sin VentasAsesor: no se resuelve municipio y no hay pagos sin revisar).
         $this->mergeConfigFrom(dirname(__DIR__).'/Config/condiciones_envio.php', 'logistica.condiciones_envio');
         $this->mergeConfigFrom(dirname(__DIR__).'/Config/cuentas.php', 'logistica.cuentas');
+        $this->mergeConfigFrom(dirname(__DIR__).'/Config/conciliacion_99.php', 'logistica.conciliacion_99');
         $this->mergeConfigFrom(dirname(__DIR__).'/Config/seguimiento.php', 'logistica.seguimiento');
         $this->app->bind(ResuelveMunicipio::class, SinResolucionMunicipio::class);
         // Zonas locales y tarifas: catalogo de municipios para habilitar destinos (VentasAsesor, dueno del catalogo, lo reemplaza).

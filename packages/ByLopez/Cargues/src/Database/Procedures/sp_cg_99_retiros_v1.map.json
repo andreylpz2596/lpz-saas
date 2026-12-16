@@ -1,0 +1,220 @@
+{
+    "tabla": "bylopez_cgi_99_retiros",
+    "acciones": [
+        "registrar_retiros"
+    ],
+    "extension": "conciliacion99_retiros",
+    "campos": [
+        {
+            "nombre": "fecha_solicitud",
+            "etiqueta": "Fecha de solicitud",
+            "tipo": "texto",
+            "longitud": 40,
+            "nulo": true,
+            "vacio": "nulo",
+            "sinonimos": [
+                "Fecha",
+                "Fecha solicitud"
+            ]
+        },
+        {
+            "nombre": "valor_solicitado",
+            "etiqueta": "Valor solicitado",
+            "tipo": "texto",
+            "longitud": 40,
+            "nulo": true,
+            "vacio": "nulo",
+            "sinonimos": [
+                "Valor Solicitado",
+                "Valor"
+            ]
+        },
+        {
+            "nombre": "estado",
+            "etiqueta": "Estado",
+            "tipo": "texto",
+            "longitud": 60,
+            "nulo": true,
+            "vacio": "nulo",
+            "sinonimos": [
+                "Estado"
+            ]
+        },
+        {
+            "nombre": "id_externo",
+            "etiqueta": "ID del retiro (si lo trae)",
+            "tipo": "texto",
+            "longitud": 60,
+            "nulo": true,
+            "vacio": "nulo",
+            "sinonimos": [
+                "ID",
+                "Id retiro",
+                "Número retiro"
+            ]
+        },
+        {
+            "nombre": "fecha_proceso",
+            "etiqueta": "Fecha de procesamiento (si la trae)",
+            "tipo": "texto",
+            "longitud": 40,
+            "nulo": true,
+            "vacio": "nulo",
+            "sinonimos": [
+                "Fecha proceso",
+                "Fecha pago"
+            ]
+        },
+        {
+            "nombre": "comision",
+            "etiqueta": "Comisión (si la trae)",
+            "tipo": "texto",
+            "longitud": 40,
+            "nulo": true,
+            "vacio": "nulo",
+            "sinonimos": [
+                "Comisión",
+                "Comision"
+            ]
+        },
+        {
+            "nombre": "neto",
+            "etiqueta": "Valor neto (si lo trae)",
+            "tipo": "texto",
+            "longitud": 40,
+            "nulo": true,
+            "vacio": "nulo",
+            "sinonimos": [
+                "Neto",
+                "Valor neto"
+            ]
+        },
+        {
+            "nombre": "referencia",
+            "etiqueta": "Referencia (si la trae)",
+            "tipo": "texto",
+            "longitud": 120,
+            "nulo": true,
+            "vacio": "nulo",
+            "sinonimos": [
+                "Referencia"
+            ]
+        },
+        {
+            "nombre": "cuenta",
+            "etiqueta": "Cuenta destino (se guardan solo 4 dígitos)",
+            "tipo": "texto",
+            "longitud": 60,
+            "nulo": true,
+            "vacio": "nulo",
+            "sinonimos": [
+                "Cuenta",
+                "Cuenta destino"
+            ]
+        },
+        {
+            "nombre": "sucursal",
+            "etiqueta": "Sucursal (opcional)",
+            "tipo": "texto",
+            "longitud": 40,
+            "nulo": true,
+            "vacio": "nulo",
+            "sinonimos": [
+                "Sucursal"
+            ]
+        }
+    ],
+    "derivados": [
+        {
+            "nombre": "sucursal_norm",
+            "etiqueta": "Sucursal",
+            "tipo": "identificador",
+            "longitud": 40
+        },
+        {
+            "nombre": "fecha_norm",
+            "etiqueta": "Fecha leída",
+            "tipo": "texto",
+            "longitud": 19
+        },
+        {
+            "nombre": "fecha_proceso_norm",
+            "etiqueta": "Fecha de proceso leída",
+            "tipo": "texto",
+            "longitud": 19
+        },
+        {
+            "nombre": "solicitado_norm",
+            "etiqueta": "Solicitado leído",
+            "tipo": "texto",
+            "longitud": 20
+        },
+        {
+            "nombre": "comision_norm",
+            "etiqueta": "Comisión leída",
+            "tipo": "texto",
+            "longitud": 20
+        },
+        {
+            "nombre": "neto_norm",
+            "etiqueta": "Neto",
+            "tipo": "texto",
+            "longitud": 20
+        },
+        {
+            "nombre": "estado_norm",
+            "etiqueta": "Estado normalizado",
+            "tipo": "texto",
+            "longitud": 20
+        },
+        {
+            "nombre": "externo_norm",
+            "etiqueta": "ID externo",
+            "tipo": "identificador",
+            "longitud": 60
+        },
+        {
+            "nombre": "cuenta_mask",
+            "etiqueta": "Cuenta (4 dígitos)",
+            "tipo": "texto",
+            "longitud": 20
+        },
+        {
+            "nombre": "huella",
+            "etiqueta": "Huella del retiro",
+            "tipo": "identificador",
+            "longitud": 64
+        },
+        {
+            "nombre": "fila_plan",
+            "etiqueta": "Plan de la fila",
+            "tipo": "texto",
+            "longitud": 20
+        },
+        {
+            "nombre": "bloqueo_codigo",
+            "etiqueta": "Motivo de bloqueo",
+            "tipo": "identificador",
+            "longitud": 60
+        },
+        {
+            "nombre": "bloqueo_mensaje",
+            "etiqueta": "Detalle del bloqueo",
+            "tipo": "texto",
+            "longitud": 500
+        }
+    ],
+    "llaves": {
+        "primaria": null,
+        "unicas": [],
+        "indices": [
+            [
+                "fila_plan"
+            ]
+        ]
+    },
+    "duplicados": "rechazar_todas",
+    "transaccion": "motor",
+    "reanudable": false,
+    "tablas_negocio": []
+}

@@ -1,0 +1,184 @@
+{
+    "tabla": "bylopez_cgi_99_cartera",
+    "acciones": [
+        "registrar_cartera"
+    ],
+    "extension": "conciliacion99_cartera",
+    "campos": [
+        {
+            "nombre": "sucursal",
+            "etiqueta": "Código de sucursal",
+            "tipo": "texto",
+            "longitud": 40,
+            "nulo": true,
+            "vacio": "nulo",
+            "sinonimos": [
+                "Cód. Sucursal",
+                "Codigo Sucursal",
+                "Sucursal"
+            ]
+        },
+        {
+            "nombre": "numero_guia",
+            "etiqueta": "Número de guía",
+            "tipo": "texto",
+            "longitud": 60,
+            "nulo": true,
+            "vacio": "nulo",
+            "sinonimos": [
+                "Nº Guía",
+                "No Guía",
+                "Número guía",
+                "Guía"
+            ]
+        },
+        {
+            "nombre": "valor_comercial",
+            "etiqueta": "Valor comercial (cobrado al destinatario)",
+            "tipo": "texto",
+            "longitud": 40,
+            "nulo": true,
+            "vacio": "nulo",
+            "sinonimos": [
+                "Valor Comercial"
+            ]
+        },
+        {
+            "nombre": "flete",
+            "etiqueta": "Flete (costo de 99)",
+            "tipo": "texto",
+            "longitud": 40,
+            "nulo": true,
+            "vacio": "nulo",
+            "sinonimos": [
+                "Flete"
+            ]
+        },
+        {
+            "nombre": "consignado",
+            "etiqueta": "Consignado",
+            "tipo": "texto",
+            "longitud": 40,
+            "nulo": true,
+            "vacio": "nulo",
+            "sinonimos": [
+                "Consignado"
+            ]
+        },
+        {
+            "nombre": "fecha_consignacion",
+            "etiqueta": "Fecha de consignación",
+            "tipo": "texto",
+            "longitud": 40,
+            "nulo": true,
+            "vacio": "nulo",
+            "sinonimos": [
+                "Fecha Consig.",
+                "Fecha Consignación"
+            ]
+        },
+        {
+            "nombre": "estado_envio",
+            "etiqueta": "Estado del envío (referencia)",
+            "tipo": "texto",
+            "longitud": 120,
+            "nulo": true,
+            "vacio": "nulo",
+            "sinonimos": [
+                "Estado Envío"
+            ]
+        },
+        {
+            "nombre": "estado_pago",
+            "etiqueta": "Estado del pago",
+            "tipo": "texto",
+            "longitud": 60,
+            "nulo": true,
+            "vacio": "nulo",
+            "sinonimos": [
+                "Estado Pago"
+            ]
+        }
+    ],
+    "derivados": [
+        {
+            "nombre": "sucursal_norm",
+            "etiqueta": "Sucursal",
+            "tipo": "identificador",
+            "longitud": 40
+        },
+        {
+            "nombre": "guia_norm",
+            "etiqueta": "Guía leída",
+            "tipo": "identificador",
+            "longitud": 40
+        },
+        {
+            "nombre": "estado_pago_norm",
+            "etiqueta": "Estado de pago normalizado",
+            "tipo": "texto",
+            "longitud": 20
+        },
+        {
+            "nombre": "vc_norm",
+            "etiqueta": "Valor comercial leído",
+            "tipo": "texto",
+            "longitud": 20
+        },
+        {
+            "nombre": "flete_norm",
+            "etiqueta": "Flete leído",
+            "tipo": "texto",
+            "longitud": 20
+        },
+        {
+            "nombre": "consignado_norm",
+            "etiqueta": "Consignado leído",
+            "tipo": "texto",
+            "longitud": 20
+        },
+        {
+            "nombre": "fecha_norm",
+            "etiqueta": "Fecha leída",
+            "tipo": "texto",
+            "longitud": 19
+        },
+        {
+            "nombre": "huella_fuente",
+            "etiqueta": "Huella de los datos",
+            "tipo": "identificador",
+            "longitud": 64
+        },
+        {
+            "nombre": "fila_plan",
+            "etiqueta": "Plan de la fila",
+            "tipo": "texto",
+            "longitud": 20
+        },
+        {
+            "nombre": "bloqueo_codigo",
+            "etiqueta": "Motivo de bloqueo",
+            "tipo": "identificador",
+            "longitud": 60
+        },
+        {
+            "nombre": "bloqueo_mensaje",
+            "etiqueta": "Detalle del bloqueo",
+            "tipo": "texto",
+            "longitud": 500
+        }
+    ],
+    "llaves": {
+        "primaria": null,
+        "unicas": [],
+        "indices": [
+            [
+                "fila_plan"
+            ]
+        ]
+    },
+    "duplicados": "rechazar_todas",
+    "transaccion": "motor",
+    "reanudable": false,
+    "tablas_negocio": []
+}

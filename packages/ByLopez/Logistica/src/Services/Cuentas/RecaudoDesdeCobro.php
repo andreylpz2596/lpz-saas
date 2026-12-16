@@ -6,7 +6,6 @@ use ByLopez\Logistica\Enums\ConceptoMovimientoCuenta as Concepto;
 use ByLopez\Logistica\Enums\EstadoMovimientoCuenta;
 use ByLopez\Logistica\Models\Guia;
 use ByLopez\Logistica\Models\MovimientoCuenta;
-use ByLopez\Logistica\Models\Transportadora;
 use Illuminate\Support\Facades\DB;
 use Webkul\User\Contracts\Admin;
 
@@ -20,7 +19,7 @@ use Webkul\User\Contracts\Admin;
  */
 class RecaudoDesdeCobro
 {
-    public function __construct(protected ModoRecaudo $modo) {}
+    public function __construct(protected ModoRecaudo $modo, protected CuentaResponsableGuia $responsable) {}
 
     public static function clave(int $pagoId): string
     {
@@ -41,11 +40,12 @@ class RecaudoDesdeCobro
 
         $guia = Guia::query()->find((int) $pago->guia_id);
 
-        if ($guia === null || $guia->liquida_cuenta_corriente !== true || ! $this->modo->esC6($guia)) {
+        // D5 (doc 21): la cuenta que custodia es la del responsable del recaudo (el intermediario si la guía es suya).
+        if ($guia === null || ! $this->responsable->liquida($guia) || ! $this->modo->esC6($guia)) {
             return null;
         }
 
-        $transportadora = Transportadora::query()->where('codigo', $guia->transportadora_codigo)->first();
+        $transportadora = $this->responsable->transportadora($guia);
 
         if ($transportadora === null) {
             return null;

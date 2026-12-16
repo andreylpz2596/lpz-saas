@@ -4,6 +4,7 @@ namespace ByLopez\Logistica\Services\Entregas;
 
 use ByLopez\Logistica\Contracts\GestionaCobroPedido;
 use ByLopez\Logistica\Exceptions\OperacionLogisticaInvalidaException as Invalida;
+use ByLopez\Logistica\Services\Cuentas\CuentaResponsableGuia;
 use ByLopez\Logistica\Support\AutorizacionLogistica;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -50,8 +51,9 @@ class CobrarEntregaService
         $fecha = $fecha === null || trim($fecha) === '' ? CarbonImmutable::today()->format('Y-m-d') : trim($fecha);
 
         // C6: el cobro de una guia que liquida por cuenta corriente queda vinculado a ella (el dinero queda en custodia del transportador).
-        $guia = DB::table('bylopez_lg_guias')->where('shipment_id', $shipmentId)->first(['id', 'liquida_cuenta_corriente']);
-        $guiaId = $guia !== null && $guia->liquida_cuenta_corriente ? (int) $guia->id : null;
+        $guia = DB::table('bylopez_lg_guias')->where('shipment_id', $shipmentId)->first(['id', 'transportadora_codigo', 'liquida_cuenta_corriente', 'origen_guia']);
+        // D5 (doc 21): una guía de intermediario (99 Envíos) liquida según la cuenta del intermediario, no la transportadora efectiva.
+        $guiaId = $guia !== null && app(CuentaResponsableGuia::class)->liquida($guia) ? (int) $guia->id : null;
 
         return $this->cobro->cobrar($actor, $orderId, trim($monto), trim($medio), $referencia === null || trim($referencia) === '' ? null : trim($referencia), $fecha, $clave, $guiaId);
     }

@@ -45,6 +45,8 @@ return [
         'cuentas' => 'Cuentas de transportadoras',
         'cuentas-liquidar' => 'Cerrar liquidaciones de transportadoras',
         'cuentas-ajustar' => 'Registrar ajustes en cuentas de transportadoras',
+        'conciliacion-99' => 'Ver la conciliación de 99 Envíos',
+        'conciliacion-99-aprobar' => 'Conciliación 99 Envíos: aprobar cobros, recepciones, distribución y cortes (solo administrador)',
         'posventa' => 'Ver posventa (devoluciones y cambios)',
         'posventa-registrar' => 'Registrar y recibir devoluciones y cambios',
         'posventa-aprobar' => 'Aprobar o rechazar excepciones de posventa y regularizar lo fiscal',

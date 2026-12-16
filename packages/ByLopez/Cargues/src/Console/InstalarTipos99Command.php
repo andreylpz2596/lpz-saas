@@ -1,0 +1,75 @@
+<?php
+
+namespace ByLopez\Cargues\Console;
+
+use ByLopez\Cargues\Models\Tipo;
+use ByLopez\Cargues\Models\TipoVersion;
+use ByLopez\Cargues\Services\Configuracion\ActivarTipoService;
+use ByLopez\Cargues\Services\Configuracion\TiposService;
+use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
+use Throwable;
+use Webkul\User\Models\Admin;
+
+/**
+ * Instala (idempotente) los tipos de la conciliación 99 Envíos (docs/21): procedimiento VERSIONADO + tipo con su map, contrato confirmado y
+ * versión activa, todo por los servicios del módulo (el motor no instala procedimientos). No crea cargas ni toca datos de negocio.
+ *
+ *   php artisan cargues:instalar-99 --admin=1
+ */
+class InstalarTipos99Command extends Command
+{
+    protected $signature = 'cargues:instalar-99 {--admin= : id del administrador que figura como creador}';
+
+    protected $description = 'Instala o completa los tipos de cargue de la conciliación 99 Envíos (cartera, extracto, retiros).';
+
+    public const TIPOS = [
+        'sp_cg_99_cartera_v1' => ['99 Envíos — Cartera completa', 'registrar_cartera', 'Estado de pago por guía (Cartera completa de 99). Vincula con ByLopez por guía completa y propone el cobro al cliente. NO crea pagos: los aprueba el administrador en Logística › Cuentas › 99 Envíos.'],
+        'sp_cg_99_extracto_v1' => ['99 Envíos — Extracto de cartera', 'registrar_movimientos', 'Movimientos de la cuenta de 99 (acreditaciones, devoluciones, retiros…). No duplica archivos repetidos o superpuestos. Fuente del importe acreditado con centavos.'],
+        'sp_cg_99_retiros_v1' => ['99 Envíos — Historial de retiros', 'registrar_retiros', 'Retiros solicitados en 99 y su estado. El aplicativo NUNCA ejecuta retiros; la recepción bancaria se registra con comprobante en Logística.'],
+    ];
+
+    public function handle(TiposService $tipos, ActivarTipoService $activar): int
+    {
+        $admin = Admin::query()->find((int) $this->option('admin')) ?? Admin::query()->where('role_id', (int) config('cargues.rol_administrador_id'))->orderBy('id')->first();
+
+        if ($admin === null) {
+            $this->error('No hay un administrador para figurar como creador.');
+
+            return self::FAILURE;
+        }
+
+        $dir = dirname(__DIR__).'/Database/Procedures/';
+
+        foreach (self::TIPOS as $proc => [$nombre, $accion, $descripcion]) {
+            $sql = str_replace('END$$', 'END', preg_replace('/^DELIMITER.*$/m', '', (string) file_get_contents($dir.$proc.'.sql')));
+            DB::unprepared('DROP PROCEDURE IF EXISTS '.$proc);
+            DB::unprepared(trim(preg_split('/^DROP PROCEDURE IF EXISTS '.$proc.';/m', $sql)[1]));
+
+            $tipo = Tipo::query()->whereIn('id', DB::table('bylopez_cg_tipo_versiones')->where('procedimiento', $proc)->pluck('tipo_id'))->first();
+
+            if ($tipo === null) {
+                $tipo = $tipos->crear($admin, [
+                    'nombre' => $nombre, 'descripcion' => $descripcion, 'conexion' => 'mysql', 'procedimiento' => $proc, 'accion' => $accion,
+                    'politica_errores' => 'procesar_validas', 'limites' => null, 'map' => json_decode((string) file_get_contents($dir.$proc.'.map.json'), true),
+                ]);
+            }
+
+            $v = $tipo->versiones()->orderByDesc('id')->first();
+
+            if ($v->estado !== TipoVersion::ACTIVA) {
+                try {
+                    $tipos->confirmarContrato($admin, $v);
+                } catch (Throwable $e) {
+                    $this->line('  contrato: '.mb_substr($e->getMessage(), 0, 160));
+                }
+
+                $v = $activar->activar($admin, $v->fresh());
+            }
+
+            $this->info($nombre.': tipo '.$tipo->id.', versión '.$v->id.' ('.$v->estado.')');
+        }
+
+        return self::SUCCESS;
+    }
+}

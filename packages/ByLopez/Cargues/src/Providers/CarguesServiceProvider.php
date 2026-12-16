@@ -3,6 +3,7 @@
 namespace ByLopez\Cargues\Providers;
 
 use ByLopez\Cargues\Console\DiagnosticoColaCommand;
+use ByLopez\Cargues\Console\InstalarTipos99Command;
 use ByLopez\Cargues\Console\ProteccionValidarCommand;
 use ByLopez\Cargues\Console\RecuperarCargaCommand;
 use ByLopez\Cargues\Http\Middleware\SoloAdministrador;
@@ -64,7 +65,7 @@ class CarguesServiceProvider extends ServiceProvider
         Route::middleware(['web', PreventRequestsDuringMaintenance::class])->group(dirname(__DIR__).'/Http/routes.php');
 
         if ($this->app->runningInConsole()) {
-            $this->commands([DiagnosticoColaCommand::class, ProteccionValidarCommand::class, RecuperarCargaCommand::class]);
+            $this->commands([DiagnosticoColaCommand::class, ProteccionValidarCommand::class, RecuperarCargaCommand::class, InstalarTipos99Command::class]);
         }
 
         // Menu solo para el rol administrador. Se decide por request y ANTES de que el layout construya el menu: la

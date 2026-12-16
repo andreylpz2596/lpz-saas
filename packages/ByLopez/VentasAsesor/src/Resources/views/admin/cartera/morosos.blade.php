@@ -120,7 +120,9 @@
                                     </a>
                                 </td>
                                 <td class="va-money--strong text-right text-gray-900 dark:text-white" data-moroso-saldo>{{ $dinero($c['saldo']) }}</td>
-                                <td class="text-sm text-gray-700 dark:text-gray-300">{{ $c['pedidos'] === 1 ? trans('ventasasesor::morosos.pedido_1') : trans('ventasasesor::morosos.pedidos_n', ['n' => $c['pedidos']]) }}</td>
+                                <td class="text-sm text-gray-700 dark:text-gray-300">{{ $c['pedidos'] === 1 ? trans('ventasasesor::morosos.pedido_1') : trans('ventasasesor::morosos.pedidos_n', ['n' => $c['pedidos']]) }}
+                                    <div class="mt-1 flex flex-wrap gap-1">@foreach ($c['situaciones_99'] ?? [] as $s99)<span class="va-pill va-pill--sm va-pill--{{ ['azul' => 'indigo', 'lila' => 'indigo'][$s99['tono']] ?? $s99['tono'] }}" data-situacion-99="{{ $s99['codigo'] }}" title="@lang('logistica::conciliacion99.morosos.titulo')"><span>{{ $s99['etiqueta'] }}{{ $s99['n'] > 1 ? ' ·'.$s99['n'] : '' }}</span></span>@endforeach</div>
+                                </td>
                                 <td>
                                     <span class="va-pill va-pill--{{ $tono($c['dias']) }}" data-moroso-dias="{{ $c['dias'] }}"><span>{{ $antiguedad($c['dias']) }}</span></span>
                                     <p class="va-sub">@lang('ventasasesor::morosos.desde', ['fecha' => \Carbon\Carbon::parse($c['desde'])->format('d/m/Y')])</p>
@@ -157,6 +159,7 @@
                             <span class="va-pill va-pill--{{ $tono($c['dias']) }}"><span>{{ $antiguedad($c['dias']) }}</span></span>
                             <span class="va-sub">{{ $c['pedidos'] === 1 ? trans('ventasasesor::morosos.pedido_1') : trans('ventasasesor::morosos.pedidos_n', ['n' => $c['pedidos']]) }}</span>
                             <span class="va-sub">@lang('ventasasesor::morosos.col_ultimo_pago'): {{ $c['ultimo_pago'] ? \Carbon\Carbon::parse($c['ultimo_pago'])->format('d/m/Y') : trans('ventasasesor::morosos.sin_pagos') }}</span>
+                            @foreach ($c['situaciones_99'] ?? [] as $s99)<span class="va-pill va-pill--sm va-pill--{{ ['azul' => 'indigo', 'lila' => 'indigo'][$s99['tono']] ?? $s99['tono'] }}" data-situacion-99="{{ $s99['codigo'] }}" title="@lang('logistica::conciliacion99.morosos.titulo')"><span>{{ $s99['etiqueta'] }}{{ $s99['n'] > 1 ? ' ·'.$s99['n'] : '' }}</span></span>@endforeach
                         </div>
                         @if ($c['asesores'] !== [])
                             <p class="va-sub mt-1">{{ implode(', ', $c['asesores']) }}</p>

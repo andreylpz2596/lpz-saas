@@ -1,0 +1,162 @@
+{
+    "tabla": "bylopez_cgi_99_extracto",
+    "acciones": [
+        "registrar_movimientos"
+    ],
+    "extension": "conciliacion99_extracto",
+    "campos": [
+        {
+            "nombre": "fecha",
+            "etiqueta": "Fecha",
+            "tipo": "texto",
+            "longitud": 40,
+            "nulo": true,
+            "vacio": "nulo",
+            "sinonimos": [
+                "Fecha",
+                "Fecha movimiento"
+            ]
+        },
+        {
+            "nombre": "tipo",
+            "etiqueta": "Tipo (Entrada/Salida)",
+            "tipo": "texto",
+            "longitud": 30,
+            "nulo": true,
+            "vacio": "nulo",
+            "sinonimos": [
+                "Tipo"
+            ]
+        },
+        {
+            "nombre": "concepto",
+            "etiqueta": "Concepto",
+            "tipo": "texto",
+            "longitud": 120,
+            "nulo": true,
+            "vacio": "nulo",
+            "sinonimos": [
+                "Concepto"
+            ]
+        },
+        {
+            "nombre": "numero_guia",
+            "etiqueta": "Número de guía",
+            "tipo": "texto",
+            "longitud": 60,
+            "nulo": true,
+            "vacio": "nulo",
+            "sinonimos": [
+                "Número guía",
+                "Numero guia",
+                "Nº Guía",
+                "Guía"
+            ]
+        },
+        {
+            "nombre": "valor",
+            "etiqueta": "Valor",
+            "tipo": "texto",
+            "longitud": 40,
+            "nulo": true,
+            "vacio": "nulo",
+            "sinonimos": [
+                "Valor",
+                "Importe"
+            ]
+        },
+        {
+            "nombre": "sucursal",
+            "etiqueta": "Sucursal (opcional)",
+            "tipo": "texto",
+            "longitud": 40,
+            "nulo": true,
+            "vacio": "nulo",
+            "sinonimos": [
+                "Sucursal",
+                "Cód. Sucursal",
+                "codigo_sucursal"
+            ]
+        }
+    ],
+    "derivados": [
+        {
+            "nombre": "sucursal_norm",
+            "etiqueta": "Sucursal",
+            "tipo": "identificador",
+            "longitud": 40
+        },
+        {
+            "nombre": "fecha_norm",
+            "etiqueta": "Fecha leída",
+            "tipo": "texto",
+            "longitud": 19
+        },
+        {
+            "nombre": "tipo_norm",
+            "etiqueta": "Tipo leído",
+            "tipo": "texto",
+            "longitud": 10
+        },
+        {
+            "nombre": "concepto_norm",
+            "etiqueta": "Concepto normalizado",
+            "tipo": "texto",
+            "longitud": 30
+        },
+        {
+            "nombre": "guia_norm",
+            "etiqueta": "Guía leída",
+            "tipo": "identificador",
+            "longitud": 40
+        },
+        {
+            "nombre": "importe_norm",
+            "etiqueta": "Importe leído",
+            "tipo": "texto",
+            "longitud": 20
+        },
+        {
+            "nombre": "ordinal",
+            "etiqueta": "Repetición idéntica n.º",
+            "tipo": "entero"
+        },
+        {
+            "nombre": "huella",
+            "etiqueta": "Huella del movimiento",
+            "tipo": "identificador",
+            "longitud": 64
+        },
+        {
+            "nombre": "fila_plan",
+            "etiqueta": "Plan de la fila",
+            "tipo": "texto",
+            "longitud": 20
+        },
+        {
+            "nombre": "bloqueo_codigo",
+            "etiqueta": "Motivo de bloqueo",
+            "tipo": "identificador",
+            "longitud": 60
+        },
+        {
+            "nombre": "bloqueo_mensaje",
+            "etiqueta": "Detalle del bloqueo",
+            "tipo": "texto",
+            "longitud": 500
+        }
+    ],
+    "llaves": {
+        "primaria": null,
+        "unicas": [],
+        "indices": [
+            [
+                "fila_plan"
+            ]
+        ]
+    },
+    "duplicados": "rechazar_todas",
+    "transaccion": "motor",
+    "reanudable": false,
+    "tablas_negocio": []
+}

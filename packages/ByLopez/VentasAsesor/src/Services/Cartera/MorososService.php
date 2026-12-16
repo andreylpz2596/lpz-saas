@@ -2,6 +2,8 @@
 
 namespace ByLopez\VentasAsesor\Services\Cartera;
 
+use ByLopez\Logistica\Services\Conciliacion99\Conciliacion99Exception;
+use ByLopez\Logistica\Services\Conciliacion99\Panel99Service;
 use ByLopez\VentasAsesor\DataObjects\SaldoPedido;
 use ByLopez\VentasAsesor\Enums\AlcanceVisibilidad;
 use ByLopez\VentasAsesor\Support\AutorizacionVentasAsesor;
@@ -73,7 +75,7 @@ class MorososService
             $consulta->join('bylopez_va_order_attributions as atr', 'atr.order_id', '=', 'o.id')->where('atr.advisor_id', (int) $actor->id);
         }
 
-        $consulta->select('o.id')->chunkById(500, function ($lote) use (&$clientes, $hoy) {
+        $consulta->select('o.id')->chunkById(500, function ($lote) use (&$clientes) {
             $ids = $lote->pluck('id')->map(fn ($id) => (int) $id)->all();
             $fechas = DB::table('orders')->whereIn('id', $ids)->pluck('created_at', 'id');
 
@@ -135,6 +137,8 @@ class MorososService
             $asesores[(int) $fila->customer_id][$fila->name] = $fila->name;
         }
 
+        $sit99 = $this->situaciones99($ordenes);
+
         foreach ($clientes as $id => &$c) {
             $d = $datos->get($id);
             $c['nombre'] = $d ? (trim($d->first_name.' '.$d->last_name) ?: ('#'.$id)) : ('#'.$id);
@@ -143,11 +147,36 @@ class MorososService
             $c['desde'] = $c['mas_antiguo']->toDateString();
             $c['ultimo_pago'] = $ultimoPago->get($id);
             $c['asesores'] = array_values($asesores[$id] ?? []);
+            // Conciliación 99 Envíos (Cargues doc 21 §8): distingue deuda real de dinero cobrado por 99 aún no recibido, sin cambiar el saldo.
+            $c['situaciones_99'] = $this->agruparSituaciones(array_intersect_key($sit99, array_flip($c['order_ids'])));
             unset($c['mas_antiguo'], $c['order_ids']);
         }
         unset($c);
 
         return array_values($clientes);
+    }
+
+    /** @param  list<int>  $ordenes  @return array<int, array{codigo:string, etiqueta:string, tono:string}> */
+    private function situaciones99(array $ordenes): array
+    {
+        try {
+            return app(Panel99Service::class)->situaciones(array_values(array_unique(array_map('intval', $ordenes))));
+        } catch (Conciliacion99Exception) {
+            return []; // Sin la cuenta 99ENVIOS no hay conciliación que mostrar.
+        }
+    }
+
+    /** @return list<array{codigo:string, etiqueta:string, tono:string, n:int}> */
+    private function agruparSituaciones(array $porPedido): array
+    {
+        $out = [];
+
+        foreach ($porPedido as $s) {
+            $out[$s['codigo']] ??= $s + ['n' => 0];
+            $out[$s['codigo']]['n']++;
+        }
+
+        return array_values($out);
     }
 
     private function filtrar(array $clientes, array $filtros): array
