@@ -280,12 +280,24 @@
                                     {{-- 3. Cuentas claras (como un recibo) --}}
                                     <div class="pv-sec" data-pv="financiero">
                                         <h4>@{{ textos.p4.cuentas }}</h4>
-                                        <template v-if="tipo === 'cambio'">
+                                        {{-- Cambio con pedido de origen SIN pagar (o pagado en parte): lo devuelto no es saldo a favor,
+                                             baja la deuda de ese pedido. Se muestra la DIFERENCIA neta (lo que de verdad debe de mas), no el
+                                             pedido nuevo completo. Solo presentacion: los montos salen de la vista previa del servidor. --}}
+                                        <template v-if="tipo === 'cambio' && descuentoDeuda > 0">
+                                            <div class="pv-recibo"><span>@{{ textos.p4.vale_nuevo }}</span><b>@{{ mon(vista.financiero.valor_prendas_nuevas) }}</b></div>
+                                            <div v-if="vista.financiero.credito_aplicable > 0" class="pv-recibo menos"><span>@{{ textos.p4.se_usa_credito }}</span><b>− @{{ mon(vista.financiero.credito_aplicable) }}</b></div>
+                                            <div v-for="o in origenesQueBajan" :key="'d' + o.order_id" class="pv-recibo menos" data-pv="descuento-deuda"><span>@{{ textos.p4.se_descuenta_deuda.replace(':p', o.pedido) }}</span><b>− @{{ mon(o.saldo_antes - o.saldo_despues) }}</b></div>
+                                            <div v-if="vista.financiero.flete_adicional > 0" class="pv-recibo"><span>@{{ textos.p4.flete }}</span><b>+ @{{ mon(vista.financiero.flete_adicional) }}</b></div>
+                                            <div class="pv-recibo total"><span>@{{ diferenciaNeta >= 0 ? textos.p4.diferencia_cambio : textos.p4.deuda_total_baja }}</span><b data-pv="diferencia-neta">@{{ mon(Math.abs(diferenciaNeta)) }}</b></div>
+                                            <p class="pv-nota" data-pv="explicacion-deuda">
+                                                <template v-for="o in origenesQueBajan" :key="'n' + o.order_id">@{{ textos.p4.pedido_baja.replace(':p', o.pedido).replace(':antes', mon(o.saldo_antes)).replace(':despues', mon(o.saldo_despues)) }} · </template>@{{ textos.p4.cambio_suma.replace(':monto', mon(vista.financiero.saldo_pendiente_cambio)) }} · <b>@{{ diferenciaNeta >= 0 ? textos.p4.en_total_debe_mas.replace(':monto', mon(diferenciaNeta)) : textos.p4.en_total_debe_menos.replace(':monto', mon(-diferenciaNeta)) }}</b>
+                                            </p>
+                                        </template>
+                                        <template v-else-if="tipo === 'cambio'">
                                             <div class="pv-recibo"><span>@{{ textos.p4.vale_nuevo }}</span><b>@{{ mon(vista.financiero.valor_prendas_nuevas) }}</b></div>
                                             <div class="pv-recibo menos"><span>@{{ textos.p4.se_usa_credito }}</span><b>− @{{ mon(vista.financiero.credito_aplicable) }}</b></div>
                                             <div v-if="vista.financiero.flete_adicional > 0" class="pv-recibo"><span>@{{ textos.p4.flete }}</span><b>+ @{{ mon(vista.financiero.flete_adicional) }}</b></div>
                                             <div class="pv-recibo total"><span>@{{ textos.p4.cobrar_ahora }}</span><b data-pv="saldo-cambio">@{{ mon(vista.financiero.saldo_pendiente_cambio) }}</b></div>
-                                            <p v-if="vista.financiero.credito_aplicable < vista.financiero.valor_historico_devuelto" class="pv-nota">@{{ textos.p4.no_pagado_nota }}</p>
                                         </template>
                                         <template v-else>
                                             <div class="pv-recibo"><span>@{{ textos.p4.vale_devuelto }}</span><b>@{{ mon(vista.financiero.valor_historico_devuelto) }}</b></div>
@@ -321,12 +333,13 @@
                                         <label class="flex items-start gap-2 text-sm"><input type="checkbox" class="pv-check" v-model="recibirAhora" data-pv="recibir-ahora"> @{{ textos.p4.recibir_ahora }}</label>
                                         <template v-if="tipo === 'cambio' && recibirAhora">
                                             <p class="lg-sub mt-2">@{{ textos.p4.cambio_requiere_permisos }}</p>
-                                            <template v-if="vista.financiero.saldo_pendiente_cambio > 0">
-                                                <label class="flex items-start gap-2 text-sm mt-2"><input type="checkbox" class="pv-check" v-model="cobrar" data-pv="cobrar-ahora"> @{{ textos.p4.cobro_ahora }} (@{{ mon(vista.financiero.saldo_pendiente_cambio) }})</label>
+                                            <template v-if="montoCobro > 0">
+                                                <label class="flex items-start gap-2 text-sm mt-2"><input type="checkbox" class="pv-check" v-model="cobrar" data-pv="cobrar-ahora"> @{{ descuentoDeuda > 0 ? textos.p4.cobro_diferencia : textos.p4.cobro_ahora }} (@{{ mon(montoCobro) }})</label>
                                                 <div v-if="cobrar" class="mt-2"><label class="lg-caption">@{{ textos.p4.medio }}</label>
                                                     <select class="lg-input" style="min-height: 44px" v-model="medio" data-pv="medio"><option v-for="m in medios" :key="m.codigo" :value="m.codigo">@{{ m.etiqueta }}</option></select></div>
                                             </template>
-                                            <label v-if="vista.financiero.saldo_pendiente_cambio <= 0 || cobrar" class="flex items-start gap-2 text-sm mt-2"><input type="checkbox" class="pv-check" v-model="entregarAhora" data-pv="entregar-ahora"> @{{ textos.p4.entregar }}</label>
+                                            <label v-if="puedeEntregarAhora" class="flex items-start gap-2 text-sm mt-2"><input type="checkbox" class="pv-check" v-model="entregarAhora" data-pv="entregar-ahora"> @{{ textos.p4.entregar }}</label>
+                                            <p v-else-if="descuentoDeuda > 0 && vista.financiero.saldo_pendiente_cambio > 0" class="pv-meta mt-2" data-pv="entrega-despachos">@{{ textos.p4.entrega_por_despachos }}</p>
                                         </template>
                                     </div>
                                 </template>
@@ -453,9 +466,41 @@
                     if (this.tipo === 'cambio' && this.vista.inventario.sale.some(s => ! s.stock_suficiente)) return false;
                     return true;
                 },
+                /** Pedidos de origen cuya deuda baja con la devolucion (la parte de lo devuelto que NO fue pagada). */
+                origenesQueBajan() {
+                    const f = this.vista ? this.vista.financiero : null;
+                    return f ? (f.pedidos_origen || []).filter(o => o.saldo_antes - o.saldo_despues > 0.004) : [];
+                },
+                /** Cuanto de lo devuelto se descuenta de deuda en vez de quedar a favor. */
+                descuentoDeuda() {
+                    return Math.round(this.origenesQueBajan.reduce((x, o) => x + (o.saldo_antes - o.saldo_despues), 0) * 100) / 100;
+                },
+                /** Lo que el cliente queda debiendo DE MAS en total con el cambio (negativo = su deuda total baja). */
+                diferenciaNeta() {
+                    const f = this.vista ? this.vista.financiero : null;
+                    return f ? Math.round((f.saldo_pendiente_cambio - this.descuentoDeuda) * 100) / 100 : 0;
+                },
+                /** Monto que se ofrece cobrar en el acto: la diferencia neta si lo devuelto bajo deuda; si no, el saldo del cambio. */
+                montoCobro() {
+                    const f = this.vista ? this.vista.financiero : null;
+                    if (! f || f.saldo_pendiente_cambio <= 0) return 0;
+                    return this.descuentoDeuda > 0 ? Math.max(0, Math.min(this.diferenciaNeta, f.saldo_pendiente_cambio)) : f.saldo_pendiente_cambio;
+                },
+                /** El servidor solo entrega en mostrador con el pedido del cambio en 0: con cobro parcial no se ofrece. */
+                puedeEntregarAhora() {
+                    const f = this.vista ? this.vista.financiero : null;
+                    if (! f) return false;
+                    return f.saldo_pendiente_cambio <= 0 || (this.cobrar && this.montoCobro >= f.saldo_pendiente_cambio - 0.004);
+                },
                 veredicto() {
                     const f = this.vista ? this.vista.financiero : null, t = this.textos.p4;
                     if (! f) return { clase: 'neutro', icono: '', titulo: '', sub: '', monto: null };
+                    if (this.tipo === 'cambio' && this.descuentoDeuda > 0 && f.saldo_pendiente_cambio > 0) {
+                        const n = this.diferenciaNeta;
+                        if (n > 0) return { clase: 'cobrar', icono: '$', titulo: t.veredicto_diferencia, sub: t.veredicto_diferencia_sub, monto: n };
+                        if (n < 0) return { clase: 'ok', icono: '↓', titulo: t.veredicto_parejo, sub: t.veredicto_deuda_baja_sub.replace(':monto', this.mon(-n)), monto: null };
+                        return { clase: 'ok', icono: '✓', titulo: t.veredicto_parejo, sub: t.veredicto_parejo_sub, monto: null };
+                    }
                     if (this.tipo === 'cambio') {
                         if (f.saldo_pendiente_cambio > 0) return { clase: 'cobrar', icono: '$', titulo: t.veredicto_cobrar, sub: t.veredicto_cobrar_sub, monto: f.saldo_pendiente_cambio };
                         if (f.credito_sobrante > 0) return { clase: 'favor', icono: '★', titulo: t.veredicto_parejo_favor, sub: t.veredicto_favor_sub, monto: f.credito_sobrante };
@@ -669,9 +714,9 @@
                     const cuerpo = {
                         ...this.cuerpo(), tipo: this.tipo, canal: this.canal, motivo: this.motivo, idempotency_key: this.clave,
                         recibir_ahora: mostradorAhora, recepcion, confirmar_conteo: this.confirmarConteo,
-                        completar_cambio: mostradorAhora && this.tipo === 'cambio', entregar_ahora: this.entregarAhora && (this.vista.financiero.saldo_pendiente_cambio <= 0 || this.cobrar),
+                        completar_cambio: mostradorAhora && this.tipo === 'cambio', entregar_ahora: this.entregarAhora && this.puedeEntregarAhora,
                     };
-                    if (this.cobrar && this.vista.financiero.saldo_pendiente_cambio > 0) cuerpo.cobro = { medio: this.medio, monto: this.vista.financiero.saldo_pendiente_cambio };
+                    if (this.cobrar && this.montoCobro > 0) cuerpo.cobro = { medio: this.medio, monto: this.montoCobro };
                     this.$axios.post(this.urlGuardar, cuerpo)
                         .then(r => { this.resultado = r.data; })
                         .catch(e => { this.error = this.mensaje(e); })
