@@ -88,10 +88,10 @@ test('crea el producto y EXACTAMENTE sus variantes (Negro/S, Negro/M, Blanco/L),
 
     expect($carga->estado)->toBe('completada')->and(pc_resultado($carga))->toBe([2 => 'aplicada:producto_creado/DESCRIPCION_GENERADA', 3 => 'aplicada:producto_creado/-', 4 => 'aplicada:producto_creado/COSTO_PENDIENTE'])
         ->and($padre->type)->toBe('configurable')->and($hijos)->toBe(['CGT-H01-BLA-L', 'CGT-H01-NEG-M', 'CGT-H01-NEG-S'])        // 3, no 2 colores × 3 tallas
-        ->and(DB::table('product_super_attributes as s')->join('attributes as a', 'a.id', '=', 's.attribute_id')->where('s.product_id', $padre->id)->orderBy('a.code')->pluck('a.code')->all())->toBe(['color', 'size'])
+        ->and(DB::table('product_super_attributes as s')->join('attributes as a', 'a.id', '=', 's.attribute_id')->where('s.product_id', $padre->id)->orderBy('a.code')->pluck('a.code')->all())->toBe(['cgt_talla', 'color'])
         ->and(pc_valor('CGT-H01-NEG-S', 'price'))->toBe(8500.0)->and(pc_valor('CGT-H01-NEG-S', 'cost'))->toBe(5500.0)
         ->and(pc_valor('CGT-H01-BLA-L', 'price'))->toBe(9900.5)->and(pc_valor('CGT-H01-BLA-L', 'cost'))->toBeNull()        // costo desconocido: NULL, nunca 0
-        ->and(pc_valor('CGT-H01-BLA-L', 'color'))->toBe(pc_opcion('color', 'CGT Blanco'))->and(pc_valor('CGT-H01-BLA-L', 'size'))->toBe(pc_opcion('size', 'L'))
+        ->and(pc_valor('CGT-H01-BLA-L', 'color'))->toBe(pc_opcion('color', 'CGT Blanco'))->and(pc_valor('CGT-H01-BLA-L', 'cgt_talla'))->toBe(pc_opcion('cgt_talla', 'L'))
         ->and(pc_valor('CGT-H01', 'cgt_manga'))->toBe(pc_opcion('cgt_manga', 'CGT Manga Corta'))->and(pc_valor('CGT-H01-NEG-S', 'cgt_manga'))->toBe(pc_opcion('cgt_manga', 'CGT Manga Corta'))
         ->and(pc_valor('CGT-H01', 'tipo_tela'))->toBe(pc_opcion('tipo_tela', 'CGT Piel Durazno'))                              // valor comun del tipo
         ->and(pc_valor('CGT-H01-NEG-S', 'name'))->toBe('Camiseta CGT Hombre CGT Negro S')->and(pc_valor('CGT-H01-NEG-S', 'weight'))->toBe('0.17')
@@ -281,7 +281,7 @@ test('niño usa SU eje de talla (grupo de edad, como el catálogo real): crea co
     expect(pc_resultado($carga))->toMatchArray([2 => 'aplicada:producto_creado/DATOS_PENDIENTES', 3 => 'aplicada:producto_creado/-',
         4 => 'rechazada:RECHAZADA_POR_PROCEDIMIENTO/TALLA_NO_CORRESPONDE', 5 => 'rechazada:RECHAZADA_POR_PROCEDIMIENTO/OPCION_DESCONOCIDA'])
         ->and(DB::table('product_super_attributes as s')->join('attributes as a', 'a.id', '=', 's.attribute_id')->where('s.product_id', $padre)->orderBy('a.code')->pluck('a.code')->all())->toBe(['cgt_edad', 'color'])
-        ->and(pc_valor('CGT-N01-6-8', 'cgt_edad'))->toBe(pc_opcion('cgt_edad', '6-8'))->and(pc_valor('CGT-N01-6-8', 'size'))->toBeNull()
+        ->and(pc_valor('CGT-N01-6-8', 'cgt_edad'))->toBe(pc_opcion('cgt_edad', '6-8'))->and(pc_valor('CGT-N01-6-8', 'cgt_talla'))->toBeNull()
         ->and(DB::table('attribute_options')->where('admin_name', '10-12')->exists())->toBeFalse();
 });
 

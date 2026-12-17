@@ -10,8 +10,9 @@ use Illuminate\Support\Facades\DB;
 
 /*
 | Ayudantes de las pruebas del tipo «Productos — Camisetas piel de durazno» (docs/17). Solo instancia AISLADA (CarguesTestCase). El
-| catalogo es SINTETICO y propio de estas pruebas: atributos `cgt_*`, opciones «CGT …», familias `cgt_*` y productos con SKU `CGT-…`;
-| todo se borra al terminar. Color y talla son los atributos reales `color` y `size` (con opciones sinteticas o las S/M/L/XL de la base).
+| catalogo es SINTETICO y propio de estas pruebas: atributos `cgt_*` (incluida la talla `cgt_talla`), opciones «CGT …», familias `cgt_*` y productos con SKU `CGT-…`;
+| todo se borra al terminar. La talla NO usa el `size` real: sus opciones dependen de la base (otras pruebas dejaron M/L duplicadas) y
+| la prueba no debe depender de ellas ni modificarlas. Color es el atributo real `color` con opciones sinteticas «CGT …».
 */
 
 const PC_PROCEDIMIENTO = 'sp_cg_productos_camisetas_v1';
@@ -68,6 +69,7 @@ function pc_familia(string $codigo, array $atributos): int
 function pc_catalogo(): void
 {
     pc_atributo('color', 'Color', ['CGT Negro', 'CGT Blanco', 'CGT Rosado']);
+    pc_atributo('cgt_talla', 'Talla', ['S', 'M', 'L', 'XL']);                 // XXL no existe a proposito (prueba de talla desconocida)
     pc_atributo('tipo_tela', 'Tipo de tela', ['CGT Piel Durazno']);
     pc_atributo('brand', 'Marca', ['CGT BYLOPEZ']);
     pc_atributo('cgt_manga', 'Manga', ['CGT Manga Corta']);
@@ -76,8 +78,8 @@ function pc_catalogo(): void
 
     $comunes = ['sku', 'name', 'url_key', 'tax_category_id', 'new', 'featured', 'visible_individually', 'status', 'short_description', 'description', 'price', 'cost', 'weight',
         'guest_checkout', 'product_number', 'manage_stock', 'color', 'brand', 'tipo_tela', 'cgt_manga', 'cgt_cuello', 'cgt_composicion'];
-    pc_familia('cgt_hombre', [...$comunes, 'size']);
-    pc_familia('cgt_dama', [...$comunes, 'size']);
+    pc_familia('cgt_hombre', [...$comunes, 'cgt_talla']);
+    pc_familia('cgt_dama', [...$comunes, 'cgt_talla']);
     pc_familia('cgt_nino', $comunes);                                       // como la real de niño: SIN talla
 
     config([
@@ -87,7 +89,7 @@ function pc_catalogo(): void
             'nino' => ['familia' => 'cgt_nino', 'categorias' => [], 'tallas' => 'nino'],
         ],
         'cargues.productos_camisetas.tallas' => ['adulto' => ['S', 'M', 'L', 'XL', 'XXL'], 'nino' => ['4', '6']],
-        'cargues.productos_camisetas.atributos' => ['color' => 'color', 'talla' => 'size', 'manga' => 'cgt_manga', 'cuello' => 'cgt_cuello', 'tipo_tela' => 'tipo_tela', 'composicion' => 'cgt_composicion', 'marca' => 'brand'],
+        'cargues.productos_camisetas.atributos' => ['color' => 'color', 'talla' => 'cgt_talla', 'manga' => 'cgt_manga', 'cuello' => 'cgt_cuello', 'tipo_tela' => 'tipo_tela', 'composicion' => 'cgt_composicion', 'marca' => 'brand'],
         'cargues.productos_camisetas.por_defecto' => ['tipo_tela' => 'CGT Piel Durazno', 'marca' => 'CGT BYLOPEZ', 'manga' => null, 'cuello' => null, 'composicion' => null],
     ]);
 }
@@ -106,6 +108,7 @@ function pc_limpiar(): void
     DB::table('attribute_options')->where('admin_name', 'like', 'CGT %')->delete();
     $atributos = DB::table('attributes')->where('code', 'like', 'cgt\_%')->pluck('id');
     DB::table('product_attribute_values')->whereIn('attribute_id', $atributos)->delete();
+    DB::table('attribute_options')->whereIn('attribute_id', $atributos)->delete();                // p. ej. S/M/L/XL de cgt_talla
     DB::table('attributes')->whereIn('id', $atributos)->delete();
     DB::statement('DROP TABLE IF EXISTS `'.PC_TABLA.'`');
     DB::unprepared('DROP PROCEDURE IF EXISTS '.PC_PROCEDIMIENTO);
