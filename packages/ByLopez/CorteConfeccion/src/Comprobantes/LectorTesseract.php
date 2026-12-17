@@ -24,6 +24,8 @@ use Throwable;
  * comprobante («Banco Davivienda S.A.», impreso en vertical en el margen); solo se completa si aparece ese nombre legal y no es
  * la entidad que RECIBE; si no, queda «por verificar». (2) Una lectura a la vez por servidor («concurrencia»), con espera corta
  * («espera_ocupado»); si sigue ocupado se responde «ocupado» y el registro sigue a mano.
+ *
+ * Fotos JPEG con orientacion EXIF: se enderezan antes del OCR (OrientacionExif); sin EXIF no se gira nada a ciegas.
  */
 class LectorTesseract implements ComprobanteLector
 {
@@ -63,7 +65,16 @@ class LectorTesseract implements ComprobanteLector
         $resultado = null;
 
         try {
-            file_put_contents($temporal, $contenido);
+            // Foto con orientacion EXIF (pixeles «acostados»): se endereza antes del OCR. Respaldo del navegador, que ya la envia
+            // derecha; aqui llega el original al reintentar la lectura de un soporte guardado o si la reduccion fallo.
+            $t = microtime(true);
+            $enderezada = $mime === 'application/pdf' ? null : OrientacionExif::normalizar($contenido, $mime);
+
+            if ($enderezada !== null) {
+                $this->pasadas[] = 'exif'.$enderezada['orientacion'].' '.round(microtime(true) - $t, 1).'s';
+            }
+
+            file_put_contents($temporal, $enderezada['contenido'] ?? $contenido);
 
             return $resultado = $mime === 'application/pdf' ? $this->leerPdf($temporal, $limite) : $this->leerImagen($temporal, $limite, null);
         } finally {
