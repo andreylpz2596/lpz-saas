@@ -3,6 +3,7 @@
 namespace ByLopez\Logistica\Services\Conciliacion99;
 
 use ByLopez\Logistica\Contracts\PagosPendientesDeConfirmar;
+use ByLopez\Logistica\Exceptions\OperacionLogisticaInvalidaException;
 use ByLopez\Logistica\Services\Cuentas\CobroReportadoService;
 use ByLopez\Logistica\Services\Cuentas\CuentaResponsableGuia;
 use ByLopez\Logistica\Services\Entregas\CobrarEntregaService;
@@ -100,11 +101,18 @@ class Propuestas99Service
                 throw new Conciliacion99Exception('CUENTA_INTERMEDIARIO_INACTIVA', 'La cuenta de 99 Envíos no liquida por cuenta corriente. Actívela en Logística › Transportadoras antes de aprobar: así el cobro queda en custodia de 99 hasta el retiro.');
             }
 
-            $res = $this->cobrar->cobrar(
-                $actor, (int) $guia->shipment_id, (string) $r['propuesta_importe'], CobroReportadoService::MEDIO,
-                'Recaudo 99 Envíos · guía '.$c->numero_guia, substr((string) ($c->fecha_consignacion ?? now()), 0, 10),
-                'c99-'.$c->id.'-'.substr((string) $c->huella_fuente, 0, 20),
-            );
+            try {
+                $res = $this->cobrar->cobrar(
+                    $actor, (int) $guia->shipment_id, (string) $r['propuesta_importe'], CobroReportadoService::MEDIO,
+                    'Recaudo 99 Envíos · guía '.$c->numero_guia, substr((string) ($c->fecha_consignacion ?? now()), 0, 10),
+                    'c99-'.$c->id.'-'.substr((string) $c->huella_fuente, 0, 20),
+                );
+            } catch (OperacionLogisticaInvalidaException $e) {
+                // Carrera real (Log28 C99-K05): otro cobro (manual o de otra fuente) cubrió el pedido entre la revisión y la aprobación.
+                // Cartera lo rechaza con su bloqueo; aquí solo se traduce para quien aprueba. No queda nada registrado.
+                throw new Conciliacion99Exception('COBRO_RECHAZADO_CARTERA', 'Cartera no aceptó el cobro: '.($e->detalles['causa'] ?? $e->getMessage())
+                    .' Puede que otro pago haya cubierto el pedido mientras revisaba. Actualice la pantalla; no se registró nada.');
+            }
 
             $pagoId = (int) $res['pago_id'];
 

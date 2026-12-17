@@ -63,6 +63,9 @@
                             @if ($k['valor'] !== null && $clave !== 'disponible')
                                 <span class="lg-sub">{{ $k['n'] }} {{ trans_choice('logistica::conciliacion99.kpi_unidad.'.$clave, $k['n']) }}</span>
                             @endif
+                            @if (($k['sin_acreditar'] ?? '0.00') !== '0.00')
+                                <span class="lg-sub" data-sin-acreditar>{{ $t('kpi_sin_acreditar', ['valor' => Moneda::formatear($k['sin_acreditar'])]) }}</span>
+                            @endif
                             <span class="c99-kpi-ayuda">{{ $k['ayuda'] }}</span>
                         </a>
                     @endforeach

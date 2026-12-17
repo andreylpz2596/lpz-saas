@@ -89,7 +89,7 @@ test('PV-32 flujo HTTP del asistente: buscar cliente → prendas devolvibles →
     expect((float) $v['financiero']['valor_historico_devuelto'])->toBe(60000.0)
         ->and((float) $v['financiero']['credito_real_generado'])->toBe(20000.0)
         ->and($v['inventario']['entra'][0]['cantidad'])->toBe(6)
-        ->and(DB::table('bylopez_lg_posventas')->count())->toBe(0)
+        ->and(DB::table('bylopez_lg_posventas')->where('customer_id', $e['cliente']->id)->count())->toBe(0)
         ->and(pv_stock($e))->toBe($stock);
 
     $cuerpo = pvh_cuerpo($e);
@@ -114,7 +114,7 @@ test('PV-33 errores de negocio llegan como JSON {ok:false, codigo, mensaje} con 
     $sinMotivo = $this->actingAs($bodega, 'admin')->postJson(route('admin.logistica.posventa.guardar'), pvh_cuerpo($e, ['motivo' => '']));
     $sinMotivo->assertStatus(422)->assertJsonPath('codigo', 'motivo_requerido');
 
-    expect(DB::table('bylopez_lg_posventas')->count())->toBe(0);
+    expect(DB::table('bylopez_lg_posventas')->where('customer_id', $e['cliente']->id)->count())->toBe(0);
 });
 
 test('PV-34 aprobar una excepcion por HTTP: Bodega registra fuera de plazo, administracion aprueba y luego Bodega recibe', function () {

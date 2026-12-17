@@ -47,11 +47,13 @@ return [
         'sin_pedido' => 'What did 99 credit without a ByLopez order?',
     ],
 
+    'kpi_sin_acreditar' => 'of which :valor not credited by 99',
     'kpi_unidad' => ['deuda_nacional' => 'order|orders', 'por_acreditar' => 'waybill|waybills', 'en_custodia' => 'item|items', 'disponible' => '', 'retiros_en_proceso' => 'withdrawal|withdrawals', 'recibido_banco' => 'withdrawal|withdrawals', 'sin_distribuir' => 'withdrawal|withdrawals', 'diferencias' => 'waybill|waybills', 'intervencion' => 'case|cases', 'sin_pedido' => 'waybill|waybills'],
     'kpi_ayuda' => [
         'deuda_nacional' => 'Real Receivables balance of orders with a 99 waybill (what the customer still owes). An approved collection no longer counts here.',
         'por_acreditar' => '99 waybills delivered in ByLopez, with collection, without verified credit in the statement or recorded collection.',
         'en_custodia' => 'Live balance of the 99ENVIOS account: approved customer collections (and their justified differences) that 99 has not yet handed to ByLopez.',
+        'en_custodia_faltante' => 'Of this, :valor are deductions 99 made and did NOT credit (unjustified negative differences): not money confirmed at 99. Review them under Differences: justify them as a cost or claim them from 99.',
         'disponible' => 'Available REPORTED by 99 in the latest cut-off (:corte). Balance rebuilt from the loaded statement: :extracto (no opening balance: not directly comparable).',
         'retiros_en_proceso' => 'Withdrawals requested in 99 not yet paid.',
         'recibido_banco' => 'Withdrawals with recorded bank receipt and proof.',

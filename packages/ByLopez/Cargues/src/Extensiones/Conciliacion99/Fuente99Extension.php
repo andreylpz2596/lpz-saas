@@ -71,7 +71,8 @@ abstract class Fuente99Extension implements ExtensionTipo
         DB::table($tabla)->where('cg_carga_id', $carga->id)->whereNull('cg_estado')->orderBy('cg_fila_origen')->chunkById(200, function ($lote) use ($carga, $tabla, $total, &$hechas, &$tocadas, $progreso) {
             foreach ($lote as $f) {
                 try {
-                    DB::transaction(function () use ($carga, $tabla, $f, &$tocadas) {
+                    // Una transacción por fila; un interbloqueo con otra carga del mismo archivo se reintenta (Fuentes99::INTENTOS_FILA).
+                    $this->fuentes->enTransaccionDeFila(function () use ($carga, $tabla, $f, &$tocadas) {
                         $r = $this->aplicarFila($carga, $f);
                         $tocadas[] = $r['ref'] ?? null;
                         $this->marcar($tabla, (int) $f->cg_id, $r['estado'], $r['estado'] === Estados::FILA_APLICADA ? 'registrada' : 'sin_cambio', $r['codigo'] ?? null, $r['mensaje']);

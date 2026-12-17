@@ -47,11 +47,13 @@ return [
         'sin_pedido' => '¿Qué acreditó 99 sin pedido en ByLopez?',
     ],
 
+    'kpi_sin_acreditar' => 'de ello :valor sin acreditar por 99',
     'kpi_unidad' => ['deuda_nacional' => 'pedido|pedidos', 'por_acreditar' => 'guía|guías', 'en_custodia' => 'partida|partidas', 'disponible' => '', 'retiros_en_proceso' => 'retiro|retiros', 'recibido_banco' => 'retiro|retiros', 'sin_distribuir' => 'retiro|retiros', 'diferencias' => 'guía|guías', 'intervencion' => 'caso|casos', 'sin_pedido' => 'guía|guías'],
     'kpi_ayuda' => [
         'deuda_nacional' => 'Saldo real de Cartera de los pedidos con guía de 99 (lo que el cliente todavía debe). Un cobro aprobado ya no cuenta aquí.',
         'por_acreditar' => 'Guías de 99 entregadas en ByLopez, con recaudo, sin acreditación comprobada en el extracto ni cobro registrado.',
         'en_custodia' => 'Saldo vivo de la cuenta 99ENVIOS: cobros al cliente aprobados (y sus diferencias justificadas) que 99 aún no ha entregado a ByLopez.',
+        'en_custodia_faltante' => 'De esto, :valor son descuentos que 99 hizo y NO acreditó (diferencias negativas sin justificar): no es dinero confirmado en 99. Revíselos en Diferencias: se justifican como costo o se reclaman a 99.',
         'disponible' => 'Disponible INFORMADO por 99 en el último corte (:corte). Saldo reconstruido del extracto cargado: :extracto (sin saldo inicial: no son comparables directamente).',
         'retiros_en_proceso' => 'Retiros solicitados en 99 aún no pagados.',
         'recibido_banco' => 'Retiros con recepción bancaria registrada y comprobante.',

@@ -196,7 +196,7 @@ test('PV-25 la vista previa separa INVENTARIO y FINANZAS, coincide con el result
         ->and($f['pedidos_origen'][0]['pagos_confirmados'])->toBe(50000.0)
         ->and($f['pedidos_origen'][0]['total_operativo_despues'])->toBe(40000.0)
         // No escribio nada.
-        ->and(DB::table('bylopez_lg_posventas')->count())->toBe(0)
+        ->and(DB::table('bylopez_lg_posventas')->where('customer_id', $s['p1']->customer_id)->count())->toBe(0)
         ->and((int) DB::table('product_inventories')->where('product_id', $s['e']['variante']->id)->sum('qty'))->toBe($stock);
 
     // El resultado real coincide con la vista previa.
@@ -220,7 +220,7 @@ test('PV-26 sin stock vendible de la prenda nueva NO hay cambio (D-PV-14): ni la
 
     expect($error?->codigo)->toBe(Invalida::POSVENTA_SIN_STOCK)
         ->and($error->detalles['disponible'])->toBe(50)
-        ->and(DB::table('bylopez_lg_posventas')->count())->toBe(0)
+        ->and(DB::table('bylopez_lg_posventas')->where('customer_id', $s['p1']->customer_id)->count())->toBe(0)
         ->and((int) DB::table('product_inventories')->where('product_id', $s['e']['variante']->id)->sum('qty'))->toBe($stock);
 });
 

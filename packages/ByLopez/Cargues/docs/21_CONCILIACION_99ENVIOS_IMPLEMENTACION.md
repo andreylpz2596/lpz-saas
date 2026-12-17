@@ -164,7 +164,7 @@ Además se muestra lo que sigue en custodia: recaudo − conciliado.
 
 ### 10.4 Pruebas
 
-`Log27Conciliacion99FinancieroTest`: 17 pruebas, 190 aserciones (F01–F17). Detalle en §8 y en el estado.
+`Log27Conciliacion99FinancieroTest`: 19 pruebas, 230 aserciones (F01–F19; F18–F19 en §12.4). Detalle en §8 y en el estado.
 
 ## 11. Reversa segura (probada en una copia aislada de dev, 2026-12-16)
 
@@ -195,3 +195,152 @@ Borrar tablas no es una reversa. Los cobros aprobados son pagos reales de Carter
 - la reinstalación de las tres migraciones dio OK.
 
 `Log27` F17 comprueba que la 100026 se niega cuando hay una justificación.
+
+## 12. Estabilización (2026-12-16, segunda jornada)
+
+### 12.1 Decisiones de Camilo (2026-12-16)
+
+| Tema | Decisión |
+|---|---|
+| Modelo | Cuenta corriente de 99 Envíos como intermediario responsable del recaudo: **aprobado** |
+| Permisos | Al inicio, solo el administrador aprueba y gestiona (`logistica.cuentas.conciliacion_99.aprobar` solo al rol administrador) |
+| Tolerancias automáticas | $ 0 y 0 % (parametrizables en `bylopez_lg_99_tolerancias`) |
+| Diferencia histórica $ 351.063,99 | Sigue **abierta** |
+| Guías sin pedido | Solo vínculo manual con evidencia |
+| Comisiones | Sin cambios en sus reglas |
+
+Ninguna de estas decisiones autoriza cambios en producción.
+
+### 12.2 Cuenta de VALIDAR en pruebas: diagnóstico y script v2
+
+**Diagnóstico (solo lectura, 2026-12-16):**
+- El servidor de pruebas corre MariaDB 10.11.14 sobre Ubuntu 24.04 con CloudPanel.
+- La aplicación entra como `lpzpruebasuser@%`, sin `GRANT OPTION`. Por eso ni la aplicación ni `instalar-99` pueden crear ni conceder la cuenta.
+- VALIDAR conecta por `127.0.0.1` y el servidor la identifica como `@localhost` (`skip_name_resolve = 0`).
+- No hay una cuenta anónima que tape a la de VALIDAR: la cuenta de la aplicación entra por la misma vía.
+- El error 1045 es idéntico para «cuenta inexistente» y para «contraseña distinta». Solo root puede distinguirlos, con el modo `diagnosticar`.
+- Las intermedias `bylopez_cgi_99_*` aún no existen: se crean al activar cada tipo. Por eso el script se ejecuta dos veces, antes y después de `instalar-99`.
+- Referencia (producción, solo lectura): `lpzsaas_cgval@%` tiene exactamente el mínimo. Es decir, `SELECT, UPDATE` en las 5 intermedias, `SELECT` en las 4 tablas de guías y `EXECUTE` en los 5 procedimientos activos.
+
+**Defectos del script v1, corregidos en el v2 (`docs/plantillas/conceder_validar_pruebas.sh`):**
+
+| v1 | v2 |
+|---|---|
+| Se ejecutaba como root desde la carpeta del sitio, que el usuario web puede modificar | Exige una copia propiedad de root, no modificable por otros y fuera de `/home` |
+| Base, usuario y procedimientos leídos del `.env` o de una tabla escribible por la aplicación, interpolados en SQL como root (un `.env` alterado podía redirigir los GRANT o hacer `ALTER USER root`) | Nombres fijos en el script. Del `.env` solo se lee la contraseña, validada con `^[A-Za-z0-9]{20,64}$`; si el `.env` apunta a otra base o cuenta, se detiene |
+| Contraseña en la línea de comandos (`mysql -e`, visible en `ps`) | El SQL viaja por stdin y la clave por un archivo temporal 600 |
+| Interpretaba la salida de `clpctl db:show:master-credentials`, cuyo formato la documentación oficial solo muestra como imagen | Usa el socket de root de MariaDB; si no entra, pide la clave maestra sin eco |
+| Host `%` | Host `127.0.0.1`. Se probó que entra con y sin resolución de nombres |
+| `EXECUTE` también a versiones retiradas | Solo a los 8 procedimientos activos, y solo si son `SQL SECURITY INVOKER` |
+| Sin `REVOKE`: los permisos de más sobrevivían | `REVOKE ALL` + `GRANT`: el resultado es siempre idéntico |
+| Sin modo de diagnóstico ni de reversa | `diagnosticar` (solo lectura), `aplicar`, `revertir` (`DROP USER` solo de esa cuenta) |
+
+**Pruebas del v2** (MariaDB 10.4 aislada, puerto 3401, copia del script que solo cambia ruta, control de root y puerto):
+
+| Escenario | Resultado |
+|---|---|
+| Cuenta inexistente | «NO EXISTE en ningún host», sin cambios |
+| Aplicar | Permisos iguales a producción; las 3 intermedias 99 ausentes quedan como PENDIENTE; ingreso con la clave del `.env`: OK |
+| Mínimo privilegio | Lee y actualiza la intermedia y ejecuta el procedimiento activo. Se le deniega: leer `customers`, escribir guías, `INSERT`, la versión retirada y la base `mysql` |
+| Repetir aplicar | Mismos permisos (huella idéntica) |
+| Clave distinta | «existe pero la contraseña no coincide»; aplicar la alinea |
+| `GRANT ALL` previo | Desaparece al aplicar (de 1 línea `ALL PRIVILEGES` a 0) |
+| Intermedias 99 creadas | Aplicar concede las 3 |
+| `.env` alterado (otra base, `root`, clave con comillas) | DETENIDO en los tres casos |
+| Procedimiento DEFINER | DETENIDO, sin cambiar ningún permiso |
+| Ejecutado desde `/home` | DETENIDO |
+| Revertir | Cuenta eliminada; las demás cuentas, 5 antes y 5 después |
+| Clave en el script | 0 apariciones |
+
+**Sin probar:** los controles de dueño root y de archivo modificable por otros (Windows no los reproduce), y la ejecución en el servidor real.
+
+**Alternativa sin script** (SQL directo como root), equivalente al modo `aplicar`. La clave se copia del `.env` y no queda en el historial (`MYSQL_HISTFILE=/dev/null`):
+
+```sql
+CREATE USER IF NOT EXISTS 'lpzpruebas_cgval'@'127.0.0.1' IDENTIFIED BY '<clave del .env>';
+ALTER USER 'lpzpruebas_cgval'@'127.0.0.1' IDENTIFIED BY '<clave del .env>';
+REVOKE ALL PRIVILEGES, GRANT OPTION FROM 'lpzpruebas_cgval'@'127.0.0.1';
+GRANT SELECT, UPDATE ON `lpzpruebas`.`bylopez_cgi_prueba_e1` TO 'lpzpruebas_cgval'@'127.0.0.1';
+GRANT SELECT, UPDATE ON `lpzpruebas`.`bylopez_cgi_envios_completos` TO 'lpzpruebas_cgval'@'127.0.0.1';
+GRANT SELECT, UPDATE ON `lpzpruebas`.`bylopez_cgi_clientes_historicos` TO 'lpzpruebas_cgval'@'127.0.0.1';
+GRANT SELECT, UPDATE ON `lpzpruebas`.`bylopez_cgi_productos_camisetas` TO 'lpzpruebas_cgval'@'127.0.0.1';
+GRANT SELECT, UPDATE ON `lpzpruebas`.`bylopez_cgi_inventario_conteo` TO 'lpzpruebas_cgval'@'127.0.0.1';
+GRANT SELECT ON `lpzpruebas`.`bylopez_lg_guias` TO 'lpzpruebas_cgval'@'127.0.0.1';
+GRANT SELECT ON `lpzpruebas`.`bylopez_lg_guia_estados_proveedor` TO 'lpzpruebas_cgval'@'127.0.0.1';
+GRANT SELECT ON `lpzpruebas`.`bylopez_lg_guia_estado_proveedor_eventos` TO 'lpzpruebas_cgval'@'127.0.0.1';
+GRANT SELECT ON `lpzpruebas`.`bylopez_lg_proveedor_transportadoras` TO 'lpzpruebas_cgval'@'127.0.0.1';
+GRANT EXECUTE ON PROCEDURE `lpzpruebas`.`sp_cg_prueba_e1` TO 'lpzpruebas_cgval'@'127.0.0.1';
+GRANT EXECUTE ON PROCEDURE `lpzpruebas`.`sp_cg_envios_completos_v3` TO 'lpzpruebas_cgval'@'127.0.0.1';
+GRANT EXECUTE ON PROCEDURE `lpzpruebas`.`sp_cg_clientes_historicos_v2` TO 'lpzpruebas_cgval'@'127.0.0.1';
+GRANT EXECUTE ON PROCEDURE `lpzpruebas`.`sp_cg_productos_camisetas_v1` TO 'lpzpruebas_cgval'@'127.0.0.1';
+GRANT EXECUTE ON PROCEDURE `lpzpruebas`.`sp_cg_inventario_conteo_v1` TO 'lpzpruebas_cgval'@'127.0.0.1';
+GRANT EXECUTE ON PROCEDURE `lpzpruebas`.`sp_cg_99_cartera_v1` TO 'lpzpruebas_cgval'@'127.0.0.1';
+GRANT EXECUTE ON PROCEDURE `lpzpruebas`.`sp_cg_99_extracto_v1` TO 'lpzpruebas_cgval'@'127.0.0.1';
+GRANT EXECUTE ON PROCEDURE `lpzpruebas`.`sp_cg_99_retiros_v1` TO 'lpzpruebas_cgval'@'127.0.0.1';
+-- Después de cargues:instalar-99 (crea las intermedias 99):
+GRANT SELECT, UPDATE ON `lpzpruebas`.`bylopez_cgi_99_cartera` TO 'lpzpruebas_cgval'@'127.0.0.1';
+GRANT SELECT, UPDATE ON `lpzpruebas`.`bylopez_cgi_99_extracto` TO 'lpzpruebas_cgval'@'127.0.0.1';
+GRANT SELECT, UPDATE ON `lpzpruebas`.`bylopez_cgi_99_retiros` TO 'lpzpruebas_cgval'@'127.0.0.1';
+-- Reversa: DROP USER 'lpzpruebas_cgval'@'127.0.0.1';
+```
+
+### 12.3 Concurrencia real (`Log28Conciliacion99ConcurrenteTest`, grupo `concurrencia`)
+
+En cada caso corren dos procesos PHP independientes, cada uno con su conexión y su transacción, liberados a la vez por un archivo-barrera. Como confirman datos, solo corren en una base descartable declarada: `PRUEBAS_CONCURRENCIA_DB=<base>`. Sin esa variable se omiten con el motivo.
+
+| Caso | Resultado (5 rondas, 6/6 en cada una) |
+|---|---|
+| K01 Dos administradores aprueban la misma propuesta | Un cobro y un recaudo; el otro recibe `PROPUESTA_YA_APROBADA`; el pedido queda aplicado en 90.000, no 180.000 |
+| K02 Dos administradores distribuyen el mismo retiro y la misma partida | Una distribución viva; el otro recibe `EXCEDE_RECIBIDO`; la custodia baja una sola vez |
+| K03 Reverso de recepción a la vez que una distribución | Gana uno: la distribución 1 vez, el reverso 4 veces. Nunca queda distribuido un retiro sin recepción |
+| K04 Reverso de una distribución a la vez que otro retiro distribuye la misma partida | La partida nunca queda cubierta dos veces. En las 5 rondas la segunda distribución llegó antes del reverso (`PARTIDAS_NO_DISPONIBLES`): solo se vio ese orden |
+| K05 Cobro manual a la vez que la aprobación de 99 | El pedido nunca queda cubierto dos veces. En las 5 rondas ganó el manual; 99 recibe `COBRO_RECHAZADO_CARTERA`. Solo se vio ese orden |
+| K06 Mismo archivo aplicado a la vez por dos cargas | Sin duplicados: cada fila «aplicada» en una carga y «sin cambio» en la otra |
+
+**Corregido gracias a estas pruebas:**
+1. **K06.** Las dos cargas bloqueaban el mismo hueco del índice único y MariaDB abortaba una por interbloqueo. La fila quedaba rechazada con «Error de base de datos», aunque no había nada que corregir. Ahora cada fila corre en `Fuentes99::enTransaccionDeFila`, con 3 intentos, y la extensión del cargue usa ese mismo método.
+2. **K05.** El rechazo de Cartera llegaba como `cobro_rechazado`, un texto técnico. Ahora llega como `COBRO_RECHAZADO_CARTERA`, con un mensaje claro y sin registrar nada.
+3. **Log27 F12** era un falso positivo: el «segundo administrador» tenía otro rol y la prueba pasaba por `SOLO_ADMINISTRADOR`. Ahora usa el mismo rol (`c99_otro_admin`), y las 14 aserciones de rechazo de Log27 fijan el código exacto.
+
+### 12.4 ¿De quién es un faltante? ¿Qué es un excedente?
+
+La evidencia del importe recaudado es el **valor cobrado** (valor comercial) que el propio archivo de 99 reporta por la guía.
+
+| Situación | Regla | Efecto |
+|---|---|---|
+| 99 cobró **menos** de lo que debe el cliente (`cobrado < exigible`) | `cobro_insuficiente`: solo individual, con motivo, y solo por lo cobrado | El resto sigue como deuda **del cliente** (Cartera y Morosos). No pasa a 99 |
+| 99 cobró **todo** pero acreditó menos (BYL-291) | `conciliable_con_diferencia`: solo individual, con motivo | El cliente queda al día por esa evidencia. La diferencia queda **por justificar**: no se da por dinero que 99 tenga ni por pérdida, y la comisión sigue bloqueada |
+| 99 **no informa** cuánto cobró | No aprobable (`PROPUESTA_NO_APROBABLE`) | Nada se mueve; el cliente sigue debiendo todo |
+| 99 acreditó **de más** (BYL-264, BYL-385) | Se aplica solo lo exigible | El excedente no es ingreso del pedido, ni saldo a favor del cliente, ni base de comisión. Queda identificado hasta justificarse y viaja a la cuenta de 99 como partida de diferencia |
+
+En BYL-291, 99 cobró 191.966 al cliente: el pedido (179.000) más 12.966 de flete. Descontó un servicio de 35.731,45, que supera ese flete en 22.765,45. Normalmente es un costo, no una deuda. Por eso:
+- el indicador «En custodia de 99» ahora muestra aparte «de ello X sin acreditar por 99» (diferencias negativas sin justificar);
+- la diferencia sale de ese renglón al justificarla, por ejemplo con `flete_descontado_99`.
+
+`Log27` F18 cubre los tres orígenes del faltante y F19 los excedentes de 264 y 385. Este último incluye la base de comisión: las líneas de comisión del pedido quedan idénticas.
+
+### 12.5 Regresión
+
+**Pruebas de 99:**
+- `Log27`: 19/19 (230 aserciones).
+- `Log28`: 6/6 en 5 rondas.
+
+**Cargues** (instancia aislada, tras el cambio de la extensión): 177/182. Las 5 fallas son de `ProductosCamisetasTest` y su causa quedó demostrada:
+- La base copiada tiene las tallas `M` y `L` duplicadas en el atributo `size` (ids 102699 y 102700). Pertenecen a productos `RCC5-…` que otra prueba dejó confirmados.
+- Con esas dos opciones renombradas temporalmente, `ProductosCamisetasTest` da 10/10. Después se revirtió.
+- No es de 99 y no se corrigió aquí. La corrección corresponde a la prueba que dejó los datos, o bien a `ProductosCamisetasTest`, que debería crear sus propias tallas.
+
+**Posventa (8 fallas de la suite completa):**
+- Causa: 8 aserciones contaban toda la tabla `bylopez_lg_posventas` y suponían que estaba vacía. `Log23` (concurrencia, sin transacción) deja 2 posventas confirmadas.
+- Corrección: las aserciones cuentan solo las posventas del cliente de cada prueba. Además, `Log23` y `Log28` se omiten, con su motivo, salvo en una base descartable declarada.
+- No se excluyen grupos en silencio.
+
+### 12.6 Archivos de ejemplo y escenarios en pruebas
+
+`php artisan cargues:c99-archivos-prueba --pedidos=A,B,C,D [--salida=…]` genera los 4 archivos sintéticos: envíos completos, cartera completa, extracto y retiros.
+- Parte de cuatro pedidos despachados con guía de 99 y contra entrega.
+- Casos: A como BYL-387 (−165,78), B como BYL-291 (−22.765,45), C como BYL-264 (+7.124,70) y D cobro parcial (−20.000 del cliente). Agrega una guía E sin pedido, un retiro «pagado» por la suma acreditada y uno «Rechazado».
+- Solo lee la base y no se ejecuta en producción.
+- Se probó contra una base local; los importes cuadran al centavo.
+
+Los pedidos de escenario en pruebas **no se crearon todavía**. Dependen de que VALIDAR funcione, porque la entrega llega con el cargue de Envíos completos, y conviene crearlos por el flujo real («Nueva venta» y despacho con guía de 99).

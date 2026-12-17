@@ -2,6 +2,7 @@
 
 namespace ByLopez\Logistica\Services\Conciliacion99;
 
+use Closure;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -14,6 +15,19 @@ use Illuminate\Support\Facades\DB;
  */
 class Fuentes99
 {
+    /**
+     * Intentos por fila. Dos cargas del MISMO archivo a la vez bloquean el mismo hueco del índice único (guía o huella aún inexistente) y
+     * MariaDB aborta una por interbloqueo (1213); al reintentar, esa fila ya está registrada y queda «sin cambio». Sin reintento la fila
+     * quedaba rechazada con «Error de base de datos» aunque no hubiera nada que corregir (Log28 C99-K06).
+     */
+    public const INTENTOS_FILA = 3;
+
+    /** Registra UNA fila del cargue en su propia transacción, reintentando un interbloqueo. */
+    public function enTransaccionDeFila(Closure $registrar): mixed
+    {
+        return DB::transaction($registrar, self::INTENTOS_FILA);
+    }
+
     public function sucursalPorDefecto(): ?string
     {
         $s = trim((string) config('logistica.conciliacion_99.sucursal'));

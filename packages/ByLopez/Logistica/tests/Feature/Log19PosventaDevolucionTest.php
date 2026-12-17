@@ -104,7 +104,7 @@ test('PV-04 la vista previa (misma formula, sin escribir) coincide exactamente c
 
     // Nada se escribio.
     expect(pv_stock($e))->toBe($stock)
-        ->and(DB::table('bylopez_lg_posventas')->count())->toBe(0)
+        ->and(DB::table('bylopez_lg_posventas')->where('customer_id', $e['cliente']->id)->count())->toBe(0)
         ->and(pv_cartera($e)->devuelto)->toBe(0.0);
 
     pv_registrar($e);
@@ -188,7 +188,7 @@ test('PV-09 una prenda defectuosa exige motivo del catalogo y los faltantes exig
 
     expect(pv_error(fn () => pv_registrar($e, 6, ['recepcion' => [(int) $e['item']->id => ['aptas' => 4, 'novedad' => 2]]])))->toBe(Invalida::DEFECTO_MOTIVO_INVALIDO)
         ->and(pv_error(fn () => pv_registrar($e, 6, ['recepcion' => [(int) $e['item']->id => ['aptas' => 3, 'novedad' => 0]]])))->toBe(Invalida::RECEPCION_MOTIVO_REQUERIDO)
-        ->and(DB::table('bylopez_lg_posventas')->count())->toBe(0);   // todo o nada: ni la solicitud queda a medias
+        ->and(DB::table('bylopez_lg_posventas')->where('customer_id', $e['cliente']->id)->count())->toBe(0);   // todo o nada: ni la solicitud queda a medias
 });
 
 test('PV-10 idempotencia: la misma clave devuelve la MISMA posventa y no vuelve a sumar stock ni a devolver valor', function () {
@@ -206,7 +206,7 @@ test('PV-10 idempotencia: la misma clave devuelve la MISMA posventa y no vuelve 
         ->and($b->posventa->id)->toBe($a->id)
         ->and(pv_stock($e))->toBe($stock + 6)
         ->and(pv_cartera($e)->devuelto)->toBe(60000.0)
-        ->and(Posventa::query()->count())->toBe(1);
+        ->and(Posventa::query()->where('customer_id', $e['cliente']->id)->count())->toBe(1);
 
     // Misma clave con OTRA solicitud = conflicto.
     expect(pv_error(fn () => pv_registrar($e, 5, ['idempotencyKey' => $clave])))->toBe(Invalida::IDEMPOTENCIA_CONFLICTO);
@@ -289,7 +289,7 @@ test('PV-14 una prenda ya reintegrada A MANO (conteo/ajuste posterior a la entre
 
     expect($error?->codigo)->toBe(Invalida::POSVENTA_CONTEO_POSTERIOR)
         ->and(pv_stock($e))->toBe($stock)
-        ->and(DB::table('bylopez_lg_posventas')->count())->toBe(0);
+        ->and(DB::table('bylopez_lg_posventas')->where('customer_id', $e['cliente']->id)->count())->toBe(0);
 
     // Con la confirmacion explicita de Bodega SI se reingresa.
     pv_registrar($e, 6, ['confirmarConteoPosterior' => true]);

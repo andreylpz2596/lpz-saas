@@ -58,7 +58,8 @@ class Panel99Service
         return [
             'deuda_nacional' => ['n' => $deudaNacional['n'], 'valor' => Formato99::decimal($deudaNacional['s']), 'ayuda' => $ayuda('deuda_nacional'), 'enlace' => ['tab' => 'guias', 'estado' => 'con_saldo']],
             'por_acreditar' => ['n' => (int) $sinAcreditar->n, 'valor' => $dec($sinAcreditar->s), 'ayuda' => $ayuda('por_acreditar'), 'enlace' => ['tab' => 'diferencias', 'incidencia' => 'por_acreditar']],
-            'en_custodia' => ['n' => (int) $custodia->n, 'valor' => $dec($custodia->s), 'ayuda' => $ayuda('en_custodia'), 'enlace' => ['tab' => 'retiros', 'vista' => 'custodia']],
+            'en_custodia' => ['n' => (int) $custodia->n, 'valor' => $dec($custodia->s), 'sin_acreditar' => Formato99::decimal($difAprobadas['faltante']),
+                'ayuda' => $ayuda('en_custodia').($difAprobadas['faltante'] > 0 ? ' '.$ayuda('en_custodia_faltante', ['valor' => Moneda::formatear(Formato99::decimal($difAprobadas['faltante']))]) : ''), 'enlace' => ['tab' => 'retiros', 'vista' => 'custodia']],
             'disponible' => ['n' => 0, 'valor' => $ultimoCorte?->disponible_reportado, 'ayuda' => $ayuda('disponible', ['corte' => $ultimoCorte?->consecutivo ?? '—', 'extracto' => Moneda::formatear(Formato99::decimal($extracto))]), 'enlace' => ['tab' => 'cortes']],
             'retiros_en_proceso' => ['n' => (int) $retirosProceso->n, 'valor' => $dec($retirosProceso->s), 'ayuda' => $ayuda('retiros_en_proceso'), 'enlace' => ['tab' => 'retiros', 'estado' => 'pendiente']],
             'recibido_banco' => ['n' => (int) $recibido->n, 'valor' => $dec($recibido->s), 'ayuda' => $ayuda('recibido_banco'), 'enlace' => ['tab' => 'retiros', 'estado' => 'recibido']],
@@ -92,11 +93,13 @@ class Panel99Service
         return ['n' => $n, 's' => $s];
     }
 
-    /** Cobros aprobados cuya diferencia (acreditado − aplicado) sigue sin justificar. @return array{n:int, s:int, ids:list<int>} */
+    /** Cobros aprobados cuya diferencia (acreditado − aplicado) sigue sin justificar. @return array{n:int, s:int, faltante:int, ids:list<int>} */
     public function diferenciasSinJustificar(): array
     {
         $dif = app(Diferencias99Service::class);
-        $out = ['n' => 0, 's' => 0, 'ids' => []];
+        // 'faltante': la parte NEGATIVA (99 acreditó menos de lo aplicado al cliente). Está dentro de la custodia contable, pero 99 no la
+        // acreditó: no es dinero confirmado en 99 hasta justificarla (costo/flete) o reclamarla.
+        $out = ['n' => 0, 's' => 0, 'faltante' => 0, 'ids' => []];
 
         foreach (DB::table('bylopez_lg_99_cartera')->where('propuesta_estado', 'aprobada')->whereNotNull('diferencia')->where('diferencia', '<>', 0)->get() as $c) {
             $p = $dif->pendiente($c);
@@ -104,6 +107,7 @@ class Panel99Service
             if ($p !== 0) {
                 $out['n']++;
                 $out['s'] += abs($p);
+                $out['faltante'] += $p < 0 ? -$p : 0;
                 $out['ids'][] = (int) $c->id;
             }
         }

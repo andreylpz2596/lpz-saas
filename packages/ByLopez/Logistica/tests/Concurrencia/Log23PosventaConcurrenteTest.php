@@ -13,7 +13,9 @@ require_once __DIR__.'/../helpersPosventa.php';
 | los datos de la prueba quedan confirmados, no se deshacen con una transaccion).
 |
 | Ejecutar (base descartable clonada de la de posventa):
-|   DB_DATABASE=lpz_cf_posventa_conc BASE_DE_PRUEBAS_EXCLUSIVA=lpz_cf_posventa_conc vendor/bin/pest packages/ByLopez/Logistica/tests/Concurrencia
+|   DB_DATABASE=lpz_cf_posventa_conc BASE_DE_PRUEBAS_EXCLUSIVA=lpz_cf_posventa_conc PRUEBAS_CONCURRENCIA_DB=lpz_cf_posventa_conc \
+|     vendor/bin/pest packages/ByLopez/Logistica/tests/Concurrencia
+| Sin PRUEBAS_CONCURRENCIA_DB igual al nombre de la base, se OMITE con ese motivo (no falla ni ensucia la base compartida).
 |
 | - Pedido de 10 unidades entregadas. Dos procesos piden devolver 6 a la vez (12 > 10): el bloqueo de las lineas los serializa y SOLO uno
 |   puede quedar; el otro recibe «cantidad excede lo devolvible». El stock sube UNA sola vez.
@@ -29,18 +31,27 @@ abstract class PvConcurrenciaTestCase extends TestCase
 uses(PvConcurrenciaTestCase::class)->group('concurrencia');
 
 beforeEach(function () {
+    // Confirma datos (sin transacción): en la base COMPARTIDA de la suite dejaba posventas `pvc-…` que otras pruebas veían.
+    $base = (string) DB::selectOne('SELECT DATABASE() AS b')->b;
+
+    if (getenv('PRUEBAS_CONCURRENCIA_DB') !== $base) {
+        $this->markTestSkipped("Concurrencia real: confirma datos. Solo corre en una base descartable declarada (PRUEBAS_CONCURRENCIA_DB={$base}).");
+    }
+
     $this->procesos = [];
     $this->barrera = sys_get_temp_dir().DIRECTORY_SEPARATOR.'pvc_'.substr(uniqid(), -8);
 });
 
 afterEach(function () {
-    foreach ($this->procesos as $proceso) {
+    foreach ($this->procesos ?? [] as $proceso) {
         if ($proceso->isRunning()) {
             $proceso->stop(0);
         }
     }
 
-    @unlink($this->barrera);
+    if (isset($this->barrera)) {
+        @unlink($this->barrera);
+    }
 });
 
 function pvc_lanzar($test, array $p): Process

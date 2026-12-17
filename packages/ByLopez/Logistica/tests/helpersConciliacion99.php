@@ -2,8 +2,12 @@
 
 use ByLopez\Logistica\DataObjects\SolicitudEventoEnvio;
 use ByLopez\Logistica\Enums\FuenteEventoLogistico as Fuente;
+use ByLopez\Logistica\Models\MovimientoCuenta;
 use ByLopez\Logistica\Services\Conciliacion99\Clasificador99;
+use ByLopez\Logistica\Services\Conciliacion99\Conciliacion99Exception;
 use ByLopez\Logistica\Services\Conciliacion99\Fuentes99;
+use ByLopez\Logistica\Services\Conciliacion99\Propuestas99Service;
+use ByLopez\Logistica\Services\Conciliacion99\Retiros99Service;
 use ByLopez\Logistica\Services\Despachos\DespachoService;
 use ByLopez\Logistica\Services\Entregas\RegistrarEntregaService;
 use ByLopez\VentasAsesor\Services\Cartera\CarteraConsultaService;
@@ -12,6 +16,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Webkul\User\Models\Admin;
 
 /*
 | Helpers de la conciliación 99 Envíos (Cargues doc 21): pedido con guía de 99 entregado, extracto/cartera/retiros como los deja el cargue
@@ -122,4 +127,72 @@ function c99_retiro(string $solicitado, string $fecha = '2026-12-12', string $es
 function c99_comprobante(string $nombre = 'abono.pdf'): UploadedFile
 {
     return UploadedFile::fake()->createWithContent($nombre, '%PDF-1.4 comprobante '.Str::uuid());
+}
+
+/** Custodia viva de la cuenta 99ENVIOS, en pesos. */
+function c99f_custodia(array $c): float
+{
+    return round((float) DB::table('bylopez_lg_cuenta_movimientos')->where('transportadora_id', $c['cuenta']->id)->where('estado', 'abierto')->sum('importe'), 2);
+}
+
+function c99f_recaudo(array $p): MovimientoCuenta
+{
+    return MovimientoCuenta::query()->where('guia_id', $p['guia']->id)->where('concepto', 'recaudo')->sole();
+}
+
+/** [efectivo, compensado] conciliados del recaudo de la guía. */
+function c99f_conciliado(array $p): array
+{
+    $r = DB::table('bylopez_lg_conciliaciones_movimiento')->where('movimiento_id', c99f_recaudo($p)->id)->selectRaw('COALESCE(SUM(efectivo),0) e, COALESCE(SUM(compensado),0) c')->first();
+
+    return [round((float) $r->e, 2), round((float) $r->c, 2)];
+}
+
+/** Pedido 99 entregado + extracto + cartera, ya aprobado (motivo si hace falta). */
+function c99f_aprobado(array $c, float $total, string $acreditado, string $vc, string $servicio, ?float $esperado = null): array
+{
+    $p = c99_pedido($c, $total);
+
+    if ($esperado !== null) {
+        DB::table('bylopez_lg_guias')->where('id', $p['guia']->id)->update(['recaudo_esperado' => $esperado]);
+    }
+
+    c99_extracto([['numero_guia' => $p['numero'], 'valor' => $acreditado]]);
+    $fila = c99_cartera($p['numero'], $vc, $servicio);
+    app(Propuestas99Service::class)->aprobar($c['admin'], (int) $fila->id, 'Revisado contra el detalle de la guía en 99');
+
+    return $p + ['fila' => DB::table('bylopez_lg_99_cartera')->where('id', $fila->id)->first()];
+}
+
+function c99f_recibido(array $c, string $solicitado, string $recibido, string $comision = '0'): object
+{
+    $f = app(Fuentes99::class);
+    $fila = ['fecha_solicitud' => '2026-12-12', 'valor_solicitado' => $solicitado, 'comision' => $comision, 'estado' => 'pagado', 'id_externo' => 'R'.random_int(10000, 99999)];
+    $d = $f->analizarRetiros([1 => $fila], C99_SUCURSAL)[1];
+    $r = $f->registrarRetiro((object) ($d + $fila + ['cg_fila_origen' => 1]), 0);
+
+    return app(Retiros99Service::class)->registrarRecepcion($c['admin'], (int) $r['id'], ['valor' => $recibido, 'fecha' => '2026-12-13'], c99_comprobante());
+}
+
+/** Otro administrador con el MISMO rol administrador configurado (dos personas distintas con permiso de aprobar). */
+function c99_otro_admin(array $c): Admin
+{
+    return Admin::factory()->create(['role_id' => (int) $c['admin']->role_id]);
+}
+
+/** Código del rechazo de conciliación (null si no hubo rechazo): las pruebas fijan el MOTIVO, no solo que algo falló. */
+function c99_codigo(callable $operacion): ?string
+{
+    try {
+        $operacion();
+    } catch (Conciliacion99Exception $e) {
+        if ($log = getenv('C99_CODIGOS_LOG')) {
+            $t = debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 1)[0];
+            file_put_contents($log, basename($t['file']).':'.$t['line'].' => '.$e->codigo."\n", FILE_APPEND);
+        }
+
+        return $e->codigo;
+    }
+
+    return null;
 }

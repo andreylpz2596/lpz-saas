@@ -3,7 +3,6 @@
 use ByLopez\Logistica\Contracts\GestionaCobroPedido;
 use ByLopez\Logistica\Models\Guia;
 use ByLopez\Logistica\Models\MovimientoCuenta;
-use ByLopez\Logistica\Services\Conciliacion99\Conciliacion99Exception;
 use ByLopez\Logistica\Services\Conciliacion99\Cortes99Service;
 use ByLopez\Logistica\Services\Conciliacion99\Diferencias99Service;
 use ByLopez\Logistica\Services\Conciliacion99\Fuentes99;
@@ -12,6 +11,7 @@ use ByLopez\Logistica\Services\Conciliacion99\Propuestas99Service;
 use ByLopez\Logistica\Services\Conciliacion99\Retiros99Service;
 use ByLopez\Logistica\Services\Conciliacion99\Vinculos99Service;
 use ByLopez\Logistica\Services\Cuentas\CuentaResponsableGuia;
+use ByLopez\VentasAsesor\Services\Cartera\CarteraConsultaService;
 use ByLopez\VentasAsesor\Services\Cartera\MorososService;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -30,51 +30,6 @@ uses(TestCase::class);
 | manual; morosos. Importes de los casos tomados de los archivos reales de 99 (pedidos 387, 264, 291, 385, 289) con pedidos SINTÉTICOS.
 */
 
-/** Custodia viva de la cuenta 99ENVIOS, en pesos. */
-function c99f_custodia(array $c): float
-{
-    return round((float) DB::table('bylopez_lg_cuenta_movimientos')->where('transportadora_id', $c['cuenta']->id)->where('estado', 'abierto')->sum('importe'), 2);
-}
-
-function c99f_recaudo(array $p): MovimientoCuenta
-{
-    return MovimientoCuenta::query()->where('guia_id', $p['guia']->id)->where('concepto', 'recaudo')->sole();
-}
-
-/** [efectivo, compensado] conciliados del recaudo de la guía. */
-function c99f_conciliado(array $p): array
-{
-    $r = DB::table('bylopez_lg_conciliaciones_movimiento')->where('movimiento_id', c99f_recaudo($p)->id)->selectRaw('COALESCE(SUM(efectivo),0) e, COALESCE(SUM(compensado),0) c')->first();
-
-    return [round((float) $r->e, 2), round((float) $r->c, 2)];
-}
-
-/** Pedido 99 entregado + extracto + cartera, ya aprobado (motivo si hace falta). */
-function c99f_aprobado(array $c, float $total, string $acreditado, string $vc, string $servicio, ?float $esperado = null): array
-{
-    $p = c99_pedido($c, $total);
-
-    if ($esperado !== null) {
-        DB::table('bylopez_lg_guias')->where('id', $p['guia']->id)->update(['recaudo_esperado' => $esperado]);
-    }
-
-    c99_extracto([['numero_guia' => $p['numero'], 'valor' => $acreditado]]);
-    $fila = c99_cartera($p['numero'], $vc, $servicio);
-    app(Propuestas99Service::class)->aprobar($c['admin'], (int) $fila->id, 'Revisado contra el detalle de la guía en 99');
-
-    return $p + ['fila' => DB::table('bylopez_lg_99_cartera')->where('id', $fila->id)->first()];
-}
-
-function c99f_recibido(array $c, string $solicitado, string $recibido, string $comision = '0'): object
-{
-    $f = app(Fuentes99::class);
-    $fila = ['fecha_solicitud' => '2026-12-12', 'valor_solicitado' => $solicitado, 'comision' => $comision, 'estado' => 'pagado', 'id_externo' => 'R'.random_int(10000, 99999)];
-    $d = $f->analizarRetiros([1 => $fila], C99_SUCURSAL)[1];
-    $r = $f->registrarRetiro((object) ($d + $fila + ['cg_fila_origen' => 1]), 0);
-
-    return app(Retiros99Service::class)->registrarRecepcion($c['admin'], (int) $r['id'], ['valor' => $recibido, 'fecha' => '2026-12-13'], c99_comprobante());
-}
-
 test('C99-F01 BYL-387: cobro completo, justificación de −165,78 y retiro de 89.834,22 → saldo 0, custodia 0, banco 89.834,22, comisión libre, corte', function () {
     $c = c99_inicio();
     $p = c99_pedido($c, 90000.0);
@@ -86,7 +41,7 @@ test('C99-F01 BYL-387: cobro completo, justificación de −165,78 y retiro de 8
         ->and(c99_saldo($p))->toBe(90000.0);
 
     // 2. El administrador aprueba (motivo obligatorio por la diferencia).
-    expect(fn () => app(Propuestas99Service::class)->aprobar($c['admin'], (int) $fila->id))->toThrow(Conciliacion99Exception::class);
+    expect(c99_codigo(fn () => app(Propuestas99Service::class)->aprobar($c['admin'], (int) $fila->id)))->toBe('MOTIVO_REQUERIDO');
     app(Propuestas99Service::class)->aprobar($c['admin'], (int) $fila->id, 'Detalle de la guía en 99 revisado');
     $fila = DB::table('bylopez_lg_99_cartera')->where('id', $fila->id)->first();
 
@@ -101,7 +56,7 @@ test('C99-F01 BYL-387: cobro completo, justificación de −165,78 y retiro de 8
     expect($j->importe)->toBe('-165.78')->and($j->actor_admin_id)->toBe((int) $c['admin']->id)->and($j->estado)->toBe('activa')
         ->and(c99f_custodia($c))->toBe(89834.22)
         ->and(app(Diferencias99Service::class)->pendiente($fila))->toBe(0);
-    expect(fn () => app(Diferencias99Service::class)->justificar($c['admin'], (int) $fila->id, ['categoria' => 'otro', 'motivo' => 'x']))->toThrow(Conciliacion99Exception::class);
+    expect(c99_codigo(fn () => app(Diferencias99Service::class)->justificar($c['admin'], (int) $fila->id, ['categoria' => 'otro', 'motivo' => 'x'])))->toBe('SIN_DIFERENCIA');
 
     // 3–4. Retiro y recepción bancaria de 89.834,22 (no 90.000).
     $r = c99f_recibido($c, '89834.22', '89834.22');
@@ -155,7 +110,7 @@ test('C99-F03 reverso de una justificación: la diferencia vuelve a quedar pendi
         ->and((int) DB::table('bylopez_lg_cuenta_movimientos')->where('id', $rev->reverso_movimiento_id)->value('revierte_id'))->toBe((int) $j->movimiento_id)
         ->and(c99f_custodia($c))->toBe(90000.0)
         ->and(app(Diferencias99Service::class)->pendiente(DB::table('bylopez_lg_99_cartera')->where('id', $p['fila']->id)->first()))->toBe(-16578);
-    expect(fn () => app(Diferencias99Service::class)->reversar($c['admin'], (int) $j->id, 'otra vez'))->toThrow(Conciliacion99Exception::class);
+    expect(c99_codigo(fn () => app(Diferencias99Service::class)->reversar($c['admin'], (int) $j->id, 'otra vez')))->toBe('DIFERENCIA_NO_ACTIVA');
 });
 
 test('C99-F04 BYL-264 diferencia positiva +7.124,70: se aplica 43.000 al pedido; el excedente justificado se distribuye con el retiro, nunca se suma al pedido', function () {
@@ -163,8 +118,8 @@ test('C99-F04 BYL-264 diferencia positiva +7.124,70: se aplica 43.000 al pedido;
     $p = c99f_aprobado($c, 43000.0, '50124.70', '66139', '16014.31');
     expect($p['fila']->propuesta_importe)->toBe('43000.00')->and($p['fila']->diferencia)->toBe('7124.70')->and(c99_saldo($p))->toBe(0.0);
 
-    expect(fn () => app(Diferencias99Service::class)->justificar($c['admin'], (int) $p['fila']->id, ['categoria' => 'costo_recaudo_99', 'motivo' => 'x']))
-        ->toThrow(Conciliacion99Exception::class); // categoría de diferencia negativa
+    expect(c99_codigo(fn () => app(Diferencias99Service::class)->justificar($c['admin'], (int) $p['fila']->id, ['categoria' => 'costo_recaudo_99', 'motivo' => 'x'])))
+        ->toBe('CATEGORIA_NO_APLICA'); // categoría de diferencia negativa
     app(Diferencias99Service::class)->justificar($c['admin'], (int) $p['fila']->id, ['categoria' => 'flete_a_favor', 'motivo' => 'Flete cobrado 23.139 > servicio 16.014,31']);
     expect(c99f_custodia($c))->toBe(50124.70);
 
@@ -175,7 +130,7 @@ test('C99-F04 BYL-264 diferencia positiva +7.124,70: se aplica 43.000 al pedido;
         ->and((float) DB::table('bylopez_va_pagos')->where('id', $p['fila']->pago_id)->value('monto'))->toBe(43000.0);
 });
 
-test('C99-F05 BYL-291 faltante considerable −22.765,45 sin justificar: el cliente pagó (saldo 0) pero 99 debe la diferencia; comisión bloqueada y visible', function () {
+test('C99-F05 BYL-291 faltante −22.765,45 sin justificar: el cliente queda al día por evidencia de 99 (cobró 191.966); la diferencia queda POR JUSTIFICAR, comisión bloqueada y visible', function () {
     $c = c99_inicio();
     $p = c99f_aprobado($c, 179000.0, '156234.55', '191966', '35731.45');
     expect($p['fila']->diferencia)->toBe('-22765.45')->and(c99_saldo($p))->toBe(0.0);
@@ -226,7 +181,7 @@ test('C99-F08 reverso de una distribución confirmada (varios pedidos) y despué
     expect(c99f_custodia($c))->toBe(0.0)->and(c99_motivos($a))->toBe([])->and(c99_motivos($b))->toBe([]);
 
     // La recepción no se reversa con distribuciones vivas.
-    expect(fn () => app(Retiros99Service::class)->reversarRecepcion($c['admin'], (int) $r->id, 'x'))->toThrow(Conciliacion99Exception::class);
+    expect(c99_codigo(fn () => app(Retiros99Service::class)->reversarRecepcion($c['admin'], (int) $r->id, 'x')))->toBe('RETIRO_YA_DISTRIBUIDO');
 
     $rl = DB::table('bylopez_lg_99_retiro_liquidaciones')->where('retiro_id', $r->id)->sole();
     $liqAntes = DB::table('bylopez_lg_liquidaciones_transportadora')->where('id', $rl->liquidacion_id)->first();
@@ -237,7 +192,7 @@ test('C99-F08 reverso de una distribución confirmada (varios pedidos) y despué
         ->and(app(Panel99Service::class)->situaciones([(int) $a['pedido']->id])[(int) $a['pedido']->id]['codigo'])->toBe('en_custodia_99')
         ->and(DB::table('bylopez_lg_liquidaciones_transportadora')->where('id', $rl->liquidacion_id)->first())->toEqual($liqAntes) // la liquidación no se toca
         ->and(DB::table('bylopez_lg_conciliaciones_movimiento')->where('liquidacion_id', $rl->liquidacion_id)->where('origen', 'reverso')->count())->toBe(2);
-    expect(fn () => app(Retiros99Service::class)->reversarDistribucion($c['admin'], (int) $rl->id, 'otra'))->toThrow(Conciliacion99Exception::class);
+    expect(c99_codigo(fn () => app(Retiros99Service::class)->reversarDistribucion($c['admin'], (int) $rl->id, 'otra')))->toBe('DISTRIBUCION_YA_REVERSADA');
 
     // Redistribución correcta: la partida reabierta se vuelve a distribuir y concilia las mismas guías.
     $partidas = app(Retiros99Service::class)->recaudosAbiertos();
@@ -269,7 +224,7 @@ test('C99-F09 un pedido cubierto por dos retiros; varios retiros en un mismo cor
 
     // La primera no se reversa mientras la segunda usó su resto.
     $rl1 = DB::table('bylopez_lg_99_retiro_liquidaciones')->where('retiro_id', $r1->id)->sole();
-    expect(fn () => app(Retiros99Service::class)->reversarDistribucion($c['admin'], (int) $rl1->id, 'x'))->toThrow(Conciliacion99Exception::class);
+    expect(c99_codigo(fn () => app(Retiros99Service::class)->reversarDistribucion($c['admin'], (int) $rl1->id, 'x')))->toBe('DISTRIBUCION_CON_POSTERIORES');
     $rl2 = DB::table('bylopez_lg_99_retiro_liquidaciones')->where('retiro_id', $r2->id)->sole();
     app(Retiros99Service::class)->reversarDistribucion($c['admin'], (int) $rl2->id, 'Segundo retiro mal asignado');
     expect(c99f_custodia($c))->toBe(40000.0)->and(c99f_conciliado($p)[0])->toBe(50000.0);
@@ -285,7 +240,7 @@ test('C99-F10 comisión del retiro: solicitado 100.000, comisión 2.000, neto 98
     $r = c99f_recibido($c, '100000', '98000', '2000');
     expect($r->estado_conciliacion)->toBe('recibido')->and($r->neto)->toBe('98000.00');
 
-    expect(fn () => app(Retiros99Service::class)->distribuir($c['admin'], (int) $r->id, [c99f_recaudo($p)->id], ['importe' => '100000']))->toThrow(Conciliacion99Exception::class);
+    expect(c99_codigo(fn () => app(Retiros99Service::class)->distribuir($c['admin'], (int) $r->id, [c99f_recaudo($p)->id], ['importe' => '100000'])))->toBe('EXCEDE_RECIBIDO');
     app(Retiros99Service::class)->distribuir($c['admin'], (int) $r->id, [c99f_recaudo($p)->id], ['importe' => '98000', 'incluir_comision' => '1']);
     [$efe, $comp] = c99f_conciliado($p);
     expect($efe)->toBe(98000.0)->and($comp)->toBe(2000.0)->and(c99f_custodia($c))->toBe(0.0)->and(c99_motivos($p))->toBe([])
@@ -295,13 +250,13 @@ test('C99-F10 comisión del retiro: solicitado 100.000, comisión 2.000, neto 98
 test('C99-F11 retiro rechazado/reintegrado: sin recepción; si 99 lo reintegra después de recibido, no se distribuye y se reversa la recepción', function () {
     $c = c99_inicio();
     $rech = c99_retiro('50000', '2026-12-12', 'Rechazado');
-    expect(fn () => app(Retiros99Service::class)->registrarRecepcion($c['admin'], (int) $rech->id, ['valor' => '50000', 'fecha' => '2026-12-13'], c99_comprobante()))
-        ->toThrow(Conciliacion99Exception::class);
+    expect(c99_codigo(fn () => app(Retiros99Service::class)->registrarRecepcion($c['admin'], (int) $rech->id, ['valor' => '50000', 'fecha' => '2026-12-13'], c99_comprobante())))
+        ->toBe('RETIRO_NO_PAGADO');
 
     $p = c99f_aprobado($c, 60000.0, '60000', '70000', '10000');
     $r = c99f_recibido($c, '60000', '60000');
     DB::table('bylopez_lg_99_retiros')->where('id', $r->id)->update(['estado_norm' => 'reintegrado', 'estado_externo' => 'Reintegrado']);
-    expect(fn () => app(Retiros99Service::class)->distribuir($c['admin'], (int) $r->id, [c99f_recaudo($p)->id], ['importe' => '60000']))->toThrow(Conciliacion99Exception::class);
+    expect(c99_codigo(fn () => app(Retiros99Service::class)->distribuir($c['admin'], (int) $r->id, [c99f_recaudo($p)->id], ['importe' => '60000'])))->toBe('RETIRO_NO_PAGADO');
     expect(app(Retiros99Service::class)->reversarRecepcion($c['admin'], (int) $r->id, '99 reintegró el retiro')->estado_conciliacion)->toBe('sin_recepcion');
 });
 
@@ -316,9 +271,9 @@ test('C99-F12 dinero recibido sin distribuir y comprobante duplicado; dos admini
         ->and(app(Panel99Service::class)->indicadores()['sin_distribuir']['valor'])->toBe('30000.00');
 
     // Segundo administrador intenta distribuir la misma partida (ya liquidada).
-    $otro = f03b_admin('all');
+    $otro = c99_otro_admin($c);
     $r2 = c99f_recibido($c, '70000', '70000');
-    expect(fn () => app(Retiros99Service::class)->distribuir($otro, (int) $r2->id, [c99f_recaudo($p)->id], ['importe' => '70000']))->toThrow(Conciliacion99Exception::class);
+    expect(c99_codigo(fn () => app(Retiros99Service::class)->distribuir($otro, (int) $r2->id, [c99f_recaudo($p)->id], ['importe' => '70000'])))->toBe('PARTIDAS_NO_DISPONIBLES');
 
     // Comprobante duplicado.
     $f = app(Fuentes99::class);
@@ -330,8 +285,8 @@ test('C99-F12 dinero recibido sin distribuir y comprobante duplicado; dos admini
     $d4 = $f->analizarRetiros([1 => $fila4], C99_SUCURSAL)[1];
     $id4 = $f->registrarRetiro((object) ($d4 + $fila4 + ['cg_fila_origen' => 1]), 0)['id'];
     app(Retiros99Service::class)->registrarRecepcion($c['admin'], (int) $id3, ['valor' => '1000', 'fecha' => '2026-12-14'], $mismo);
-    expect(fn () => app(Retiros99Service::class)->registrarRecepcion($c['admin'], (int) $id4, ['valor' => '1000', 'fecha' => '2026-12-15'],
-        UploadedFile::fake()->createWithContent('y.pdf', '%PDF-1.4 mismo')))->toThrow(Conciliacion99Exception::class);
+    expect(c99_codigo(fn () => app(Retiros99Service::class)->registrarRecepcion($c['admin'], (int) $id4, ['valor' => '1000', 'fecha' => '2026-12-15'],
+        UploadedFile::fake()->createWithContent('y.pdf', '%PDF-1.4 mismo'))))->toBe('COMPROBANTE_YA_USADO');
 });
 
 test('C99-F13 pago manual y cobro de 99 no cubren dos veces la misma obligación (antes de proponer y entre propuesta y aprobación)', function () {
@@ -346,7 +301,7 @@ test('C99-F13 pago manual y cobro de 99 no cubren dos veces la misma obligación
     $fila = c99_cartera($q['numero'], '90000', '10000');
     expect($fila->propuesta_estado)->toBe('pendiente');
     app(GestionaCobroPedido::class)->cobrar($c['admin'], (int) $q['pedido']->id, '80000', 'efectivo', null, now()->toDateString(), 'c99f-m2-'.Str::uuid(), null);
-    expect(fn () => app(Propuestas99Service::class)->aprobar($c['admin'], (int) $fila->id))->toThrow(Conciliacion99Exception::class)
+    expect(c99_codigo(fn () => app(Propuestas99Service::class)->aprobar($c['admin'], (int) $fila->id)))->toBe('PROPUESTA_NO_APROBABLE')
         ->and(c99_saldo($q))->toBe(0.0)
         ->and(MovimientoCuenta::query()->where('guia_id', $q['guia']->id)->where('concepto', 'recaudo')->where('transportadora_id', $c['cuenta']->id)->count())->toBe(0);
 });
@@ -359,7 +314,7 @@ test('C99-F14 vínculo manual con evidencia: guía sin pedido → vinculada (his
     $fila = c99_cartera($otro, '70000', '10000');
     expect($fila->clasificacion)->toBe('sin_pedido');
 
-    expect(fn () => app(Vinculos99Service::class)->vincular($c['admin'], (int) $fila->id, $p['numero'], 'Mismo destinatario', null))->toThrow(Conciliacion99Exception::class);
+    expect(c99_codigo(fn () => app(Vinculos99Service::class)->vincular($c['admin'], (int) $fila->id, $p['numero'], 'Mismo destinatario', null)))->toBe('EVIDENCIA_REQUERIDA');
     // El extracto está bajo el número de 99: tras vincular, la acreditación se busca por la guía de 99 (la de la fila).
     $cl = app(Vinculos99Service::class)->vincular($c['admin'], (int) $fila->id, $p['numero'], 'Rótulo y soporte de 99 coinciden', 'Captura soporte 99 #123');
     expect($cl)->toBe('conciliable')->and(DB::table('bylopez_lg_99_vinculos')->where('cartera_id', $fila->id)->count())->toBe(1)
@@ -420,4 +375,85 @@ test('C99-F17 reversa de la migración: con evidencia financiera se niega (no de
     $migracion = require base_path('packages/ByLopez/Logistica/src/Database/Migrations/2026_12_16_100026_conciliacion_99_diferencias_vinculos_reversos.php');
     expect(fn () => $migracion->down())->toThrow(RuntimeException::class);
     expect(DB::table('bylopez_lg_99_diferencias')->count())->toBeGreaterThanOrEqual(1);
+});
+
+test('C99-F18 ¿de quién es el faltante? del CLIENTE (99 cobró menos), de 99 (cobró completo, acreditó menos) o SIN EVIDENCIA (no se aprueba nada)', function () {
+    $c = c99_inicio();
+    $monto = fn (object $fila) => (float) DB::table('bylopez_va_pagos')->where('id', DB::table('bylopez_lg_99_cartera')->where('id', $fila->id)->value('pago_id'))->value('monto');
+
+    // A. Faltante del CLIENTE: 99 informa que cobró 150.000 de 179.000. Solo se aplica lo cobrado; los 29.000 siguen siendo deuda del CLIENTE.
+    $a = c99_pedido($c, 179000.0);
+    c99_extracto([['numero_guia' => $a['numero'], 'valor' => '130000']]);
+    $fa = c99_cartera($a['numero'], '150000', '20000');
+    expect($fa->clasificacion)->toBe('cobro_insuficiente')->and($fa->propuesta_importe)->toBe('150000.00')->and((bool) $fa->requiere_revision_individual)->toBeTrue();
+    app(Propuestas99Service::class)->aprobar($c['admin'], (int) $fa->id, 'El cliente pagó 150.000 a la transportadora');
+    expect(c99_saldo($a))->toBe(29000.0)                          // la deuda del cliente NO se traslada a 99
+        ->and($monto($fa))->toBe(150000.0);
+
+    // B. Faltante de 99 (BYL-291): 99 informa que cobró 191.966 (≥ 179.000) y acreditó 156.234,55 tras descontar 35.731,45.
+    $b = c99_pedido($c, 179000.0);
+    c99_extracto([['numero_guia' => $b['numero'], 'valor' => '156234.55']]);
+    $fb = c99_cartera($b['numero'], '191966', '35731.45');
+    expect($fb->clasificacion)->toBe('conciliable_con_diferencia')->and($fb->propuesta_importe)->toBe('179000.00')->and($fb->diferencia)->toBe('-22765.45')
+        ->and(c99_codigo(fn () => app(Propuestas99Service::class)->aprobar($c['admin'], (int) $fb->id)))->toBe('MOTIVO_REQUERIDO');   // nunca en silencio
+    app(Propuestas99Service::class)->aprobar($c['admin'], (int) $fb->id, 'Cartera de 99: cobró 191.966 al cliente');
+    $sj = app(Panel99Service::class)->diferenciasSinJustificar();
+    expect(c99_saldo($b))->toBe(0.0)                               // el cliente pagó: lo prueba el valor cobrado que reporta 99
+        ->and($monto($fb))->toBe(179000.0)
+        // La diferencia NO se da por dinero que 99 tenga: queda POR JUSTIFICAR y señalada como «sin acreditar por 99».
+        ->and($sj['ids'])->toContain((int) $fb->id)
+        ->and($sj['faltante'])->toBeGreaterThanOrEqual(2276545)
+        ->and(app(Panel99Service::class)->indicadores()['en_custodia']['sin_acreditar'])->not->toBe('0.00')
+        ->and(c99_motivos($b))->not->toBe([]);                     // comisión bloqueada mientras no se resuelva
+    // Justificada como costo (servicio de 99 mayor que el flete cobrado): deja de figurar como pendiente con 99.
+    app(Diferencias99Service::class)->justificar($c['admin'], (int) $fb->id, ['categoria' => 'flete_descontado_99', 'motivo' => 'Servicio 35.731,45 > flete cobrado 12.966', 'evidencia' => 'Detalle de la guía en 99']);
+    expect(app(Panel99Service::class)->diferenciasSinJustificar()['ids'])->not->toContain((int) $fb->id);
+
+    // C. SIN evidencia del importe cobrado (99 no informa el valor cobrado): no se aprueba nada y el cliente sigue debiendo todo.
+    $d = c99_pedido($c, 80000.0);
+    c99_extracto([['numero_guia' => $d['numero'], 'valor' => '70000']]);
+    $fd = c99_cartera($d['numero'], '', '10000');
+    expect($fd->clasificacion)->toBe('cobro_insuficiente')
+        ->and(c99_codigo(fn () => app(Propuestas99Service::class)->aprobar($c['admin'], (int) $fd->id, 'Intento sin evidencia')))->toBe('PROPUESTA_NO_APROBABLE')
+        ->and(c99_saldo($d))->toBe(80000.0)
+        ->and(DB::table('bylopez_lg_99_cartera')->where('id', $fd->id)->value('pago_id'))->toBeNull();
+});
+
+test('C99-F19 excedentes BYL-264 (+7.124,70) y BYL-385 (+39.733,82): no son ingreso del pedido, ni saldo a favor, ni base de comisión, ni utilidad', function () {
+    $c = c99_inicio();
+    $pedido = fn (array $p) => app(CarteraConsultaService::class)->saldosDePedidos([(int) $p['pedido']->id])[(int) $p['pedido']->id];
+    $comision = fn (array $p) => DB::table('bylopez_va_comision_lineas')->where('order_id', $p['pedido']->id)->selectRaw('COUNT(*) n, COALESCE(SUM(monto),0) m, COALESCE(SUM(base_unitaria),0) b')->first();
+
+    // BYL-264: 99 acreditó 50.124,70 por un pedido de 43.000.
+    $p = c99_pedido($c, 43000.0);
+    $comisionAntes = $comision($p);
+    c99_extracto([['numero_guia' => $p['numero'], 'valor' => '50124.70']]);
+    $f = c99_cartera($p['numero'], '66139', '16014.31');
+    app(Propuestas99Service::class)->aprobar($c['admin'], (int) $f->id, 'Revisado');
+    $s = $pedido($p);
+    expect($s->aplicadoTotal)->toBe(43000.0)->and($s->saldo)->toBe(0.0)->and($s->saldoAFavor)->toBe(0.0)
+        ->and((float) DB::table('orders')->where('id', $p['pedido']->id)->value('base_grand_total'))->toBe(43000.0)
+        ->and((float) DB::table('bylopez_va_pagos')->where('id', DB::table('bylopez_lg_99_cartera')->where('id', $f->id)->value('pago_id'))->value('monto'))->toBe(43000.0)
+        ->and(app(Panel99Service::class)->diferenciasSinJustificar()['ids'])->toContain((int) $f->id);   // identificado, no absorbido
+
+    // Aun justificado y distribuido con el retiro, el excedente va a la cuenta de 99 (partida «diferencia»), nunca al pedido.
+    app(Diferencias99Service::class)->justificar($c['admin'], (int) $f->id, ['categoria' => 'flete_a_favor', 'motivo' => 'Flete cobrado 23.139 > servicio 16.014,31']);
+    $r = c99f_recibido($c, '50124.70', '50124.70');
+    app(Retiros99Service::class)->distribuir($c['admin'], (int) $r->id, [c99f_recaudo($p)->id], ['importe' => '50124.70']);
+    $s = $pedido($p);
+    $despues = $comision($p);
+    expect($s->aplicadoTotal)->toBe(43000.0)->and($s->saldoAFavor)->toBe(0.0)
+        ->and([$despues->n, $despues->m, $despues->b])->toBe([$comisionAntes->n, $comisionAntes->m, $comisionAntes->b]);   // base de comisión intacta
+
+    // BYL-385: abono previo 127.000 + 99 acreditó 139.733,82 por un saldo de 100.000.
+    $q = c99_pedido($c, 227000.0);
+    DB::table('bylopez_lg_guias')->where('id', $q['guia']->id)->update(['recaudo_esperado' => 100000]);
+    app(GestionaCobroPedido::class)->cobrar($c['admin'], (int) $q['pedido']->id, '127000', 'efectivo', null, now()->toDateString(), 'c99f-abono2-'.Str::uuid(), null);
+    c99_extracto([['numero_guia' => $q['numero'], 'valor' => '139733.82']]);
+    $g = c99_cartera($q['numero'], '162840', '23106.18');
+    app(Propuestas99Service::class)->aprobar($c['admin'], (int) $g->id, 'Anticipo por transferencia previo');
+    $s = $pedido($q);
+    expect($s->aplicadoTotal)->toBe(227000.0)->and($s->saldo)->toBe(0.0)->and($s->saldoAFavor)->toBe(0.0)
+        ->and((float) DB::table('bylopez_va_pagos')->where('id', DB::table('bylopez_lg_99_cartera')->where('id', $g->id)->value('pago_id'))->value('monto'))->toBe(100000.0)
+        ->and(app(Panel99Service::class)->diferenciasSinJustificar()['ids'])->toContain((int) $g->id);
 });
