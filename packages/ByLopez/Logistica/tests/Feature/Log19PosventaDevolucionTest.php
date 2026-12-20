@@ -181,6 +181,12 @@ test('PV-08 prendas DEFECTUOSAS: reducen lo exigible pero NO suben el stock vend
         ->and((int) $linea->aptas)->toBe(4)->and((int) $linea->novedad)->toBe(2)
         ->and($linea->motivo_codigo)->toBe('mancha')
         ->and(pv_cartera($e)->devuelto)->toBe(60000.0);
+
+    // Bodega de defectuosas: las 2 danadas quedan registradas (no vendibles), con motivo, bodega, posventa y quien recibio.
+    $u = \ByLopez\Logistica\Models\UnidadDefectuosa::query()->where('posventa_id', $p->id)->sole();
+    expect((int) $u->cantidad)->toBe(2)->and($u->motivo_codigo)->toBe('mancha')->and($u->estado)->toBe('pendiente_revision')
+        ->and((int) $u->posventa_linea_id)->toBe((int) $linea->id)->and($u->recepcion_id)->toBeNull()
+        ->and(app(\ByLopez\Logistica\Services\Stock\ConsultaDefectuosasService::class)->resumen()['pendientes'])->toBe(2);
 });
 
 test('PV-09 una prenda defectuosa exige motivo del catalogo y los faltantes exigen explicacion', function () {
@@ -294,6 +300,20 @@ test('PV-14 una prenda ya reintegrada A MANO (conteo/ajuste posterior a la entre
     // Con la confirmacion explicita de Bodega SI se reingresa.
     pv_registrar($e, 6, ['confirmarConteoPosterior' => true]);
     expect(pv_stock($e))->toBe($stock + 6);
+});
+
+test('PV-40 anular una posventa con prendas defectuosas (sin reingreso) las saca de la bodega de defectuosas', function () {
+    $e = pv_entregado();
+    $admin = f03b_admin('custom', PV_ADMIN);
+    $p = pv_registrar($e, 6, ['recepcion' => [(int) $e['item']->id => ['aptas' => 0, 'novedad' => 6, 'motivo_codigo' => 'costura']]]);
+    $servicio = app(\ByLopez\Logistica\Services\Stock\ConsultaDefectuosasService::class);
+
+    expect($servicio->resumen()['pendientes'])->toBe(6);
+
+    app(DecidirPosventaService::class)->anular($admin, (int) $p->id, 'Error de digitacion');
+
+    expect($servicio->resumen()['pendientes'])->toBe(0)
+        ->and(\ByLopez\Logistica\Models\UnidadDefectuosa::query()->where('posventa_id', $p->id)->count())->toBe(1);
 });
 
 test('PV-15 anular: se permite mientras nada consumio el efecto; con mercancia ya reingresada NO se anula', function () {

@@ -13,6 +13,7 @@ use ByLopez\Logistica\Models\CatalogoDefecto;
 use ByLopez\Logistica\Models\Posventa;
 use ByLopez\Logistica\Models\PosventaEvento;
 use ByLopez\Logistica\Models\PosventaLinea;
+use ByLopez\Logistica\Models\UnidadDefectuosa;
 use ByLopez\Logistica\Services\Entregas\RegistrarEventoEnvio;
 use ByLopez\Logistica\Support\AutorizacionLogistica;
 use ByLopez\Logistica\Support\ProductoFisicoDeLinea;
@@ -148,6 +149,18 @@ class RecibirPosventaService
                 'movimiento_inventario_id' => $movimiento['movimiento_id'] ?? null,
                 'reingresado_en' => $movimiento ? now() : null,
             ]);
+
+            // Las prendas danadas NO suben al stock vendible: quedan en la bodega de defectuosas (inventario no vendible, con historial).
+            if ($r['novedad'] > 0) {
+                UnidadDefectuosa::query()->create([
+                    'posventa_id' => (int) $p->id, 'posventa_linea_id' => (int) $linea->id, 'grupo' => 1,
+                    'order_id' => (int) $linea->order_id, 'order_item_id' => (int) $linea->order_item_id, 'product_id' => (int) $fisico['id'],
+                    'inventory_source_id' => $bodega, 'cantidad' => $r['novedad'],
+                    'motivo_codigo' => $r['motivo_codigo'], 'origen_codigo' => $r['origen_codigo'] ?: CatalogoDefecto::ORIGEN_PREDETERMINADO,
+                    'detalle' => $r['detalle'], 'observacion' => $this->texto($observacion, 500), 'estado' => UnidadDefectuosa::PENDIENTE_REVISION,
+                    'actor_admin_id' => (int) $actor->id, 'actor_name_snapshot' => mb_substr((string) $actor->name, 0, 191),
+                ]);
+            }
         }
 
         // Efecto en Cartera/credito: ya existe porque `valor_devuelto` se escribio arriba y el estado se fija ahora.

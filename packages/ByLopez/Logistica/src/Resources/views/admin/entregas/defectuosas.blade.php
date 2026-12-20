@@ -94,8 +94,13 @@
                             <tr data-defectuosa="{{ $u->id }}">
                                 <td>{{ \Illuminate\Support\Carbon::parse($u->created_at)->format('d/m/Y H:i') }}</td>
                                 <td>
-                                    <a href="{{ route('admin.logistica.entregas.index', ['envio' => $u->shipment_id]) }}" class="text-blue-600 hover:underline">{{ $u->increment_id }}</a>
-                                    <p class="lg-sub">@lang('logistica::app.defectuosas.devolucion-recepcion', ['retorno' => $u->retorno_id, 'recepcion' => $u->recepcion_id])</p>
+                                    @if ($u->posventa_id)
+                                        <span class="font-semibold">{{ $u->increment_id }}</span>
+                                        <p class="lg-sub">@lang('logistica::app.defectuosas.de-posventa', ['posventa' => $u->posventa_id])</p>
+                                    @else
+                                        <a href="{{ route('admin.logistica.entregas.index', ['envio' => $u->shipment_id]) }}" class="text-blue-600 hover:underline">{{ $u->increment_id }}</a>
+                                        <p class="lg-sub">@lang('logistica::app.defectuosas.devolucion-recepcion', ['retorno' => $u->retorno_id, 'recepcion' => $u->recepcion_id])</p>
+                                    @endif
                                 </td>
                                 <td>
                                     {{ $u->producto }}
