@@ -155,7 +155,7 @@ return [
 
     'det' => [
         'cliente' => 'Cliente', 'motivo' => 'Motivo', 'lineas' => 'Prendas devueltas', 'salidas' => 'Prendas nuevas', 'historial' => 'Historial', 'pedido_cambio' => 'Pedido de cambio',
-        'credito_aplicado' => 'Crédito aplicado', 'saldo_cambio' => 'Saldo del cambio', 'fiscal_nota' => 'Nota fiscal', 'aprobacion' => 'Requiere aprobación', 'recibidas' => 'Recibidas',
+        'cuenta_devuelve' => 'Devuelve', 'cuenta_se_lleva' => 'Se lleva', 'cuenta_diferencia' => 'Diferencia a favor de ByLopez (lo adicional)', 'cuenta_nota' => 'El valor devuelto ya descontó el saldo del pedido original (no tenía pagos para volverse crédito). Por eso este pedido muestra el valor completo de las prendas nuevas: lo realmente adicional es la diferencia.', 'credito_aplicado' => 'Crédito aplicado', 'saldo_cambio' => 'Saldo del cambio', 'fiscal_nota' => 'Nota fiscal', 'aprobacion' => 'Requiere aprobación', 'recibidas' => 'Recibidas',
         'aptas' => 'aptas', 'novedad' => 'defectuosas',
     ],
 
