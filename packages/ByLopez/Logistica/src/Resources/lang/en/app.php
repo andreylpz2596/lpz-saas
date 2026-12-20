@@ -143,6 +143,7 @@ return [
         'col-estado' => 'Status',
         'col-recibio' => 'Received by',
         'devolucion-recepcion' => 'Return #:retorno · reception #:recepcion',
+        'de-posventa' => 'After-sales #:posventa',
         'estados' => ['pendiente_revision' => 'Pending review', 'recuperada' => 'Recovered', 'perdida' => 'Written off'],
     ],
 

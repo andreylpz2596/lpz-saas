@@ -384,9 +384,12 @@
                                 </div>
 
                                 <div v-if="detalle.financiero && detalle.financiero.cambio" class="pv-sec" data-pv="resumen-cambio">
-                                    <div class="pv-kv"><span>@{{ textos.p4.valor_nuevas }}</span><b>@{{ mon(detalle.financiero.cambio.total_cambio) }}</b></div>
+                                    <div class="pv-kv"><span>@{{ textos.det.cuenta_devuelve }} (@{{ detalle.lineas.reduce((a, l) => a + (l.recibidas === null ? l.cantidad : l.recibidas), 0) }} u.)</span><b>@{{ mon(detalle.financiero.valor_devuelto) }}</b></div>
+                                    <div class="pv-kv"><span>@{{ textos.det.cuenta_se_lleva }} (@{{ detalle.salidas.reduce((a, s) => a + s.cantidad, 0) }} u.)</span><b>@{{ mon(detalle.financiero.cambio.total_cambio) }}</b></div>
+                                    <div class="pv-kv"><span>@{{ textos.det.cuenta_diferencia }}</span><b>@{{ mon(detalle.financiero.cambio.diferencia_comercial) }}</b></div>
                                     <div class="pv-kv"><span>@{{ textos.det.credito_aplicado }}</span><b>@{{ mon(detalle.financiero.cambio.credito_aplicado) }}</b></div>
                                     <div class="pv-kv"><span>@{{ textos.det.saldo_cambio }}</span><b>@{{ mon(detalle.financiero.cambio.saldo_pendiente) }}</b></div>
+                                    <p v-if="detalle.financiero.cambio.credito_aplicado == 0 && detalle.financiero.valor_devuelto > 0" class="pv-meta mt-1">@{{ textos.det.cuenta_nota }}</p>
                                 </div>
 
                                 <div v-if="detalle.nota_fiscal" class="pv-aviso">@{{ textos.det.fiscal_nota }}: @{{ detalle.nota_fiscal }}</div>
