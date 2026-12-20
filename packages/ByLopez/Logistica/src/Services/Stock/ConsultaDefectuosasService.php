@@ -29,7 +29,7 @@ class ConsultaDefectuosasService
             ->join('order_items as oi', 'oi.id', '=', 'u.order_item_id')
             ->orderByDesc('u.created_at')->orderByDesc('u.id')
             ->select(['u.id', 'u.created_at', 'u.cantidad', 'u.motivo_codigo', 'u.origen_codigo', 'u.detalle', 'u.observacion', 'u.estado',
-                'u.actor_name_snapshot', 'u.recepcion_id', 'r.retorno_id', 'r.shipment_id', 'o.id as order_id', 'o.increment_id',
+                'u.actor_name_snapshot', 'u.recepcion_id', 'u.posventa_id', 'r.retorno_id', 'r.shipment_id', 'o.id as order_id', 'o.increment_id',
                 'p.sku as sku_variante', 'oi.name as producto', 'oi.additional'])
             ->paginate(self::POR_PAGINA, ['*'], 'page', max(1, $pagina));
 
@@ -77,9 +77,11 @@ class ConsultaDefectuosasService
     private function base(array $filtros): Builder
     {
         $c = DB::table('bylopez_lg_unidades_defectuosas as u')
-            ->join('bylopez_lg_recepciones_devolucion as r', 'r.id', '=', 'u.recepcion_id')
+            ->leftJoin('bylopez_lg_recepciones_devolucion as r', 'r.id', '=', 'u.recepcion_id')
+            ->leftJoin('bylopez_lg_posventas as pv', 'pv.id', '=', 'u.posventa_id')
             ->join('orders as o', 'o.id', '=', 'u.order_id')
-            ->where('r.estado', 'confirmado');
+            // Vigentes: recepcion confirmada, o posventa no anulada.
+            ->where(fn ($q) => $q->where('r.estado', 'confirmado')->orWhere(fn ($p) => $p->whereNotNull('u.posventa_id')->where('pv.estado', '<>', 'anulada')));
 
         if (! empty($filtros['desde'])) {
             $c->whereDate('u.created_at', '>=', $filtros['desde']);

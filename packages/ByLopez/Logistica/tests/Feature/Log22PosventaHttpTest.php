@@ -142,7 +142,7 @@ test('PV-34 aprobar una excepcion por HTTP: Bodega registra fuera de plazo, admi
         ->and(substr((string) DB::table('bylopez_lg_posventas')->where('id', $id)->value('fecha_recepcion'), 0, 10))->toBe(now()->toDateString());
 });
 
-test('PV-35 recibir con prendas danadas por HTTP: solo las aptas vuelven al stock y las danadas quedan como defectuosas', function () {
+test('PV-39 recibir con prendas danadas por HTTP: solo las aptas vuelven al stock y las danadas quedan como defectuosas', function () {
     $e = pv_entregado();
     $bodega = f03b_admin('custom', PV_BODEGA);
     $stock = pv_stock($e);

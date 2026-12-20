@@ -143,6 +143,7 @@ return [
         'col-estado' => 'Estado',
         'col-recibio' => 'Recibió',
         'devolucion-recepcion' => 'Devolución #:retorno · recepción #:recepcion',
+        'de-posventa' => 'Posventa #:posventa',
         'estados' => ['pendiente_revision' => 'Pendiente de revisión', 'recuperada' => 'Recuperada', 'perdida' => 'Pérdida'],
     ],
 
