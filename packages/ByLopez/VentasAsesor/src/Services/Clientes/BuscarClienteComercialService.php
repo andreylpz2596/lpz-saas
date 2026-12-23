@@ -28,6 +28,9 @@ class BuscarClienteComercialService
 {
     public const LIMITE_MAXIMO = 50;
 
+    /** Digitos minimos para sugerir por telefono parcial (menos traeria media base). */
+    public const MIN_DIGITOS_PARCIAL = 4;
+
     public function __construct(
         protected NormalizadorTelefono $normalizador,
         protected LocalizadorTitularTelefono $localizador,
@@ -76,6 +79,14 @@ class BuscarClienteComercialService
             return new Resultado(Tipo::EMAIL_EXACTO, $this->encontrado($porEmail, 'email'), avisos: $avisos);
         }
 
+        if ($consulta->telefonoParcial && $this->tieneTexto($consulta->telefono)) {
+            $porDigitos = $this->candidatosPorTelefonoParcial($consulta->telefono, $consulta->limiteCandidatos);
+
+            if ($porDigitos !== []) {
+                return new Resultado(Tipo::CANDIDATOS_TELEFONO, candidatos: $porDigitos);
+            }
+        }
+
         $candidatos = $this->tieneTexto($consulta->nombre)
             ? $this->candidatosPorNombre($consulta->nombre, $consulta->limiteCandidatos)
             : [];
@@ -121,6 +132,41 @@ class BuscarClienteComercialService
             ->limit(max(1, min($limite, self::LIMITE_MAXIMO)))
             ->get()
             ->map(fn (Customer $c) => ClienteEncontrado::desde($c, 'nombre', $this->invitadoId()))
+            ->all();
+    }
+
+    /**
+     * Candidatos cuyo telefono CONTIENE los digitos escritos (p. ej. «310 758»): en el indice comercial (principal o
+     * secundario) o en customers.phone (fichas historicas; el core solo guarda ^\+?\d+$, asi que los digitos van
+     * seguidos). Solo sugerencias para elegir a mano: nunca identidad automatica.
+     *
+     * @return list<ClienteEncontrado>
+     */
+    public function candidatosPorTelefonoParcial(string $texto, int $limite = 20): array
+    {
+        $digitos = preg_replace('/\D+/', '', $texto);
+
+        if (strlen($digitos) < self::MIN_DIGITOS_PARCIAL) {
+            return [];
+        }
+
+        $patron = '%'.$digitos.'%';
+        $limite = max(1, min($limite, self::LIMITE_MAXIMO));
+
+        $ids = DB::table('bylopez_va_customer_phones')->where('telefono_normalizado', 'like', $patron)
+            ->limit($limite)->pluck('customer_id')
+            ->merge(CustomerProxy::modelClass()::query()->where('phone', 'like', $patron)->limit($limite)->pluck('id'))
+            ->map(fn ($id) => (int) $id)->unique()->values()->all();
+
+        if ($ids === []) {
+            return [];
+        }
+
+        return CustomerProxy::modelClass()::query()->with('group')->whereIn('id', $ids)
+            ->orderBy('first_name')->orderBy('last_name')
+            ->limit($limite)
+            ->get()
+            ->map(fn (Customer $c) => ClienteEncontrado::desde($c, 'telefono_parcial', $this->invitadoId()))
             ->all();
     }
 

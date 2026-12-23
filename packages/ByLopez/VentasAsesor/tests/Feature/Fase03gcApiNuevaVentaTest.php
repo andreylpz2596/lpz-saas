@@ -177,6 +177,20 @@ test('E2E cliente existente: iniciar -> acceso rapido -> color -> matriz -> M6/L
 
 /* ---------------------------------------------------------------- E2E: cliente nuevo */
 
+test('buscador de Nueva venta: telefono incompleto devuelve candidatos por telefono para elegir', function () {
+    $asesor = f03gc_asesor();
+    $movil = '3'.str_pad((string) random_int(0, 999_999_999), 9, '0', STR_PAD_LEFT);
+    $cliente = \Webkul\Customer\Models\Customer::factory()->create(['phone' => $movil]);
+
+    $r = $this->actingAs($asesor, 'admin')
+        ->postJson(route('admin.ventas_asesor.nueva_venta.clientes.buscar'), ['telefono' => substr($movil, 0, 3).' '.substr($movil, 3, 4)])
+        ->assertOk()
+        ->json();
+
+    expect($r['tipo'])->toBe('candidatos_telefono')
+        ->and(array_column($r['candidatos'], 'customerId'))->toContain($cliente->id);
+});
+
 test('E2E telefono no encontrado: crear cliente minimo (RT-04) -> continuar la venta', function () {
     $asesor = f03gc_asesor();
     $telefono = '3'.random_int(100000000, 199999999);
