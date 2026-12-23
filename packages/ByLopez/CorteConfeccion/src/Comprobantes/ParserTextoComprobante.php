@@ -15,7 +15,10 @@ use ByLopez\CorteConfeccion\Support\Dinero;
  */
 class ParserTextoComprobante
 {
-    public const VERSION = '3.3';
+    public const VERSION = '3.4';
+
+    /** v3.4: el importe se leyo con el simbolo $ convertido en «5» o «S» (se corrigio; hay que verificarlo). */
+    protected bool $simboloCorregido = false;
 
     /** Etiquetas del importe transferido (se prueban en este orden). */
     protected const ETIQUETAS_VALOR = ['usted envio', 'valor de venta', 'valor enviado', 'valor transferido', 'valor pagado', 'valor de la transferencia', 'cuanto', 'valor', 'monto', 'importe', 'total'];
@@ -72,6 +75,7 @@ class ParserTextoComprobante
     {
         $lineas = $this->lineas($texto);
         $adv = [];
+        $this->simboloCorregido = false;
 
         $secciones = $this->secciones($lineas);
 
@@ -110,6 +114,7 @@ class ParserTextoComprobante
         $medio === null && $adv[] = 'medio no identificado';
         $variosImportes && $adv[] = 'el comprobante muestra importes distintos: verifica cuál es el transferido';
         ($valor !== null && ! $monedaVista) && $adv[] = 'moneda no indicada (se asume COP)';
+        ($valor !== null && $this->simboloCorregido) && $adv[] = 'el símbolo $ se leyó como «5» o «S» y se corrigió: verifica el valor';
 
         return new BorradorOperacion(
             valor: $valor, fecha: $fecha, hora: $hora, bancoOrigen: $bancoOrigen, bancoDestino: $bancoDestino, medio: $medio,
@@ -127,7 +132,7 @@ class ParserTextoComprobante
         $lineas = [];
 
         foreach (explode("\n", $texto) as $l) {
-            $l = $this->corregirEtiquetasOcr(trim(preg_replace('/\s+/u', ' ', $l) ?? ''));
+            $l = $this->quitarColumnaVecina($this->corregirEtiquetasOcr(trim(preg_replace('/\s+/u', ' ', $l) ?? '')));
 
             if ($l !== '') {
                 $lineas[] = $l;
@@ -185,6 +190,28 @@ class ParserTextoComprobante
         $l = preg_replace('/\bNEGUI\b/u', 'NEQUI', preg_replace('/\bNegui\b/u', 'Nequi', $l) ?? $l) ?? $l;
 
         return preg_replace('/\bValor\s?de\s?venta\b|\bValordeventa\b/iu', 'Valor de venta', $l) ?? $l;
+    }
+
+    /**
+     * v3.4: foto de una pantalla con OTRA columna al lado (p. ej. el comprobante de Puntored/DaviPlata abierto sobre una tabla):
+     * el OCR pega al inicio de la linea un numero de esa columna: «5380,000 Valor 5380,000», «380,001 Aprobación 1680101020».
+     * Solo si lo que sigue al numero suelto es una etiqueta conocida de importe, codigo, fecha u hora se descarta ese numero.
+     */
+    protected function quitarColumnaVecina(string $l): string
+    {
+        if (! preg_match('/^[$S]?\d[\d.,]*\s+(\p{L}.*)$/u', $l, $m)) {
+            return $l;
+        }
+
+        $resto = $this->plano($m[1]);
+
+        foreach ([...self::ETIQUETAS_VALOR, ...self::ETIQUETAS_AUTORIZACION, ...self::ETIQUETAS_REFERENCIA, 'fecha', 'hora'] as $etiqueta) {
+            if ($resto === $etiqueta || str_starts_with($resto, $etiqueta.' ')) {
+                return $m[1];
+            }
+        }
+
+        return $l;
     }
 
     protected function plano(string $s): string
@@ -344,6 +371,18 @@ class ParserTextoComprobante
     /** @return ?array{0: string, 1: bool} */
     protected function importeDe(string $texto): ?array
     {
+        // v3.4: el OCR leyo el «$» pegado como «5» o «S»: «$380,000» → «5380,000». Un importe con separador de miles NUNCA empieza
+        // con un grupo de 4 cifras, asi que ese «5» inicial es el simbolo. («$38,000» → «538,000» no se puede distinguir.)
+        if (preg_match('/(?<![\p{L}\d.,])(?:5(\d{3}(?:[.,]\d{3})+(?:[.,]\d{1,2})?)|S(\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{1,2})?))(?![\d])/u', $texto, $s)) {
+            $valor = Dinero::parsear(($s[1] ?? '') !== '' ? $s[1] : $s[2]);
+
+            if ($valor !== null && bccomp($valor, '0', 2) > 0) {
+                $this->simboloCorregido = true;
+
+                return [$valor, true];
+            }
+        }
+
         if (! preg_match('/(\$|COP)?\s*(\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)(?![\d])/iu', $texto, $m)) {
             return null;
         }
