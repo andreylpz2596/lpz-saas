@@ -476,7 +476,7 @@
 
                                 <!-- Resultado: un cliente exacto -->
                                 <div
-                                    v-if="resultadoBusqueda && resultadoBusqueda.tipo !== 'candidatos_nombre' && resultadoBusqueda.tipo !== 'sin_resultados'"
+                                    v-if="resultadoBusqueda && resultadoBusqueda.tipo !== 'candidatos_nombre' && resultadoBusqueda.tipo !== 'candidatos_telefono' && resultadoBusqueda.tipo !== 'sin_resultados'"
                                     class="mt-3"
                                 >
                                     <template v-if="resultadoBusqueda.cliente">
@@ -523,11 +523,19 @@
                                     </p>
                                 </div>
 
-                                <!-- Resultado: candidatos por nombre -->
+                                <!-- Resultado: candidatos por nombre o por telefono incompleto (se elige a mano, nunca automatico) -->
                                 <div
-                                    v-if="resultadoBusqueda && resultadoBusqueda.tipo === 'candidatos_nombre'"
+                                    v-if="resultadoBusqueda && (resultadoBusqueda.tipo === 'candidatos_nombre' || resultadoBusqueda.tipo === 'candidatos_telefono')"
                                     class="mt-3 grid gap-2"
+                                    :data-candidatos="resultadoBusqueda.tipo"
                                 >
+                                    <p
+                                        v-if="resultadoBusqueda.tipo === 'candidatos_telefono'"
+                                        class="text-xs text-gray-500 dark:text-gray-400"
+                                    >
+                                        Teléfonos que contienen «@{{ digitosBusqueda }}». Elige el cliente correcto.
+                                    </p>
+
                                     <button
                                         type="button"
                                         v-for="candidato in resultadoBusqueda.candidatos"
@@ -2982,6 +2990,7 @@
                         accesosRapidos: [],
 
                         busquedaCliente: '',
+                        turnoBusquedaCliente: 0,
                         resultadoBusqueda: null,
                         clienteActual: null,
                         canalSeleccionado: null,
@@ -3224,6 +3233,11 @@
                             cubierta: ev && ! ev.permitido && ev.cubierta_por_exceso && k.exceso_vigente
                                 ? textos.cubierta.replace(':monto', this.precio(k.exceso_vigente.exceso_autorizado)) : null,
                         };
+                    },
+
+                    /** Digitos escritos en el buscador de cliente (para el aviso de coincidencias por telefono). */
+                    digitosBusqueda() {
+                        return String(this.busquedaCliente || '').replace(/\D+/g, '');
                     },
 
                     /** GRP-01: grupo habitual vs aplicado, tal cual lo devuelve el backend (nunca se calcula aqui). */
@@ -4879,23 +4893,38 @@
                     },
 
                     buscarCliente() {
+                        // Cada busqueda (o borrado del texto) invalida las respuestas que aun no llegan.
+                        const turno = this.turnoBusquedaCliente = (this.turnoBusquedaCliente || 0) + 1;
+                        this.cargando.cliente = false;
+
                         if (! this.busquedaCliente || this.busquedaCliente.trim().length < 2) {
                             this.resultadoBusqueda = null;
 
                             return;
                         }
 
-                        this.cargando.cliente = true;
                         this.resultadoBusqueda = null;
 
-                        const criterio = /\d/.test(this.busquedaCliente) ? { telefono: this.busquedaCliente } : { nombre: this.busquedaCliente };
+                        const esTelefono = /\d/.test(this.busquedaCliente);
+
+                        // Telefono: desde 4 digitos el servidor sugiere los que CONTIENEN esos digitos (p. ej. «310 758»).
+                        if (esTelefono && this.busquedaCliente.replace(/\D+/g, '').length < 4) {
+                            return;
+                        }
+
+                        const criterio = esTelefono ? { telefono: this.busquedaCliente } : { nombre: this.busquedaCliente };
+
+                        // Solo vale la respuesta de la ULTIMA busqueda: al escribir rapido, una respuesta vieja no pisa la nueva.
+                        this.cargando.cliente = true;
 
                         this.$axios.post("{{ $rutaNv('clientes.buscar') }}", criterio)
                             .then((response) => {
-                                this.resultadoBusqueda = response.data;
+                                if (turno === this.turnoBusquedaCliente) {
+                                    this.resultadoBusqueda = response.data;
+                                }
                             })
-                            .catch((error) => this.manejarError(error))
-                            .finally(() => { this.cargando.cliente = false; });
+                            .catch((error) => { if (turno === this.turnoBusquedaCliente) this.manejarError(error); })
+                            .finally(() => { if (turno === this.turnoBusquedaCliente) this.cargando.cliente = false; });
                     },
 
                     /**

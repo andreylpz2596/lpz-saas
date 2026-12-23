@@ -213,6 +213,31 @@ test('buscar por telefono de un cliente historico sin indexar lo encuentra sin e
         ->and(TelefonoCliente::query()->where('customer_id', $historico->id)->count())->toBe(0);
 });
 
+test('telefono incompleto en la busqueda interactiva: candidatos cuyo telefono CONTIENE los digitos (indice y ficha historica)', function () {
+    $indexado = rt04b1b_crear(['telefono' => $m1 = rt04b1b_movil()]);
+    $historico = Customer::factory()->create(['phone' => $m2 = '3'.substr($m1, 1, 6).str_pad((string) random_int(0, 999), 3, '0', STR_PAD_LEFT)]);
+    $parcial = substr($m1, 1, 3).' '.substr($m1, 4, 3); // «107 581»: 6 digitos del medio, con espacio
+
+    $r = app(BuscarClienteComercialService::class)->buscar(new ConsultaClienteComercial($parcial, telefonoParcial: true));
+    $ids = array_map(fn ($c) => $c->customerId, $r->candidatos);
+
+    expect($r->tipo)->toBe(Tipo::CANDIDATOS_TELEFONO)
+        ->and($ids)->toContain($indexado->id)->toContain($historico->id)
+        ->and($r->cliente)->toBeNull()
+        ->and(collect($r->candidatos)->every(fn ($c) => $c->via === 'telefono_parcial'))->toBeTrue();
+
+    // Con el numero completo sigue siendo identidad exacta (no lista).
+    $exacto = app(BuscarClienteComercialService::class)->buscar(new ConsultaClienteComercial($m1, telefonoParcial: true));
+    expect($exacto->tipo)->toBe(Tipo::TELEFONO_EXACTO)->and($exacto->cliente->customerId)->toBe($indexado->id);
+});
+
+test('telefono incompleto SIN la opcion interactiva (alta, Cargues, resolver): nunca sugiere ni identifica', function () {
+    rt04b1b_crear(['telefono' => $m = rt04b1b_movil()]);
+
+    expect(rt04b1b_buscar(substr($m, 0, 7))->tipo)->toBe(Tipo::SIN_RESULTADOS)
+        ->and(app(BuscarClienteComercialService::class)->candidatosPorTelefonoParcial('310'))->toBe([]);
+});
+
 test('buscar por email exacto (sin telefono coincidente)', function () {
     $cliente = rt04b1b_crear(['email' => $email = 'buscar-'.uniqid().'@example.test']);
 
