@@ -179,6 +179,15 @@ class AutorizacionVentasAsesor
     }
 
     /**
+     * Reembolso del pedido desde Mis ventas: SOLO el administrador autorizado (identidad, no solo permisos). Los demas roles ni
+     * ven el boton ni entran a la ruta (ademas la ruta no esta en el ACL, asi que Bagisto la cierra a todo rol que no sea `all`).
+     */
+    public function puedeReembolsarPedido(?AdminContract $admin): bool
+    {
+        return $this->esAdministradorAutorizado($admin);
+    }
+
+    /**
      * Permiso de credito del cliente (D10 V1). Operar (aplicar, reembolsar, reversar, ajustar) = administrador autorizado Y la clave.
      * Ver = la clave, pero un rol `all` que no sea el administrador autorizado tampoco ve (la «herencia» de `all` no es una asignacion).
      */
