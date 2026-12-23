@@ -874,6 +874,7 @@
                             <td class="text-right">
                                 <div class="flex flex-col items-end gap-1.5">
                                     @include('ventasasesor::admin.pedidos.acciones-envio')
+                                    @include('ventasasesor::admin.pedidos.boton-reembolso', ['claseBotonReembolso' => 'secondary-button shrink-0 !px-2 !py-1 text-xs'])
 
                                     <a
                                         href="{{ route('admin.ventas_asesor.pedidos.index', array_merge(request()->query(), ['pedido' => $pedido->id])) }}"
@@ -961,6 +962,7 @@
 
                         <div class="flex flex-wrap items-center justify-end gap-1.5">
                             @include('ventasasesor::admin.pedidos.acciones-envio')
+                            @include('ventasasesor::admin.pedidos.boton-reembolso')
 
                             <a
                                 href="{{ route('admin.ventas_asesor.pedidos.index', array_merge(request()->query(), ['pedido' => $pedido->id])) }}"
