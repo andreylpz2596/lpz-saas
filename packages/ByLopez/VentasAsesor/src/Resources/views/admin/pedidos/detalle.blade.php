@@ -28,6 +28,7 @@
             @if ($puedeCobrar)
                 @include('ventasasesor::admin.pedidos.boton-registrar-pago', ['pedidoId' => $pedido->id, 'numero' => $pedido->increment_id, 'saldo' => $cartera->saldo, 'tamano' => 'md'])
             @endif
+            @include('ventasasesor::admin.pedidos.boton-reembolso')
 
             <a href="{{ $volver }}" class="transparent-button border-2 border-gray-200 dark:border-gray-800">
                 ← @lang('ventasasesor::app.pedidos.detalle.volver')

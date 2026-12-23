@@ -21,6 +21,7 @@ use ByLopez\VentasAsesor\Http\Controllers\Admin\PagosController;
 use ByLopez\VentasAsesor\Http\Controllers\Admin\PedidosAsesorController;
 use ByLopez\VentasAsesor\Http\Controllers\Admin\PreciosGrupoController;
 use ByLopez\VentasAsesor\Http\Controllers\Admin\RentabilidadController;
+use ByLopez\VentasAsesor\Http\Controllers\Admin\ReembolsoPedidoController;
 use ByLopez\VentasAsesor\Http\Controllers\Admin\UbicacionesController;
 use Illuminate\Support\Facades\Route;
 use Webkul\Core\Http\Middleware\NoCacheMiddleware;
@@ -73,6 +74,12 @@ Route::group(['middleware' => ['admin', NoCacheMiddleware::class], 'prefix' => c
 
         // OPERACION ASESOR: "Mis ventas / Pedidos" (listado + detalle con ?pedido=ID).
         Route::get('pedidos', [PedidosAsesorController::class, 'index'])->name('admin.ventas_asesor.pedidos.index');
+
+        // Reembolso del pedido (replica el nativo de Bagisto). SOLO administrador autorizado: lo exige el controlador; sin clave ACL
+        // (Bagisto cierra las rutas sin ACL a todo rol que no sea `all`).
+        Route::get('pedidos/{pedido}/reembolso', [ReembolsoPedidoController::class, 'create'])->whereNumber('pedido')->name('admin.ventas_asesor.pedidos.reembolso.create');
+        Route::post('pedidos/{pedido}/reembolso', [ReembolsoPedidoController::class, 'store'])->whereNumber('pedido')->name('admin.ventas_asesor.pedidos.reembolso.store');
+        Route::post('pedidos/{pedido}/reembolso/totales', [ReembolsoPedidoController::class, 'totales'])->whereNumber('pedido')->name('admin.ventas_asesor.pedidos.reembolso.totales');
 
         // Despacho V1: el asesor ve / descarga la guia (PDF) de SUS pedidos. La autorizacion real la hace Logistica.
         // El asesor abre la factura PAGADA de SUS pedidos en otra pestaña (mismo PDF que la factura de Bagisto, solo lectura).
