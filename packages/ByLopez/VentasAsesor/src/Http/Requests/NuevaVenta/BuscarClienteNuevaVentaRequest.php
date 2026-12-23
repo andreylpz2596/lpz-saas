@@ -45,6 +45,7 @@ class BuscarClienteNuevaVentaRequest extends FormRequest
             nombre: $this->string('nombre')->trim()->value() ?: null,
             channelId: $this->integer('channel_id') ?: null,
             limiteCandidatos: (int) $this->input('limite_candidatos', 20),
+            telefonoParcial: true,
         );
     }
 }

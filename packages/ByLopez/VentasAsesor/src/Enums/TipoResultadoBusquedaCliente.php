@@ -14,6 +14,9 @@ enum TipoResultadoBusquedaCliente: string
     /** Solo coincidencias por nombre: candidatos para elegir, nunca identidad automatica. */
     case CANDIDATOS_NOMBRE = 'candidatos_nombre';
 
+    /** Telefono incompleto (o sin titular exacto): clientes cuyo telefono CONTIENE esos digitos. Candidatos, nunca identidad. */
+    case CANDIDATOS_TELEFONO = 'candidatos_telefono';
+
     case SIN_RESULTADOS = 'sin_resultados';
 
     /** Datos contradictorios (telefono de A y email de B, o telefono en varias fichas). Fail closed. */
