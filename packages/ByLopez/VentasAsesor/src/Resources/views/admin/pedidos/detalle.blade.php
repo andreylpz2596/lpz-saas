@@ -21,9 +21,13 @@
             <span class="{{ $claseDespacho }}">@lang('ventasasesor::app.pedidos.despacho.'.$estado_despacho)</span>
         </div>
 
-        <a href="{{ $volver }}" class="transparent-button border-2 border-gray-200 dark:border-gray-800">
-            ← @lang('ventasasesor::app.pedidos.detalle.volver')
-        </a>
+        <div class="flex flex-wrap items-center gap-2">
+            @include('ventasasesor::admin.pedidos.boton-reembolso')
+
+            <a href="{{ $volver }}" class="transparent-button border-2 border-gray-200 dark:border-gray-800">
+                ← @lang('ventasasesor::app.pedidos.detalle.volver')
+            </a>
+        </div>
     </div>
 
     <p class="mt-1 text-sm text-gray-600 dark:text-gray-300">{{ core()->formatDate($pedido->created_at, 'd/m/Y H:i') }}</p>
