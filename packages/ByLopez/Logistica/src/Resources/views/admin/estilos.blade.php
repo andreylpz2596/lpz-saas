@@ -154,6 +154,8 @@
     .lge-banner-cuerpo { flex: 1; min-width: 0; }
     .lge-banner-tit { margin: 0; font-size: 13px; font-weight: 700; }
     .lge-banner--aviso { background: #fffbeb; border-color: #fcd34d; color: #78350f; }
+    .lge-banner--ok { background: #f0fdf4; border-color: #86efac; color: #14532d; }
+    .dark .lge-banner--ok { background: #052e16; border-color: #15803d; color: #dcfce7; }
     .lge-banner--rojo { background: #fff1f2; border-color: #fda4af; color: #9f1239; }
     .dark .lge-banner--aviso { background: #451a03; border-color: #b45309; color: #fef3c7; }
     .dark .lge-banner--rojo { background: #4c0519; border-color: #be123c; color: #fecdd3; }
@@ -234,7 +236,15 @@
     .lgc-hero--bylopez_paga { border-left-color: #4f46e5; }
     .lgc-hero--al_dia { border-left-color: #16a34a; }
     .dark .lgc-hero { border-color: #1f2937; background: #111827; }
-    .lgc-hero-monto { margin: 0; font-size: 34px; line-height: 1.1; font-weight: 800; font-variant-numeric: tabular-nums; color: #0f172a; }
+    .lgc-sin-ligar { padding: 12px 14px; display: grid; gap: 6px; }
+    .lgc-sin-cobro { align-items: flex-start; }
+    .lgc-sin-cobro .lge-enlace, .lgc-sin-ligar .lge-enlace { justify-self: start; margin-top: 6px; }
+    .lgc-aj-guia { margin: 0; }
+    .lgc-sin-cobro-lista { margin: 8px 0 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+    .lgc-sin-cobro-lista li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
+    .lgc-sin-cobro-dato { font-size: 13px; font-weight: 600; }
+    /* El admin fija `p { line-height: 17px !important }`: sin !important el monto grande se encimaba con el texto de abajo. */
+    .lgc-hero-monto { margin: 0; font-size: 34px; line-height: 1.2 !important; font-weight: 800; font-variant-numeric: tabular-nums; color: #0f172a; }
     .dark .lgc-hero-monto { color: #fff; }
     .lgc-hero-texto { margin: 0; font-size: 14px; font-weight: 700; color: #334155; }
     .dark .lgc-hero-texto { color: #e5e7eb; }

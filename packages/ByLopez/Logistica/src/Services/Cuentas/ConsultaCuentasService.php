@@ -46,7 +46,7 @@ class ConsultaCuentasService
      *
      * @return array{cuentas: list<array<string, mixed>>, kpis: array<string, mixed>}
      */
-    public function listado(): array
+    public function listado(?Admin $actor = null): array
     {
         $conMovimientos = MovimientoCuenta::query()->distinct()->pluck('transportadora_id')->all();
         $transportadoras = Transportadora::query()
@@ -62,7 +62,7 @@ class ConsultaCuentasService
         $revisiones = collect($this->generador->revisiones($ids))->countBy('transportadora_id');
 
         $cuentas = [];
-        $kpis = ['con_saldo' => 0, 'por_entregar' => 0.0, 'por_pagar' => 0.0, 'pendientes' => 0, 'revision' => 0];
+        $kpis = ['con_saldo' => 0, 'por_entregar' => 0.0, 'por_pagar' => 0.0, 'pendientes' => 0, 'revision' => 0, 'sin_cobro' => 0, 'sin_cobro_valor' => 0.0];
 
         foreach ($transportadoras as $t) {
             $filas = $abiertos->get($t->id, collect());
@@ -75,6 +75,7 @@ class ConsultaCuentasService
             $saldo = round((float) $filas->sum('total'), 2);
             $pendientes = (int) $filas->sum('n');
             $d = SaldoCuenta::describir($saldo, (string) $t->nombre);
+            $sinCobro = $this->cobros->guiasSinCobro($t, $actor);
 
             $cuentas[] = [
                 'id' => (int) $t->id,
@@ -89,6 +90,7 @@ class ConsultaCuentasService
                 'saldo' => $d,
                 'pendientes' => $pendientes,
                 'revision' => (int) ($revisiones[$t->id] ?? 0),
+                'sin_cobro' => ['n' => $sinCobro['n'], 'valor' => $sinCobro['valor']],
             ];
 
             $kpis['con_saldo'] += $d['sentido'] === SaldoCuenta::AL_DIA ? 0 : 1;
@@ -96,6 +98,8 @@ class ConsultaCuentasService
             $kpis['por_pagar'] += $saldo < 0 ? -$saldo : 0;
             $kpis['pendientes'] += $pendientes;
             $kpis['revision'] += (int) ($revisiones[$t->id] ?? 0);
+            $kpis['sin_cobro'] += $sinCobro['n'];
+            $kpis['sin_cobro_valor'] += $sinCobro['valor'];
         }
 
         return ['cuentas' => $cuentas, 'kpis' => $kpis];
@@ -145,6 +149,8 @@ class ConsultaCuentasService
             'guias_devolucion' => $this->guiasConDevolucion((string) $t->codigo),
             // C6: guias entregadas a las que se puede reportar un cobro de la transportadora (solo quien puede liquidar).
             'guias_cobro' => $this->autorizacion->tienePermiso($actor, AutorizacionLogistica::PERMISO_CUENTAS_LIQUIDAR) ? $this->cobros->guiasParaCobro($t) : [],
+            // Entregas cuyo cobro no esta ligado a la guia: el recaudo que la cuenta todavia no ve (aviso; solo lectura).
+            'sin_cobro' => $this->cobros->guiasSinCobro($t, $actor),
             'liquidaciones' => $this->historial((int) $t->id),
             'permisos' => [
                 'liquidar' => $this->autorizacion->tienePermiso($actor, AutorizacionLogistica::PERMISO_CUENTAS_LIQUIDAR),

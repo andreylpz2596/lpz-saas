@@ -79,3 +79,19 @@ Aditivas, sin backfill.
 ## 10. Fuera de alcance
 
 D10 (destino del saldo a favor, política de flete), integración API de 99envíos, importación masiva de reportes, módulo de correcciones financieras, vincular pagos históricos a guías.
+
+## 11. Aviso «sin cobro registrado» y cobro al validar (2026-12-23)
+
+**Por qué.** En guías C6 el recaudo nace del **cobro ligado a la guía**, no de validar la entrega. En operación real las entregas de un domiciliario se validaban pero el efectivo que recibió no se registraba como cobro de la guía (o se registraba en Cartera sin ligar), y la cuenta solo mostraba los servicios («ByLopez debe pagar») aunque el domiciliario tuviera el dinero. No es un fallo del cálculo: faltaba hacer visible el paso.
+
+**Qué hace (solo lectura, no escribe pagos ni movimientos).**
+
+- `CobroReportadoService::guiasSinCobro()`: entregas C6 de la cuenta con recaudo esperado y `esperado − cobrado ligado a la guía > 0`. Dos grupos según lo que Cartera permite (`GestionaCobroPedido::saldo`):
+  - **por cobrar** (`n`, `valor`, `guias`): el pedido aún tiene saldo → se puede registrar el cobro ligado a la guía. Es lo que cuentan los indicadores del listado.
+  - **sin ligar** (`sin_ligar`): Cartera ya no deja cobrar (pedido pagado, fuera de Cartera o en revisión): el pago, si existe, no está ligado a la guía. Solo se informa; se resuelve con un **ajuste a favor de ByLopez ligado a la guía** (el botón «Anotar ajuste» deja valor y motivo preparados y editables). Una guía con un ajuste a favor de ByLopez vigente (no revertido) se da por decidida; uno a favor del transportador no decide nada.
+- Listado de cuentas: aviso global, etiqueta amarilla por cuenta y por tarjeta móvil. Cajón de la cuenta: banner con la lista y un botón «Registrar cobro» por guía (abre el formulario con la guía y el faltante propuestos).
+- Cajón de Entregas: al **validar** una entrega, si el pedido aún tiene saldo por cobrar y el actor puede validar, el cajón pasa solo al paso «Registrar cobro» («Entrega validada. Falta registrar lo que recibió el domiciliario.»); el botón «Registrar más tarde» vuelve a la entrega. Si el pedido no tiene saldo no se abre nada. El cobro se registra por el mismo camino de siempre (`CobrarEntregaService` → Cartera, ligado a la guía si la transportadora liquida cuenta corriente).
+
+**Qué NO hace.** No liga pagos históricos a guías (un pago puede cubrir varios pedidos y una guía no lo representa), no cambia la regla C6 ni vuelve al recaudo «por lo esperado».
+
+Pruebas: `Log26EntregasSinCobroRegistradoTest` (SC-01…SC-09).
