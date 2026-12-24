@@ -24,12 +24,12 @@
         .rbp-card { background: #fff; border-radius: 6px; padding: 16px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
         .dark .rbp-card { background: #111827; }
         .rbp-paso { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; font-size: 16px; font-weight: 600; }
-        .rbp-num { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 9999px; background: #dc2626; color: #fff; font-size: 13px; font-weight: 700; flex-shrink: 0; }
+        .rbp-num { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 9999px; background: #ffe4e6; color: #9f1239; font-size: 13px; font-weight: 700; flex-shrink: 0; }
         .rbp-info { display: flex; flex-wrap: wrap; gap: 8px 28px; font-size: 14px; }
         .rbp-info small { display: block; color: #6b7280; font-size: 11px; text-transform: uppercase; letter-spacing: .03em; }
         .rbp-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px; border: 1px solid #e5e7eb; border-radius: 6px; margin-bottom: 8px; transition: background .15s, border-color .15s; }
         .dark .rbp-item { border-color: #1f2937; }
-        .rbp-item.rbp-sel { border-color: #dc2626; background: #fef2f2; }
+        .rbp-item.rbp-sel { border-color: #fda4af; background: #fff1f2; }
         .dark .rbp-item.rbp-sel { background: #3b1d1d; }
         .rbp-stepper { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
         .rbp-stepper button { width: 34px; height: 34px; border-radius: 6px; border: 1px solid #d1d5db; background: #fff; font-size: 18px; font-weight: 700; line-height: 1; cursor: pointer; color: #111827; }
@@ -51,15 +51,15 @@
         .rbp-fila { display: flex; justify-content: space-between; font-size: 14px; padding: 3px 0; }
         .rbp-total { display: flex; justify-content: space-between; align-items: baseline; margin-top: 8px; padding-top: 10px; border-top: 1px solid #e5e7eb; font-weight: 700; }
         .dark .rbp-total { border-color: #1f2937; }
-        .rbp-total b { font-size: 26px; color: #dc2626; }
+        .rbp-total b { font-size: 26px; color: #be123c; }
         .rbp-resultado { margin-top: 12px; padding: 10px 12px; border-radius: 6px; font-size: 14px; background: #f3f4f6; color: #111827; }
         .rbp-resultado.rbp-cierra { background: #fee2e2; color: #7f1d1d; font-weight: 600; }
         .rbp-aviso { border: 1px solid #fcd34d; background: #fffbeb; color: #78350f; border-radius: 6px; padding: 12px 14px; font-size: 14px; }
         .rbp-aviso ul { margin: 6px 0 0 18px; list-style: disc; }
         .rbp-check { display: flex; align-items: flex-start; gap: 8px; margin-top: 14px; font-size: 14px; cursor: pointer; }
         .rbp-check input { margin-top: 3px; width: 16px; height: 16px; flex-shrink: 0; }
-        .rbp-confirmar { width: 100%; margin-top: 12px; padding: 12px; border-radius: 6px; border: 0; background: #dc2626; color: #fff; font-weight: 700; font-size: 15px; cursor: pointer; }
-        .rbp-confirmar:hover:not(:disabled) { background: #b91c1c; }
+        .rbp-confirmar { width: 100%; margin-top: 12px; padding: 12px; border-radius: 6px; border: 0; background: #be123c; color: #fff; font-weight: 700; font-size: 15px; cursor: pointer; }
+        .rbp-confirmar:hover:not(:disabled) { background: #9f1239; }
         .rbp-confirmar:disabled { background: #d1d5db; color: #6b7280; cursor: not-allowed; }
         .rbp-ayuda { margin-top: 6px; font-size: 12px; color: #6b7280; text-align: center; min-height: 16px; }
         .rbp-error { color: #dc2626; font-size: 12px; margin-top: 4px; }
