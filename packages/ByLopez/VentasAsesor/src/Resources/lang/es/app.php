@@ -14,6 +14,8 @@ return [
         'rentabilidad' => 'Rentabilidad',
         'cotizaciones-datos' => 'Datos de cotización',
         'administracion' => 'Administración',
+        'tablero' => 'Tablero gerencial',
+        'tablero-productos' => 'Productos y clientes',
     ],
 
     'asesores' => [

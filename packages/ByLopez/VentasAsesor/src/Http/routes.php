@@ -21,6 +21,7 @@ use ByLopez\VentasAsesor\Http\Controllers\Admin\PagosController;
 use ByLopez\VentasAsesor\Http\Controllers\Admin\PedidosAsesorController;
 use ByLopez\VentasAsesor\Http\Controllers\Admin\PreciosGrupoController;
 use ByLopez\VentasAsesor\Http\Controllers\Admin\RentabilidadController;
+use ByLopez\VentasAsesor\Http\Controllers\Admin\TablerosController;
 use ByLopez\VentasAsesor\Http\Controllers\Admin\ReembolsoPedidoController;
 use ByLopez\VentasAsesor\Http\Controllers\Admin\UbicacionesController;
 use Illuminate\Support\Facades\Route;
@@ -208,6 +209,12 @@ Route::group(['middleware' => ['admin', NoCacheMiddleware::class], 'prefix' => c
             Route::post('ajustes/{ajuste}/resolver', [ComisionesController::class, 'resolverAjuste'])->whereNumber('ajuste')->name('ajustes.resolver');
             // Doc. 23 §10.3: resolver una incidencia («mantener»). Misma clave que aprobar liquidaciones y ajustes.
             Route::post('incidencias/{incidencia}/resolver', [ComisionesController::class, 'resolverIncidencia'])->whereNumber('incidencia')->name('incidencias.resolver');
+        });
+
+        // Doc. 37: tableros gerenciales (solo lectura). El controlador exige el administrador autorizado.
+        Route::prefix('tableros')->name('admin.ventas_asesor.tableros.')->group(function () {
+            Route::get('', [TablerosController::class, 'gerencial'])->name('gerencial');
+            Route::get('productos-clientes', [TablerosController::class, 'productosClientes'])->name('productos_clientes');
         });
 
         // Doc. 23 (R1/R4): Rentabilidad (diagnostico, configuracion y panel mensual). Solo administracion.

@@ -14,6 +14,8 @@ return [
         'rentabilidad' => 'Profitability',
         'cotizaciones-datos' => 'Quotation settings',
         'administracion' => 'Administration',
+        'tablero' => 'Executive dashboard',
+        'tablero-productos' => 'Products and customers',
     ],
 
     'asesores' => [

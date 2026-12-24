@@ -101,29 +101,42 @@ return [
     [
         'key' => 'administracion',
         'name' => 'ventasasesor::app.menu.administracion',
-        'route' => 'admin.ventas_asesor.costos.index',
+        'route' => 'admin.ventas_asesor.tableros.gerencial',
         'sort' => 14,
         'icon' => 'icon-settings',
+    ], [
+        // Doc. 37: tableros del dueno del negocio (cifras generales; productos y clientes).
+        'key' => 'administracion.tablero',
+        'name' => 'ventasasesor::app.menu.tablero',
+        'route' => 'admin.ventas_asesor.tableros.gerencial',
+        'sort' => 1,
+        'icon' => '',
+    ], [
+        'key' => 'administracion.tablero_productos',
+        'name' => 'ventasasesor::app.menu.tablero-productos',
+        'route' => 'admin.ventas_asesor.tableros.productos_clientes',
+        'sort' => 2,
+        'icon' => '',
     ], [
         // D-COST-04/05 y Doc. 32: costos (comisionable vs productivo) y precios por grupo.
         'key' => 'administracion.costos',
         'name' => 'ventasasesor::app.menu.costos',
         'route' => 'admin.ventas_asesor.costos.index',
-        'sort' => 1,
+        'sort' => 3,
         'icon' => '',
     ], [
         // Doc. 23: rentabilidad (diagnostico de listas, configuracion, panel mensual).
         'key' => 'administracion.rentabilidad',
         'name' => 'ventasasesor::app.menu.rentabilidad',
         'route' => 'admin.ventas_asesor.rentabilidad.index',
-        'sort' => 2,
+        'sort' => 4,
         'icon' => '',
     ], [
         // Cotizaciones: datos de pago, vigencia y condiciones del PDF (abre Configuracion > Ventas Asesor > Cotizaciones).
         'key' => 'administracion.cotizaciones_datos',
         'name' => 'ventasasesor::app.menu.cotizaciones-datos',
         'route' => 'admin.ventas_asesor.nueva_venta.cotizaciones.datos',
-        'sort' => 3,
+        'sort' => 5,
         'icon' => '',
     ],
 ];

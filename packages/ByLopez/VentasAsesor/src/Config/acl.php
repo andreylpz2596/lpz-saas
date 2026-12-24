@@ -487,9 +487,15 @@ return [
         'route' => 'admin.ventas_asesor.rentabilidad.index',
         'sort' => 10,
     ], [
+        // Doc. 37: los tableros gerenciales cuelgan de aqui para quedar mapeados en la ACL; su controlador ademas exige el
+        // administrador autorizado (otro rol con esta clave recibe 403).
         'key' => 'ventas_asesor.rentabilidad.view',
         'name' => 'ventasasesor::app.acl.ver-todos',
-        'route' => $inicio,
+        'route' => [
+            $inicio,
+            'admin.ventas_asesor.tableros.gerencial',
+            'admin.ventas_asesor.tableros.productos_clientes',
+        ],
         'sort' => 1,
     ], [
         'key' => 'ventas_asesor.rentabilidad.configurar',
