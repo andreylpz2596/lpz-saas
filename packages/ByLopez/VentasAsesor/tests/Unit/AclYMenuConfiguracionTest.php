@@ -166,11 +166,13 @@ test('el menu del paquete tiene un nodo raiz y solo hijos con clave ACL existent
     expect($menu->firstWhere('key', 'ventas_asesor.cartera')['route'])->toBe('admin.ventas_asesor.cartera.index');
 });
 
-test('el menu «Administracion» agrupa costos, rentabilidad y datos de cotizacion con rutas GET reales y claves fuera de la ACL', function () {
+test('el menu «Administracion» agrupa tableros, costos, rentabilidad y datos de cotizacion con rutas GET reales y claves fuera de la ACL', function () {
     $menu = collect(config('menu.admin'))->filter(fn ($item) => str_starts_with($item['key'], 'administracion'));
 
     expect($menu->pluck('route', 'key')->all())->toBe([
-        'administracion' => 'admin.ventas_asesor.costos.index',
+        'administracion' => 'admin.ventas_asesor.tableros.gerencial',
+        'administracion.tablero' => 'admin.ventas_asesor.tableros.gerencial',
+        'administracion.tablero_productos' => 'admin.ventas_asesor.tableros.productos_clientes',
         'administracion.costos' => 'admin.ventas_asesor.costos.index',
         'administracion.rentabilidad' => 'admin.ventas_asesor.rentabilidad.index',
         'administracion.cotizaciones_datos' => 'admin.ventas_asesor.nueva_venta.cotizaciones.datos',
