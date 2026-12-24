@@ -44,7 +44,7 @@ Clasificación: [VERIFICADO] leído en el código · [PROPUESTA] decisión de di
 | Actor | Fase 1 (sin despacho) | Fase 2 (con despacho) |
 |---|---|---|
 | Cliente frecuente | Solo sus pedidos, sin despacho, **sin pagos verificados** (con pago verificado: «Escríbenos»). Nuevo permiso propio. | No |
-| Asesor | Pedidos que le pertenecen, sin despacho. Permiso propio. | No (por ahora) |
+| Asesor | Pedidos propios **y de otro asesor** (D-EP-3), sin despacho. **Motivo obligatorio** (≥ 5 caracteres). Permiso propio. | No (por ahora) |
 | Administrador autorizado | Cualquiera, sin despacho. | Sí, con reglas de §7 |
 
 Condiciones comunes: pedido no cancelado/cerrado/fraude, no reemplazado antes (se puede editar el **vigente** de la cadena), sin Shipment, cliente igual. El permiso se valida en servidor; ocultar el botón no autoriza nada.
@@ -104,8 +104,8 @@ Es otro problema: el Shipment ya descontó stock y puede haber guía, entrega o 
 |---|---|---|
 | D-EP-1 | Fecha de vencimiento/morosidad del pedido corregido: ¿se conserva la del original o empieza de nuevo? | Conservar la del original (editar no da más plazo) |
 | D-EP-2 | Cliente frecuente con pago **verificado**: ¿bloquear o permitir? | Bloquear en la Fase 1 («Escríbenos») |
-| D-EP-3 | ¿El asesor puede editar pedidos de otro asesor? | No; solo los suyos. El administrador sí |
-| D-EP-4 | ¿Motivo obligatorio al editar? | Opcional para el cliente; obligatorio (≥ 5 caracteres) para asesor/administrador |
+| D-EP-3 | ¿El asesor puede editar pedidos de otro asesor? | **DECIDIDO (Camilo, 2026-12-23): sí puede, pero debe escribir la observación de por qué edita.** El pedido corregido conserva al asesor propietario del original (la venta y su comisión no pasan a quien edita); el editor queda como actor en la auditoría |
+| D-EP-4 | ¿Motivo obligatorio al editar? | Opcional para el cliente; **obligatorio (≥ 5 caracteres) para asesor y administrador** (consistente con D-EP-3) |
 
 ## 11. Lo que NO se hizo
 
