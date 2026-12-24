@@ -509,6 +509,7 @@ class NuevaVentaService
             requiereDireccionFacturacion: $requiereFacturacion,
             requiereRevisionEntrega: $requiereRevisionEntrega,
             motivosNoConfirmable: $this->motivos($borrador, $lineas->lineas, $entrega, $pago, $requiereFacturacion, $requiereRevisionEntrega),
+            edicion: app(\ByLopez\VentasAsesor\Services\Edicion\EditarPedidoService::class)->contexto($borradorId, null),
         );
     }
 

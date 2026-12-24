@@ -60,7 +60,7 @@ class CercoCreacionPedido
         // Doc. 35: el bloqueo del cliente va tras el de products y ANTES de la primera lectura no bloqueante (la de validar()), para
         // que la instantanea de la transaccion nazca con el bloqueo ya tomado. Solo actua con `ventasasesor.cupo.activo`.
         $this->cupo->bloquear($pedido);
-        $this->inventario->validar($pedido);
+        $this->inventario->validar($pedido, $intento['borrador_id'] ?? null);
         $this->cupo->exigir($pedido);
 
         if ($intento === null && $cartId > 0) {

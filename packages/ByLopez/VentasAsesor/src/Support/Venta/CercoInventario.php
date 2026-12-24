@@ -3,6 +3,8 @@
 namespace ByLopez\VentasAsesor\Support\Venta;
 
 use ByLopez\VentasAsesor\Exceptions\PedidoRechazadoPorCercoException as Rechazo;
+use ByLopez\VentasAsesor\Services\Edicion\PoliticaEdicionPedido;
+use ByLopez\VentasAsesor\Services\Edicion\RetencionStockEdicion;
 use ByLopez\VentasAsesor\Services\Venta\VentasSimultaneasService;
 use Illuminate\Support\Facades\DB;
 use Webkul\Product\Models\ProductProxy;
@@ -66,7 +68,7 @@ class CercoInventario
      *
      * @param  array<string, mixed>  $pedido
      */
-    public function validar(array $pedido): void
+    public function validar(array $pedido, ?int $borradorId = null): void
     {
         $cantidades = $this->productosDelPedido($pedido, true);
 
@@ -82,7 +84,7 @@ class CercoInventario
         }
 
         $canalId = (int) ($pedido['channel_id'] ?? 0);
-        $vendible = $this->vendible($gestionados->keys()->map(fn ($id) => (int) $id)->all(), $canalId);
+        $vendible = $this->vendible($gestionados->keys()->map(fn ($id) => (int) $id)->all(), $canalId, $borradorId);
         $backOrders = (bool) core()->getConfigData('catalog.inventory.stock_options.back_orders');
         $afectadas = [];
 
@@ -165,7 +167,7 @@ class CercoInventario
      * @param  list<int>  $ids
      * @return array<int, int>
      */
-    protected function vendible(array $ids, int $canalId): array
+    protected function vendible(array $ids, int $canalId, ?int $borradorId = null): array
     {
         $fuentes = DB::table('channel_inventory_sources')
             ->join('inventory_sources', 'inventory_sources.id', '=', 'channel_inventory_sources.inventory_source_id')
@@ -186,13 +188,34 @@ class CercoInventario
             ->pluck('qty', 'product_id');
 
         $legado = $this->pendienteSinReserva($ids, $canalId);
+        $retenido = $this->retenidoPorEdiciones($ids, $canalId, $borradorId);
         $vendible = [];
 
         foreach ($ids as $id) {
-            $vendible[$id] = (int) ($fisico[$id] ?? 0) - (int) ($reservado[$id] ?? 0) - (int) ($legado[$id] ?? 0);
+            $vendible[$id] = (int) ($fisico[$id] ?? 0) - (int) ($reservado[$id] ?? 0) - (int) ($legado[$id] ?? 0) - (int) ($retenido[$id] ?? 0);
         }
 
         return $vendible;
+    }
+
+    /**
+     * Editar pedido (doc 36): unidades que un pedido en EDICION tiene retenidas (su reserva se libero para poder rearmar el
+     * borrador). Son compromiso de esa edicion: se descuentan del vendible para cualquier otra venta. La edicion cuyo pedido
+     * corregido se esta confirmando (`$borradorId`) queda fuera: esas unidades son justamente las que va a volver a pedir.
+     * Sin la migracion de ediciones no hay nada que descontar.
+     *
+     * @param  list<int>  $ids
+     * @return array<int, int>
+     */
+    protected function retenidoPorEdiciones(array $ids, int $canalId, ?int $borradorId): array
+    {
+        if (! PoliticaEdicionPedido::disponible()) {
+            return [];
+        }
+
+        $propia = $borradorId === null ? null : DB::table('bylopez_va_pedido_ediciones')->where('borrador_id', $borradorId)->value('id');
+
+        return app(RetencionStockEdicion::class)->retenidoPorOtras($ids, $canalId, $propia === null ? null : (int) $propia);
     }
 
     /**

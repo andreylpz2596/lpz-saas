@@ -16,6 +16,8 @@ final class SeleccionPropiedadComercial
         public readonly TipoPropiedadComercial $propiedad,
         public readonly ?AdminContract $asesor,
         public readonly bool $esElCreador,
+        /** Editar pedido (doc 36): la propiedad la HEREDA del pedido que se reemplaza; no es una eleccion de quien edita. */
+        public readonly bool $heredada = false,
     ) {}
 
     public static function ventaDeEmpresa(): self
@@ -31,6 +33,15 @@ final class SeleccionPropiedadComercial
     public static function asignarAsesor(AdminContract $asesor): self
     {
         return new self(TipoPropiedadComercial::ASESOR, $asesor, false);
+    }
+
+    /**
+     * Editar pedido (doc 36): el pedido corregido conserva la propiedad comercial del original (empresa, asesor o sin asignar), sin
+     * importar quien lo edite. No exige el permiso de asignar: no se reasigna nada, se conserva lo que ya era.
+     */
+    public static function heredada(TipoPropiedadComercial $propiedad, ?AdminContract $asesor): self
+    {
+        return new self($propiedad, $asesor, false, true);
     }
 
     public static function dejarSinAsignar(): self
