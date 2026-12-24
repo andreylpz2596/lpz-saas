@@ -115,6 +115,8 @@ class NuevaVentaController extends Controller
             // Doc. 33 P1: «Habilitar acceso» al crear un cliente solo con la clave de administrar accesos.
             'puedeAdministrarAcceso' => app(AutorizacionVentasAsesor::class)->tienePermiso($this->actor(), \ByLopez\VentasAsesor\Services\Clientes\ClienteAccesoService::PERMISO),
             'asesoresVenta' => app(VenderPara::class)->puedeElegir($this->actor()) ? app(VenderPara::class)->opciones() : [],
+            // Editar pedido (doc 36): `?editar=<borrador>` reabre el borrador armado desde el pedido; el estado lo vuelve a autorizar el servicio.
+            'editarBorradorId' => ctype_digit((string) request('editar')) ? (int) request('editar') : null,
         ]);
     }
 

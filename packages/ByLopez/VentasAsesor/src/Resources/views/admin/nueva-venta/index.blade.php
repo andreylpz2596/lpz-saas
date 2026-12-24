@@ -28,6 +28,31 @@
             .nv-cot-badge--vencida, .nv-cot-badge--reemplazada { background: #f3f4f6; color: #4b5563; }
             .nv-cot-badge--convertida { background: #dbeafe; color: #1e40af; }
             .nv-cot-error { margin-top: 6px; color: #b91c1c; font-size: 12px; }
+            /* Editar pedido (doc 36): aviso de que se esta editando + tarjeta «Que cambio». */
+            .nv-ed-banner { margin-top: 12px; border: 1px solid #fcd34d; background: #fffbeb; color: #78350f; border-radius: 8px; padding: 12px 14px; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+            .nv-ed-banner-titulo { font-size: 15px; font-weight: 700; }
+            .nv-ed-banner-texto { margin-top: 2px; font-size: 13px; }
+            .nv-ed-banner-hora { margin-top: 4px; font-size: 12px; opacity: .85; }
+            .nv-ed-card { margin-top: 16px; border: 1px solid #e5e7eb; border-radius: 8px; padding: 12px; font-size: 13px; }
+            .nv-ed-titulo { font-size: 14px; font-weight: 700; margin-bottom: 6px; }
+            .nv-ed-vacio { color: #6b7280; font-size: 12px; }
+            .nv-ed-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+            .nv-ed-item { display: flex; gap: 8px; align-items: flex-start; }
+            .nv-ed-tag { flex: none; border-radius: 999px; padding: 1px 8px; font-size: 11px; font-weight: 700; }
+            .nv-ed-tag--quitada { background: #fee2e2; color: #991b1b; }
+            .nv-ed-tag--agregada { background: #dcfce7; color: #166534; }
+            .nv-ed-tag--cantidad, .nv-ed-tag--precio { background: #dbeafe; color: #1e40af; }
+            .nv-ed-totales { margin-top: 10px; border-top: 1px dashed #d1d5db; padding-top: 8px; display: grid; gap: 3px; }
+            .nv-ed-fila { display: flex; justify-content: space-between; gap: 8px; }
+            .nv-ed-fila--fuerte { font-weight: 700; }
+            .nv-ed-aviso { margin-top: 8px; border-radius: 6px; padding: 6px 8px; font-size: 12px; font-weight: 600; }
+            .nv-ed-aviso--debe { background: #fef3c7; color: #92400e; }
+            .nv-ed-aviso--favor { background: #dcfce7; color: #166534; }
+            .nv-ed-motivo { margin-top: 10px; }
+            .nv-ed-motivo label { display: block; font-size: 12px; font-weight: 700; margin-bottom: 4px; }
+            .nv-ed-motivo textarea { width: 100%; border: 1px solid #d1d5db; border-radius: 6px; padding: 6px 8px; font-size: 14px; }
+            .nv-ed-ayuda { margin-top: 3px; font-size: 11px; color: #6b7280; }
+            .nv-ed-ayuda--error { color: #b91c1c; }
 
             /* Doc. 34: dictar pedido (jornada 2026-11-26). Escritorio: columnas Tipo | Color | Talla | Cantidad; movil: tarjetas.
                Clases propias (Tailwind no escanea ByLopez) con modo claro y oscuro. */
@@ -341,6 +366,22 @@
                     </p>
                     <p v-if="cupoVista.cubierta" class="mt-2 rounded-md bg-green-100 px-3 py-2 font-semibold text-green-900 dark:bg-green-900 dark:text-green-100" data-cupo-nv-cubierta>@{{ cupoVista.cubierta }}</p>
                     <p class="mt-2 text-xs opacity-70">@lang('ventasasesor::cupo.nueva_venta.informativo')</p>
+                </div>
+
+                <!-- Editar pedido (doc 36): aviso claro de que NO es una venta nueva. -->
+                <div v-if="edicionActiva" class="nv-ed-banner" role="status" :data-edicion-id="edicionActiva.edicion_id">
+                    <div>
+                        <p class="nv-ed-banner-titulo">✏️ Estás editando el pedido #@{{ edicionActiva.pedido.numero }}</p>
+                        <p class="nv-ed-banner-texto">
+                            @{{ modoCliente
+                                ? 'Tu pedido no cambia hasta que guardes. Al guardar se crea un pedido corregido que lo reemplaza, y lo que ya enviaste en pagos pasa al nuevo.'
+                                : 'El pedido no cambia hasta que guardes. Al guardar se crea un pedido corregido que lo reemplaza, y los pagos ya registrados pasan al nuevo.' }}
+                        </p>
+                        <p v-if="horaVenceEdicion" class="nv-ed-banner-hora">Las prendas de este pedido están apartadas para ti hasta las @{{ horaVenceEdicion }}. Si no guardas, todo queda como estaba.</p>
+                    </div>
+                    <button type="button" class="secondary-button" data-cancelar-edicion :disabled="cancelandoEdicion || cargando.confirmar" @click="cancelarEdicion">
+                        Cancelar edición
+                    </button>
                 </div>
 
                 <!-- Indicador de progreso (no es wizard: solo informa y permite saltar con scroll) -->
@@ -1905,7 +1946,7 @@
                                         class="flex flex-wrap justify-end gap-x-3 gap-y-1 text-xs"
                                     >
                                         <button
-                                            v-if="puedeCambiarGrupo && ventaEditable"
+                                            v-if="puedeCambiarGrupo && ventaEditable && ! edicionActiva"
                                             type="button"
                                             class="rounded border border-blue-200 px-2 py-1 font-semibold text-blue-700 hover:bg-blue-50 dark:border-blue-900 dark:text-blue-300 dark:hover:bg-blue-950"
                                             data-grupo-cambiar
@@ -2142,7 +2183,7 @@
                                 </p>
 
                                 {{-- R2: «Vender para» (solo con permiso de asignar asesor). Empresa y asesor quedan diferenciados. --}}
-                                <div v-if="puedeVenderPara" class="mt-3" data-vender-para>
+                                <div v-if="puedeVenderPara && ! edicionActiva" class="mt-3" data-vender-para>
                                     <label for="va-vender-para" class="text-xs text-gray-500 dark:text-gray-300">Vender para</label>
                                     <select
                                         id="va-vender-para"
@@ -2156,7 +2197,7 @@
                                     </select>
                                 </div>
 
-                                <div v-if="puedeClasificar" class="mt-3" data-tipo-operacion-selector>
+                                <div v-if="puedeClasificar && ! edicionActiva" class="mt-3" data-tipo-operacion-selector>
                                     <label for="va-tipo-operacion" class="text-xs text-gray-500 dark:text-gray-300">@lang('ventasasesor::app.tipo-operacion.etiqueta')</label>
                                     <select
                                         id="va-tipo-operacion"
@@ -2180,20 +2221,61 @@
                                     <p v-else class="mt-1 text-xs text-gray-400 dark:text-gray-500">@lang('ventasasesor::app.tipo-operacion.ayuda')</p>
                                 </div>
 
+                                <div v-if="edicionActiva" class="nv-ed-card" data-edicion-comparacion>
+                                    <p class="nv-ed-titulo">Qué cambió</p>
+
+                                    <p v-if="! edicionActiva.comparacion.hay_cambios" class="nv-ed-vacio">
+                                        Aún no hay cambios. Cambia tallas, colores o cantidades y aquí verás la diferencia antes de guardar.
+                                    </p>
+
+                                    <ul v-else class="nv-ed-lista">
+                                        <li v-for="l in edicionActiva.comparacion.lineas" :key="l.variante_id" class="nv-ed-item">
+                                            <span class="nv-ed-tag" :class="'nv-ed-tag--' + l.tipo">@{{ etiquetaCambio(l.tipo) }}</span>
+                                            <span>
+                                                @{{ l.etiqueta }}
+                                                <span v-if="l.tipo === 'cantidad'" class="opacity-70">(@{{ l.antes }} → @{{ l.despues }})</span>
+                                                <span v-else-if="l.tipo === 'precio'" class="opacity-70">(@{{ precio(l.precio_antes) }} → @{{ precio(l.precio_despues) }} c/u)</span>
+                                                <span v-else class="opacity-70">(@{{ l.tipo === 'quitada' ? l.antes : l.despues }} und)</span>
+                                            </span>
+                                        </li>
+                                    </ul>
+
+                                    <div class="nv-ed-totales">
+                                        <div class="nv-ed-fila"><span>Total del pedido #@{{ edicionActiva.pedido.numero }}</span><span>@{{ precio(edicionActiva.comparacion.total_antes) }}</span></div>
+                                        <div class="nv-ed-fila"><span>Total corregido</span><span>@{{ precio(edicionActiva.comparacion.total_despues) }}</span></div>
+                                        <div v-if="edicionActiva.comparacion.pagado.total > 0" class="nv-ed-fila"><span>Ya pagado (pasa al nuevo)</span><span>@{{ precio(edicionActiva.comparacion.pagado.total) }}</span></div>
+                                    </div>
+
+                                    <p v-if="edicionActiva.comparacion.hay_cambios && edicionActiva.comparacion.saldo_despues > 0" class="nv-ed-aviso nv-ed-aviso--debe">
+                                        Quedará por cobrar: @{{ precio(edicionActiva.comparacion.saldo_despues) }}
+                                    </p>
+                                    <p v-else-if="edicionActiva.comparacion.hay_cambios && edicionActiva.comparacion.a_favor_despues > 0" class="nv-ed-aviso nv-ed-aviso--favor">
+                                        Quedará saldo a favor del cliente: @{{ precio(edicionActiva.comparacion.a_favor_despues) }} (no se devuelve dinero).
+                                    </p>
+
+                                    <div class="nv-ed-motivo">
+                                        <label for="edicion-motivo">@{{ edicionActiva.motivo_obligatorio ? '¿Por qué se edita el pedido? *' : '¿Por qué lo editas? (opcional)' }}</label>
+                                        <textarea id="edicion-motivo" v-model="motivoEdicion" rows="2" maxlength="500" placeholder="Ej.: el cliente cambió la talla de L a XL" data-edicion-motivo></textarea>
+                                        <p v-if="edicionActiva.motivo_obligatorio" class="nv-ed-ayuda" :class="{ 'nv-ed-ayuda--error': edicionMotivoFalta && edicionActiva.comparacion.hay_cambios }">
+                                            Queda guardado en el historial del pedido (mínimo 5 letras).
+                                        </p>
+                                    </div>
+                                </div>
+
                                 <button
                                     type="button"
                                     class="primary-button mt-4 w-full justify-center py-2.5 text-base"
-                                    :disabled="! estado.confirmable || ! entregaLista || ! ventaEditable || ocupado"
+                                    :disabled="! estado.confirmable || ! entregaLista || ! ventaEditable || ocupado || (edicionActiva && (! edicionActiva.comparacion.hay_cambios || edicionMotivoFalta))"
                                     @click="confirmar"
                                 >
                                     <span
                                         v-if="cargando.confirmar"
                                         class="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent"
                                     ></span>
-                                    @{{ modoCliente ? 'CONFIRMAR PEDIDO' : 'CONFIRMAR VENTA' }}
+                                    @{{ edicionActiva ? 'GUARDAR CAMBIOS' : (modoCliente ? 'CONFIRMAR PEDIDO' : 'CONFIRMAR VENTA') }}
                                 </button>
 
-                                <template v-if="! modoCliente">
+                                <template v-if="! modoCliente && ! edicionActiva">
                                 <!-- Cotizacion: PDF para el cliente. No crea pedido, no reserva stock; el domicilio se cobra por aparte. -->
                                 <button
                                     type="button"
@@ -2393,11 +2475,14 @@
                 <x-admin::modal ref="modalPedidoConfirmado">
                     <x-slot:header>
                         <p class="text-lg font-bold text-green-700 dark:text-green-300" data-modal-pedido-confirmado>
-                            ¡Pedido #@{{ pedidoConfirmado ? pedidoConfirmado.numero : (confirmacionCliente ? confirmacionCliente.numero : '') }} confirmado!
+                            @{{ confirmacionCliente && confirmacionCliente.edicion ? '¡Pedido corregido #' : '¡Pedido #' }}@{{ pedidoConfirmado ? pedidoConfirmado.numero : (confirmacionCliente ? confirmacionCliente.numero : '') }} @{{ confirmacionCliente && confirmacionCliente.edicion ? 'listo!' : 'confirmado!' }}
                         </p>
                     </x-slot>
 
                     <x-slot:content>
+                        <p v-if="confirmacionCliente && confirmacionCliente.edicion" class="mb-3 rounded-lg bg-green-50 p-2.5 text-sm text-green-800" data-pedido-corregido>
+                            Reemplaza a tu pedido #@{{ confirmacionCliente.edicion.reemplaza }}. Lo que ya enviaste en pagos pasó a este pedido.
+                        </p>
                         <div v-if="pedidoConfirmado" class="grid gap-3 text-sm">
                             <div class="grid gap-2 sm:grid-cols-2">
                                 <div class="rounded-lg border p-2.5 dark:border-gray-800">
@@ -2712,7 +2797,7 @@
                 <!-- ==================== MODAL: VENTA CREADA ==================== -->
                 <x-admin::modal ref="modalVentaCreada">
                     <x-slot:header>
-                        <p class="text-lg font-bold text-green-700 dark:text-green-400">VENTA CREADA</p>
+                        <p class="text-lg font-bold text-green-700 dark:text-green-400">@{{ confirmacion && confirmacion.edicion ? 'PEDIDO CORREGIDO' : 'VENTA CREADA' }}</p>
                     </x-slot>
 
                     <x-slot:content>
@@ -2723,6 +2808,12 @@
                             <p>Pedido: <span class="font-bold">#@{{ confirmacion.increment_id }}</span></p>
                             <p>Total: <span class="font-bold">@{{ precio(confirmacion.total) }}</span></p>
                             <p>Pago: <span class="font-medium">@{{ confirmacion.estado_pago }}</span></p>
+                            <template v-if="confirmacion.edicion">
+                                <p>Reemplaza al pedido <span class="font-bold">#@{{ confirmacion.edicion.original.numero }}</span> (quedó anulado, sin devolver dinero).</p>
+                                <p v-if="confirmacion.edicion.comparacion.pagado.total > 0">Los pagos registrados (@{{ precio(confirmacion.edicion.comparacion.pagado.total) }}) pasaron a este pedido.</p>
+                                <p v-if="confirmacion.edicion.comparacion.saldo_despues > 0" class="font-semibold text-amber-700">Por cobrar: @{{ precio(confirmacion.edicion.comparacion.saldo_despues) }}</p>
+                                <p v-else-if="confirmacion.edicion.comparacion.a_favor_despues > 0" class="font-semibold text-green-700">Saldo a favor del cliente: @{{ precio(confirmacion.edicion.comparacion.a_favor_despues) }}</p>
+                            </template>
                         </div>
 
                         <!-- D10 V1: saldo a favor. El pedido YA existe; aplicar el credito es un paso aparte y explicito (nunca automatico). -->
@@ -2998,6 +3089,10 @@
                         referenciaVenta: null,
                         // Doc. 33 P3: modo cliente (autoservicio): sin buscador, grupos, rentabilidad, cotizaciones, entrega ni pago.
                         modoCliente: @json($modoCliente ?? false),
+                        // Editar pedido (doc 36): borrador armado desde un pedido (`?editar=`), motivo y bandera de cancelacion en curso.
+                        editarBorradorId: @json($editarBorradorId ?? null),
+                        motivoEdicion: '',
+                        cancelandoEdicion: false,
                         nombreCliente: null,
                         confirmacionCliente: null,
                         pedidoConfirmado: null,
@@ -3088,11 +3183,33 @@
                                 this.nombreCliente = response.data.cliente?.nombre || '';
                                 this.fijarClienteAutoservicio();
                             }
+
+                            // Editar pedido: se abre el borrador que ya trae las prendas del pedido.
+                            if (this.editarBorradorId) {
+                                this.reanudar(this.editarBorradorId);
+                            }
                         })
                         .catch((error) => this.manejarError(error));
                 },
 
                 computed: {
+                    /** Editar pedido (doc 36): contexto de la edicion en curso (null si es una venta normal o ya termino). */
+                    edicionActiva() {
+                        const e = this.estado?.edicion;
+
+                        return e && e.estado === 'en_edicion' ? e : null;
+                    },
+
+                    edicionMotivoFalta() {
+                        return !! this.edicionActiva && this.edicionActiva.motivo_obligatorio && this.motivoEdicion.trim().length < 5;
+                    },
+
+                    horaVenceEdicion() {
+                        const v = this.edicionActiva?.vence_en;
+
+                        return v ? new Date(v).toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' }) : '';
+                    },
+
                     /** Doc. 34: lineas dictadas listas (variante exacta, sin corregir en curso, sin error de guardado). */
                     dictadoValidas() {
                         return this.dictado.lineas.filter((l) => ! l.omitida && l.variante_id && l.estado !== 'error' && ! l.editando && ! l.errorGuardado);
@@ -5990,6 +6107,7 @@
                             total_esperado: this.estado.total_esperado,
                             tipo_operacion: this.puedeClasificar ? this.tipoOperacion : 'venta_normal',
                             vender_para: this.puedeVenderPara ? this.venderPara : '',
+                            motivo_edicion: this.edicionActiva ? this.motivoEdicion.trim() : undefined,
                         })
                             .then((response) => {
                                 this.confirmacion = response.data;
@@ -6303,11 +6421,34 @@
                             .finally(() => { this._preparando = false; });
                     },
 
+                    etiquetaCambio(tipo) {
+                        return ({ quitada: 'Se quita', agregada: 'Se agrega', cantidad: 'Cambia la cantidad', precio: 'Cambia el precio' })[tipo] || tipo;
+                    },
+
+                    /** Cancela la edicion: el pedido original queda intacto y sus prendas vuelven a quedar reservadas. */
+                    cancelarEdicion() {
+                        if (! this.edicionActiva || this.cancelandoEdicion) {
+                            return;
+                        }
+
+                        this.cancelandoEdicion = true;
+                        this.errorGeneral = null;
+
+                        this.$axios.post("{{ ($modoCliente ?? false) ? route('admin.autoservicio.ediciones.cancelar', ['edicion' => '__ID__']) : route('admin.ventas_asesor.ediciones.cancelar', ['edicion' => '__ID__']) }}".replace('__ID__', this.edicionActiva.edicion_id))
+                            .then(() => {
+                                window.location.href = "{{ ($modoCliente ?? false) ? route('admin.autoservicio.pedidos.index') : route('admin.ventas_asesor.pedidos.index') }}";
+                            })
+                            .catch((error) => {
+                                this.cancelandoEdicion = false;
+                                this.errorGeneral = this.mensajeDeError(error);
+                            });
+                    },
+
                     confirmarCliente() {
                         this.errorGeneral = null;
                         this.cargando.confirmar = true;
 
-                        this.$axios.post("{{ url($rutaNv('confirmar', ['borrador' => '__ID__'])) }}".replace('__ID__', this.borradorId), { total_esperado: this.estado.total_esperado })
+                        this.$axios.post("{{ url($rutaNv('confirmar', ['borrador' => '__ID__'])) }}".replace('__ID__', this.borradorId), { total_esperado: this.estado.total_esperado, motivo_edicion: this.edicionActiva ? this.motivoEdicion.trim() : undefined })
                             .then((response) => {
                                 this.confirmacionCliente = response.data;
                                 // Bloquea la pantalla (ventaEditable) y abre el pedido recien creado en un modal (mismo detalle de «Mis pedidos»).

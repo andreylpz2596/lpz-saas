@@ -874,6 +874,7 @@
                             <td class="text-right">
                                 <div class="flex flex-col items-end gap-1.5">
                                     @include('ventasasesor::admin.pedidos.acciones-envio')
+                                    @include('ventasasesor::admin.pedidos.boton-editar', ['claseBotonEditar' => 'ep-btn ep-btn-sm'])
                                     @include('ventasasesor::admin.pedidos.boton-reembolso', ['claseBotonReembolso' => 'rb-btn rb-btn-sm'])
 
                                     <a
@@ -962,6 +963,7 @@
 
                         <div class="flex flex-wrap items-center justify-end gap-1.5">
                             @include('ventasasesor::admin.pedidos.acciones-envio')
+                            @include('ventasasesor::admin.pedidos.boton-editar')
                             @include('ventasasesor::admin.pedidos.boton-reembolso')
 
                             <a

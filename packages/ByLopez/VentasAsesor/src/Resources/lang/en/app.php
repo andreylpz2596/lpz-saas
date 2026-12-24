@@ -843,6 +843,15 @@ return [
         ],
     ],
 
+    'editar-pedido' => [
+        'boton' => 'Edit order',
+        'continuar' => 'Continue editing',
+        'en-edicion' => 'Being edited',
+        'ayuda' => 'Change sizes, colors or quantities without creating a separate sale. The original order does not change until you save.',
+        'reemplazado-por' => 'Replaced by order',
+        'reemplaza' => 'Replaces order',
+    ],
+
     'reembolso' => [
         'boton' => 'Refund',
         'titulo' => 'Refund order :numero',

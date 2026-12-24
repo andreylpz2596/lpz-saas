@@ -1,6 +1,6 @@
 # 36 — Editar pedido (pedido corregido que reemplaza al anterior)
 
-Estado: **DISEÑO APROBADO EN LO GENERAL (2026-12-23), SIN CÓDIGO**. Rama `feat/editar-pedido` (desde `develop`). Nada en pruebas ni en producción.
+Estado: **FASE 1 CONSTRUIDA Y PROBADA EN LOCAL (2026-12-24); falta revisión visual real, pruebas en el servidor de pruebas y la decisión de producción**. Rama `feat/editar-pedido`. Nada en producción.
 Clasificación: [VERIFICADO] leído en el código · [PROPUESTA] decisión de diseño · [POR VERIFICAR] hay que comprobarlo antes de programar.
 
 ## 0. Qué se pidió y qué se decidió
@@ -138,6 +138,53 @@ Es otro problema: el Shipment ya descontó stock y puede haber guía, entrega o 
 5. Endpoints, permisos y botones; pantalla; vencimiento programado.
 6. Pruebas (todas las del §9 más: vencimiento, cancelar, doble clic, cerco con retención ajena, despacho bloqueado, permisos por rol) y revisión visual real con capturas.
 
-## 11. Lo que NO se hizo
+## 13. Qué quedó construido (Fase 1) y cómo se prueba
 
-Código, migraciones, pruebas, pantallas. Este documento solo fija diseño y los puntos a verificar. `packages/Webkul` sin cambios.
+**Piezas** (todas en `packages/ByLopez/VentasAsesor`; `packages/Webkul` sin cambios): migración `2026_12_23_000001` (tablas `bylopez_va_pedido_ediciones` y `bylopez_va_pedido_edicion_lineas`); servicios en `Services/Edicion/` (política, retención de stock, comparación, borrador desde el pedido, editar/cancelar/vencer, reemplazo idempotente, traslado de pagos); `EditarPedidoController` + rutas (asesor/admin y autoservicio) con ACL en las claves existentes; comando programado `ventas-asesor:ediciones:vencer` (cada 10 min); guarda en `DespachoService`; el cerco de inventario descuenta lo retenido por ediciones ajenas.
+
+**Pantalla:** se reutiliza Nueva venta (asesor y autoservicio) con `?editar=<borrador>`. Banner ámbar, tarjeta «Qué cambió», motivo, «GUARDAR CAMBIOS», «Cancelar edición» y modal de resultado. Botón «Editar pedido» (listado y detalle del admin, «Mis pedidos» del cliente) con aviso «En edición» si otra persona lo tiene, y enlaces «Reemplaza al #X / Reemplazado por #N».
+
+**Pruebas (Pest, base exclusiva, pedidos reales):**
+
+| Id | Qué prueba |
+|---|---|
+| Spike | Con stock justo: sin retirar falla; retirar sin reindexar falla; retirar + reindexar funciona |
+| ED-01 | Stock justo de punta a punta: reservas, stock físico, atribución y original retirado exactos |
+| ED-02 | Cancelar / vencer / eliminar borrador restauran la reserva exacta; doble clic |
+| ED-03 | Cerco con retención ajena (`stock_insuficiente`), despacho bloqueado, la propia edición sí puede volver a pedir la unidad |
+| ED-04 | Permisos (propio, ajeno con «ver todos», sin permiso), motivo obligatorio, otra persona editando, el admin la toma, sin cambios, ya reemplazado, con despacho |
+| ED-05 | Pagos verificado + sin revisar pasan con su Transaction; saldo por cobrar correcto |
+| ED-06 | Caída a mitad de camino: el segundo intento termina, no crea otro pedido |
+| ED-07 | HTTP del asesor: iniciar, pantalla, estado, guardar con/sin motivo, cancelar ajeno 403 |
+| ED-08 | Cliente frecuente de punta a punta; otro cliente 404; enlaces entre pedidos |
+| ED-09 | Cliente con pago verificado: 403 «Escríbenos»; cancelar deja todo igual |
+| ED-10 | Botones y enlaces del admin según permiso / edición ajena / reemplazado |
+
+Hallazgos que corrigió la propia prueba: (1) `vence_en` como `TIMESTAMP NOT NULL` recibía `ON UPDATE CURRENT_TIMESTAMP` en MariaDB y el plazo se movía en cada UPDATE (hacía vencer una edición recién creada) → ahora `nullable()`; (2) el controlador del cliente leía la confirmación como objeto siendo arreglo.
+
+## 14. Plan de mejoras visuales / UX (revisión con capturas reales)
+
+Principios: **un solo flujo** (el de Nueva venta que ya conocen), textos simples, avisos notorios, nada de pasos nuevos.
+
+| # | Punto a verificar con capturas (390 / 768 / 1366 px) | Criterio |
+|---|---|---|
+| U1 | Botón «Editar pedido» en el listado (fila y tarjeta móvil) y en el detalle | Visible sin competir con «Reembolso» (azul contorno vs rojo); no se corta en móvil |
+| U2 | Banner «Estás editando el pedido #X» | Se entiende que NO es una venta nueva; hora límite legible; «Cancelar edición» a la vista |
+| U3 | Tarjeta «Qué cambió» | Etiquetas de color (se quita / se agrega / cambia cantidad / precio); totales antes y después; aviso «por cobrar» o «saldo a favor» |
+| U4 | Motivo | Obligatorio marcado con *; ayuda «mínimo 5 letras»; botón deshabilitado hasta cumplirlo |
+| U5 | Botón principal | Dice «GUARDAR CAMBIOS»; deshabilitado sin cambios |
+| U6 | Resultado | «PEDIDO CORREGIDO», a quién reemplaza, qué pasó con los pagos |
+| U7 | Detalle del pedido | Franja «Reemplaza al #X / Reemplazado por #N» con enlace; aviso «En edición» |
+| U8 | «Mis pedidos» del cliente | Botón «Editar pedido» solo si puede; nota «Escríbenos» si hay pago verificado |
+
+## 15. Limitaciones y riesgos conocidos (para decidir)
+
+1. **Precios de hoy:** el corregido usa los precios vigentes, no los del original; la tarjeta «Qué cambió» muestra los cambios de precio. El precio por grupo «solo esta venta» (GRP-01) no se copia.
+2. **Despacho nativo de Bagisto:** crear un envío desde la pantalla nativa de Bagisto no puede bloquearse mientras hay una edición (sí el despacho de ByLopez).
+3. **Cupo de cartera (Doc. 35, hoy apagado en producción):** al confirmar el corregido contaría la exposición del original; pendiente restar la del original antes de encenderlo.
+4. **«Cancelar pendiente»** deja el índice de inventario desactualizado (hallazgo previo, sin tocar).
+5. **Entrega del cliente frecuente:** si la entrega del original no se pudo copiar (p. ej. domicilio local), la edición queda no confirmable y el cliente debe cancelar y escribir (no se cambia a recogida en silencio).
+6. **Fase 2** (con despacho creado, solo administrador): sin diseñar ni construir.
+7. D-EP-1 (conservar el vencimiento original): no implementado; el corregido nace con su propia fecha.
+
+`packages/Webkul` sin cambios.

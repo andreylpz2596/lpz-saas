@@ -843,6 +843,15 @@ return [
         ],
     ],
 
+    'editar-pedido' => [
+        'boton' => 'Editar pedido',
+        'continuar' => 'Continuar edición',
+        'en-edicion' => 'En edición',
+        'ayuda' => 'Cambia tallas, colores o cantidades sin crear una venta aparte. El pedido original no cambia hasta que guardes.',
+        'reemplazado-por' => 'Reemplazado por el pedido',
+        'reemplaza' => 'Reemplaza al pedido',
+    ],
+
     'reembolso' => [
         'boton' => 'Reembolso',
         'titulo' => 'Reembolso del pedido :numero',

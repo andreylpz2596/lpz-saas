@@ -22,6 +22,7 @@
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
+            @include('ventasasesor::admin.pedidos.boton-editar')
             @include('ventasasesor::admin.pedidos.boton-reembolso')
 
             <a href="{{ $volver }}" class="transparent-button border-2 border-gray-200 dark:border-gray-800">
@@ -31,6 +32,8 @@
     </div>
 
     <p class="mt-1 text-sm text-gray-600 dark:text-gray-300">{{ core()->formatDate($pedido->created_at, 'd/m/Y H:i') }}</p>
+
+    @include('ventasasesor::admin.pedidos.enlace-edicion')
 
     <div class="mt-3.5 flex gap-2.5 max-xl:flex-wrap">
         <!-- Productos y totales -->
