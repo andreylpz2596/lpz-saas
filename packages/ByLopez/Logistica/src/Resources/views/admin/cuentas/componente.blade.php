@@ -56,6 +56,34 @@
 
                         {{-- ======================= CUENTA ACTUAL ======================= --}}
                         <template v-if="modo === 'cuenta'">
+                            {{-- Entregas validadas cuyo cobro no esta ligado a la guia: la cuenta solo ve los servicios hasta que se registre. --}}
+                            <section v-if="ctx.sin_cobro && ctx.sin_cobro.n > 0" class="lge-banner lge-banner--aviso lgc-sin-cobro" data-logistica="sin-cobro">
+                                <span class="icon-information"></span>
+                                <div class="lge-banner-cuerpo">
+                                    <p class="lge-banner-tit" data-logistica="sin-cobro-titulo">@{{ t(textos.sin_cobro_titulo, { n: ctx.sin_cobro.n, v: dinero(ctx.sin_cobro.valor) }) }}</p>
+                                    <p class="lge-nota">@{{ textos.sin_cobro_ayuda }}</p>
+                                    <ul class="lgc-sin-cobro-lista">
+                                        <li v-for="g in sinCobroVisibles" :key="g.id" :data-sin-cobro="g.id">
+                                            <span class="lgc-sin-cobro-dato">@{{ t(textos.sin_cobro_item, { pedido: '#' + g.pedido, guia: g.guia, faltante: dinero(g.faltante) }) }}</span>
+                                            <button v-if="ctx.permisos.cobrar" type="button" class="lg-btn" data-logistica="sin-cobro-registrar" @click="entrar('cobro', g.id)">@{{ textos.sin_cobro_registrar }}</button>
+                                        </li>
+                                    </ul>
+                                    <button v-if="ctx.sin_cobro.guias.length > limiteLista" type="button" class="lge-enlace" data-logistica="sin-cobro-ver-todas" @click="verTodasSinCobro = ! verTodasSinCobro">@{{ verTodasSinCobro ? textos.ver_menos : t(textos.ver_todas, { n: ctx.sin_cobro.guias.length }) }}</button>
+                                </div>
+                            </section>
+
+                            {{-- Pedido ya pagado (o fuera de Cartera) cuyo pago no esta ligado a la guia: no se puede «cobrar» otra vez; se resuelve con un ajuste. --}}
+                            <section v-if="ctx.sin_cobro && ctx.sin_cobro.sin_ligar.n > 0" class="lg-panel lgc-sin-ligar" data-logistica="sin-ligar">
+                                <p class="lge-sec"><span class="icon-information"></span>@{{ t(textos.sin_ligar_titulo, { n: ctx.sin_cobro.sin_ligar.n, v: dinero(ctx.sin_cobro.sin_ligar.valor) }) }}</p>
+                                <p class="lge-nota">@{{ textos.sin_ligar_ayuda }}</p>
+                                <ul class="lgc-sin-cobro-lista">
+                                    <li v-for="g in sinLigarVisibles" :key="g.id" :data-sin-ligar="g.id">
+                                        <span class="lgc-sin-cobro-dato">@{{ t(textos.sin_ligar_item, { pedido: '#' + g.pedido, guia: g.guia, valor: dinero(g.faltante) }) }}</span>
+                                        <button v-if="ctx.permisos.ajustar" type="button" class="lg-btn" data-logistica="sin-ligar-ajustar" @click="anotarSinLigar(g)">@{{ textos.sin_ligar_ajustar }}</button>
+                                    </li>
+                                </ul>
+                                <button v-if="ctx.sin_cobro.sin_ligar.guias.length > limiteLista" type="button" class="lge-enlace" data-logistica="sin-ligar-ver-todas" @click="verTodasSinLigar = ! verTodasSinLigar">@{{ verTodasSinLigar ? textos.ver_menos : t(textos.ver_todas, { n: ctx.sin_cobro.sin_ligar.guias.length }) }}</button>
+                            </section>
                             <div class="lg-panel lgc-resumen" data-logistica="resumen">
                                 <div class="lgc-resumen-fila"><span>@{{ textos.resumen_recaudos }}</span><b data-resumen="recaudos">@{{ dinero(ctx.resumen.recaudos) }}</b></div>
                                 <div class="lgc-resumen-fila"><span>@{{ textos.resumen_servicios }}</span><b data-resumen="servicios">@{{ dinero(ctx.resumen.servicios) }}</b></div>
@@ -301,6 +329,7 @@
                         <template v-if="modo === 'ajuste'">
                             <p class="lge-sec"><span class="icon-edit"></span>@{{ textos.aj_titulo }}</p>
                             <p class="lge-nota">@{{ textos.aj_ayuda }}</p>
+                            <p v-if="ajGuia && aj.guia_id" class="lge-nota lgc-aj-guia" data-logistica="aj-guia-ligada"><b>@{{ textos.aj_guia_ligada }}:</b> @{{ '#' + ajGuia.pedido + ' · ' + ajGuia.guia }}</p>
 
                             <div class="lge-grid2">
                                 <div>
@@ -460,12 +489,29 @@
                     cobro: { guia_id: '', valor: '', fecha: '', referencia: '' },
                     temporizador: null,
                     aj: { concepto: 'ajuste', tipo: 'a_favor_bylopez', valor: '', motivo: '', referencia: '', guia_id: '' },
+                    ajGuia: null,
+                    limiteLista: 5,
+                    verTodasSinCobro: false,
+                    verTodasSinLigar: false,
                     revisiones: {},
                     detalle: null,
                 };
             },
 
             computed: {
+                // Las listas largas muestran las primeras filas; el resto, con «Ver todas».
+                sinCobroVisibles() {
+                    const lista = this.ctx && this.ctx.sin_cobro ? this.ctx.sin_cobro.guias : [];
+
+                    return this.verTodasSinCobro ? lista : lista.slice(0, this.limiteLista);
+                },
+
+                sinLigarVisibles() {
+                    const lista = this.ctx && this.ctx.sin_cobro ? this.ctx.sin_cobro.sin_ligar.guias : [];
+
+                    return this.verTodasSinLigar ? lista : lista.slice(0, this.limiteLista);
+                },
+
                 // Movimientos agrupados por envio (pedido + guia) en el orden en que llegan; ajustes y liquidaciones aparte.
                 grupos() {
                     if (! this.ctx) {
@@ -617,7 +663,7 @@
                     this.cargar();
                 },
 
-                entrar(modo) {
+                entrar(modo, guiaId = null) {
                     this.error = null;
                     this.nuevaClave();
 
@@ -636,10 +682,17 @@
 
                     if (modo === 'cobro') {
                         this.cobro = { guia_id: '', valor: '', fecha: this.ctx.hoy, referencia: '' };
+
+                        // Desde el aviso «sin cobro registrado»: la guia elegida llega marcada y con el faltante propuesto.
+                        if (guiaId !== null && this.ctx.guias_cobro.some(g => g.id === guiaId)) {
+                            this.cobro.guia_id = guiaId;
+                            this.sugerirCobro();
+                        }
                     }
 
                     if (modo === 'ajuste') {
                         this.aj = { concepto: 'ajuste', tipo: 'a_favor_bylopez', valor: '', motivo: '', referencia: '', guia_id: '' };
+                        this.ajGuia = null;
                     }
 
                     this.modo = modo;
@@ -769,6 +822,21 @@
                     });
                 },
 
+                // Desde «sin ligar»: ajuste a favor de ByLopez ya preparado para esa guia (valor y motivo editables).
+                anotarSinLigar(g) {
+                    this.entrar('ajuste');
+
+                    if (this.modo !== 'ajuste') {
+                        return;
+                    }
+
+                    this.aj = {
+                        concepto: 'ajuste', tipo: 'a_favor_bylopez', valor: String(g.faltante), referencia: '', guia_id: g.id,
+                        motivo: this.t(this.textos.sin_ligar_motivo, { pedido: '#' + g.pedido, guia: g.guia }),
+                    };
+                    this.ajGuia = g;
+                },
+
                 ajustar() {
                     if (this.enviando) {
                         return;
@@ -893,12 +961,14 @@
                                 }
                             });
 
-                            const aviso = doc.querySelector('[data-kpi-revision]');
-                            const avisoActual = document.querySelector('[data-kpi-revision]');
+                            ['[data-kpi-revision]', '[data-kpi-sin-cobro]'].forEach(sel => {
+                                const aviso = doc.querySelector(sel);
+                                const avisoActual = document.querySelector(sel);
 
-                            if (aviso && avisoActual) {
-                                avisoActual.innerHTML = aviso.innerHTML;
-                            }
+                                if (aviso && avisoActual) {
+                                    avisoActual.innerHTML = aviso.innerHTML;
+                                }
+                            });
                         })
                         .catch(() => { /* la fila se actualizara al recargar; lo registrado ya quedo guardado */ });
                 },

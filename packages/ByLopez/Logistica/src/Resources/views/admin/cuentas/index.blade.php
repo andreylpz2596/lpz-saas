@@ -40,6 +40,15 @@
             @endif
         </div>
 
+        <div data-kpi-sin-cobro>
+            @if ($kpis['sin_cobro'] > 0)
+                <div class="lge-banner lge-banner--aviso mt-3" data-aviso="sin-cobro">
+                    <span class="icon-information"></span>
+                    <p class="lge-banner-tit">@lang('logistica::app.cuentas.aviso-sin-cobro', ['n' => $kpis['sin_cobro'], 'valor' => Moneda::formatear($kpis['sin_cobro_valor'])])</p>
+                </div>
+            @endif
+        </div>
+
         <p class="lg-nota-fina mt-3">@lang('logistica::app.cuentas.convencion')</p>
 
         @if ($cuentas === [])
@@ -79,6 +88,9 @@
                                         @if ($c['revision'] > 0)
                                             <span class="lg-pill lg-pill--rojo">@lang('logistica::app.cuentas.revision-n', ['n' => $c['revision']])</span>
                                         @endif
+                                        @if ($c['sin_cobro']['n'] > 0)
+                                            <span class="lg-pill lg-pill--amarillo" data-pill-sin-cobro="{{ $c['sin_cobro']['n'] }}">@lang('logistica::app.cuentas.sin-cobro-n', ['n' => $c['sin_cobro']['n'], 'valor' => Moneda::formatear($c['sin_cobro']['valor'])])</span>
+                                        @endif
                                         @if ($c['pendientes'] > 0)
                                             <span class="lg-sub">@lang('logistica::app.cuentas.pendientes', ['n' => $c['pendientes']])</span>
                                         @endif
@@ -106,6 +118,9 @@
                                 &middot; <span class="lg-pill lg-pill--rojo">@lang('logistica::app.cuentas.revision-n', ['n' => $c['revision']])</span>
                             @endif
                         </p>
+                        @if ($c['sin_cobro']['n'] > 0)
+                            <p class="lg-sub"><span class="lg-pill lg-pill--amarillo" data-pill-sin-cobro="{{ $c['sin_cobro']['n'] }}">@lang('logistica::app.cuentas.sin-cobro-n', ['n' => $c['sin_cobro']['n'], 'valor' => Moneda::formatear($c['sin_cobro']['valor'])])</span></p>
+                        @endif
                         <a href="#" class="lg-btn lge-principal mt-1" data-logistica-cuenta data-cuenta-id="{{ $c['id'] }}"><span class="icon-view"></span>@lang('logistica::app.cuentas.ver-cuenta')</a>
                     </div>
                 @endforeach

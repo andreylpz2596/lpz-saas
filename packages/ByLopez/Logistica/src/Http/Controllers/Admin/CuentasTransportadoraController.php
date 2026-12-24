@@ -38,7 +38,7 @@ class CuentasTransportadoraController extends Controller
             abort(403);
         }
 
-        return view('logistica::admin.cuentas.index', $this->consulta->listado());
+        return view('logistica::admin.cuentas.index', $this->consulta->listado($actor));
     }
 
     public function contexto(int $transportadora, Request $request): JsonResponse

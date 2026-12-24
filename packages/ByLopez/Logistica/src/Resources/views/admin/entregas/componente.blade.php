@@ -395,6 +395,10 @@
 
                         {{-- ======================= MODO COBRAR (contra entrega, por Cartera) ======================= --}}
                         <template v-else-if="modo === 'cobrar'">
+                            <div v-if="cobroTrasValidar" class="lge-banner lge-banner--ok" data-logistica="cobro-tras-validar">
+                                <span class="icon-done"></span>
+                                <div class="lge-banner-cuerpo"><p class="lge-banner-tit">@{{ textos.cobro_tras_validar }}</p><p class="lge-nota">@{{ textos.cobro_tras_validar_2 }}</p></div>
+                            </div>
                             <div class="lge-banner lge-banner--aviso" data-logistica="aviso-cobro">
                                 <span class="icon-information"></span>
                                 <div class="lge-banner-cuerpo"><p class="lge-banner-tit">@{{ t(textos.cobro_aviso, { saldo: dinero(ctx.cierre.cobro.saldo) }) }}</p><p class="lge-nota">@{{ textos.cobro_aviso_2 }}</p></div>
@@ -437,7 +441,7 @@
                         </template>
 
                         <template v-else>
-                            <button type="button" class="lg-btn" :disabled="enviando" data-logistica="volver" @click="entrar('ver')">@{{ textos.volver }}</button>
+                            <button type="button" class="lg-btn" :disabled="enviando" data-logistica="volver" @click="entrar('ver')">@{{ cobroTrasValidar ? textos.cobro_mas_tarde : textos.volver }}</button>
                             <button v-if="modo === 'entregar'" type="button" class="lg-btn lg-btn--ok lge-principal" :disabled="enviando || ! totalForm" data-logistica="guardar" @click="enviar">@{{ enviando ? textos.guardando : t(textos.guardar_entrega, { n: totalForm }) }}</button>
                             <button v-else-if="modo === 'validar'" type="button" class="lg-btn lg-btn--ok lge-principal" :disabled="enviando" data-logistica="guardar" @click="confirmarValidacion">@{{ enviando ? textos.guardando : textos.confirmar_validacion }}</button>
                             <button v-else-if="modo === 'cobrar'" type="button" class="lg-btn lg-btn--ok lge-principal" :disabled="enviando" data-logistica="guardar" @click="confirmarCobro">@{{ enviando ? textos.guardando : textos.confirmar_cobro }}</button>
@@ -476,6 +480,7 @@
                     errorLinea: null,
                     anulacion: null,
                     cobro: { monto: '', medio_cobro: '', referencia: '', fecha_pago: '' },
+                    cobroTrasValidar: false,
                 };
             },
 
@@ -642,6 +647,7 @@
                 // ---- modos ----
                 entrar(modo) {
                     this.error = null;
+                    this.cobroTrasValidar = false;
                     this.anulacion = null;
                     this.errorLinea = null;
                     this.nuevaClave();
@@ -937,6 +943,8 @@
                 },
 
                 alExito(datos) {
+                    const veniaDeValidar = this.modo === 'validar';
+
                     this.ctx = datos.contexto;
                     this.$emitter.emit('add-flash', { type: 'success', message: datos.mensaje });
 
@@ -945,6 +953,14 @@
                     }
 
                     this.entrar('ver');
+
+                    // Recien validada la entrega: si todavia hay saldo por cobrar, el siguiente paso es registrar lo recibido (queda ligado a la guia).
+                    if (veniaDeValidar && this.ctx.permisos.validar && this.ctx.cierre.cobro.disponible) {
+                        this.entrar('cobrar');
+
+                        this.cobroTrasValidar = this.modo === 'cobrar';
+                    }
+
                     this.refrescar(this.envioId);
                 },
 
