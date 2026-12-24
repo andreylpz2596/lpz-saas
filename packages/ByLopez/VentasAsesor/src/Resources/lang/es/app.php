@@ -15,6 +15,8 @@ return [
         'cotizaciones-datos' => 'Datos de cotización',
         'cuentas-recaudo' => 'Cuentas de recaudo',
         'administracion' => 'Administración',
+        'tablero' => 'Tablero gerencial',
+        'tablero-productos' => 'Productos y clientes',
     ],
 
     'asesores' => [

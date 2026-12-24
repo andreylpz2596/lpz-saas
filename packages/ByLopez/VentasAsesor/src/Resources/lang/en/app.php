@@ -15,6 +15,8 @@ return [
         'cotizaciones-datos' => 'Quotation settings',
         'cuentas-recaudo' => 'Collection accounts',
         'administracion' => 'Administration',
+        'tablero' => 'Executive dashboard',
+        'tablero-productos' => 'Products and customers',
     ],
 
     'asesores' => [
