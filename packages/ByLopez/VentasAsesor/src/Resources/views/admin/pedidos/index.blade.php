@@ -880,6 +880,7 @@
                             <td class="text-right">
                                 <div class="flex flex-col items-end gap-1.5">
                                     @include('ventasasesor::admin.pedidos.acciones-envio')
+                                    @include('ventasasesor::admin.pedidos.boton-editar', ['claseBotonEditar' => 'ep-btn ep-btn-sm'])
 
                                     <a
                                         href="{{ route('admin.ventas_asesor.pedidos.index', array_merge(request()->query(), ['pedido' => $pedido->id])) }}"
@@ -973,6 +974,7 @@
 
                         <div class="flex flex-wrap items-center justify-end gap-1.5">
                             @include('ventasasesor::admin.pedidos.acciones-envio')
+                            @include('ventasasesor::admin.pedidos.boton-editar')
 
                             <a
                                 href="{{ route('admin.ventas_asesor.pedidos.index', array_merge(request()->query(), ['pedido' => $pedido->id])) }}"

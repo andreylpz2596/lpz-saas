@@ -51,6 +51,30 @@ class PoliticaEdicionPedido
         return $ok ??= Schema::hasTable('bylopez_va_pedido_ediciones') && Schema::hasTable('bylopez_va_pedido_edicion_lineas');
     }
 
+    /**
+     * Con quien esta enlazado el pedido por una edicion TERMINADA: el pedido que este reemplazo (`reemplaza`) y el que lo reemplazo
+     * a el (`reemplazado_por`), con numero e id. Solo lectura, para mostrar el enlace en listas y detalle.
+     *
+     * @return array{reemplaza: ?array{id: int, numero: string}, reemplazado_por: ?array{id: int, numero: string}}
+     */
+    public function vinculos(int $orderId): array
+    {
+        $vacio = ['reemplaza' => null, 'reemplazado_por' => null];
+
+        if (! self::disponible()) {
+            return $vacio;
+        }
+
+        $comoNuevo = DB::table('bylopez_va_pedido_ediciones as e')->join('orders as o', 'o.id', '=', 'e.original_order_id')
+            ->where('e.nuevo_order_id', $orderId)->where('e.estado', PedidoEdicion::COMPLETADA)->orderByDesc('e.id')->first(['o.id', 'o.increment_id']);
+        $comoOriginal = DB::table('bylopez_va_pedido_ediciones as e')->join('orders as o', 'o.id', '=', 'e.nuevo_order_id')
+            ->where('e.original_order_id', $orderId)->where('e.estado', PedidoEdicion::COMPLETADA)->orderByDesc('e.id')->first(['o.id', 'o.increment_id']);
+
+        return [
+            'reemplaza' => $comoNuevo === null ? null : ['id' => (int) $comoNuevo->id, 'numero' => (string) $comoNuevo->increment_id],
+            'reemplazado_por' => $comoOriginal === null ? null : ['id' => (int) $comoOriginal->id, 'numero' => (string) $comoOriginal->increment_id],
+        ];
+    }
     /** Tipo de actor o null si no puede editar nada. El cliente se detecta por su vinculo; el administrador por identidad. */
     public function tipoDeActor(?Admin $actor): ?string
     {

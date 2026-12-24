@@ -33,7 +33,7 @@ beforeEach(function () {
     Mail::fake();
     f03f_configurarBase();
 
-    $this->permisosAsesor = ['ventas_asesor.operar_como_asesor', 'ventas_asesor.pedidos', 'ventas_asesor.pedidos.create', Autz::PERMISO_PEDIDOS_VER_PROPIOS];
+    $this->permisosAsesor = ['ventas_asesor', 'ventas_asesor.operar_como_asesor', 'ventas_asesor.pedidos', 'ventas_asesor.pedidos.create', Autz::PERMISO_PEDIDOS_VER_PROPIOS];
     $this->asesor = f03b_admin('custom', $this->permisosAsesor);
     $this->cliente = f03b_cliente(f03b_grupo('ED'));
     $this->configurable = f03b_configurable(10000.0);
@@ -364,6 +364,7 @@ test('ED-07 HTTP del asesor: empezar, ver el contexto de la edicion en el estado
     $r = $this->actingAs($this->asesor, 'admin')->postJson(route('admin.ventas_asesor.pedidos.editar.iniciar', $original->id))->assertOk()->json();
     expect($r['url'])->toContain('nueva-venta/pantalla')->toContain('editar='.$r['borrador_id']);
 
+    $this->withoutVite();
     $this->actingAs($this->asesor, 'admin')->get($r['url'])->assertOk()->assertSee('data-edicion-id', false);
 
     $estado = $this->actingAs($this->asesor, 'admin')->getJson(route('admin.ventas_asesor.nueva_venta.estado', $r['borrador_id']))->assertOk()->json();

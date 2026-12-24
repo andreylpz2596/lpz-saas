@@ -165,6 +165,8 @@
             .cfp-tot .cfp-total { border-top: 1px solid #e2e8f0; margin-top: 4px; padding-top: 8px; font-size: 16px; font-weight: 800; }
             .cfp-nota { margin-top: 14px; border-radius: 10px; background: #fffbeb; color: #92400e; padding: 10px 12px; font-size: 13px; }
             .dark .cfp-nota { background: #451a03; color: #fcd34d; }
+            .cfp-nota--info { background: #eff6ff; color: #1e40af; }
+            .dark .cfp-nota--info { background: #172554; color: #93c5fd; }
             .cfp-guia { margin-top: 14px; border-radius: 10px; background: #eff6ff; color: #1e3a8a; padding: 10px 12px; font-size: 13px; }
             .dark .cfp-guia { background: #172554; color: #bfdbfe; }
             .cfp-acciones { margin-top: 18px; text-align: right; }
@@ -283,7 +285,12 @@
             <div class="cfp-guia cfp-ocultar" data-det-guias></div>
             <div class="cfp-nota cfp-ocultar" data-det-nota></div>
 
-            <div class="cfp-acciones"><button type="button" class="primary-button" data-det-cerrar>Cerrar</button></div>
+            <div class="cfp-nota cfp-nota--info cfp-ocultar" data-det-edicion-nota></div>
+
+            <div class="cfp-acciones">
+                <button type="button" class="secondary-button cfp-ocultar" data-det-editar data-csrf="{{ csrf_token() }}">Editar pedido</button>
+                <button type="button" class="primary-button" data-det-cerrar>Cerrar</button>
+            </div>
         </div>
     </dialog>
 
@@ -631,6 +638,21 @@
                         nota.textContent = textoNota;
                         nota.classList.toggle('cfp-ocultar', textoNota === '');
 
+                        // Editar pedido: solo antes del despacho y sin pago verificado; el servidor lo vuelve a exigir.
+                        const ed = p.edicion || {};
+                        const botonEditar = modal.querySelector('[data-det-editar]');
+                        botonEditar.dataset.pedido = id;
+                        botonEditar.textContent = ed.continua ? 'Continuar edición' : 'Editar pedido';
+                        botonEditar.disabled = false;
+                        botonEditar.classList.toggle('cfp-ocultar', ! ed.puede);
+                        const notaEd = modal.querySelector('[data-det-edicion-nota]');
+                        let textoEd = '';
+                        if (ed.reemplazado_por) { textoEd = 'Este pedido fue reemplazado por el pedido #' + ed.reemplazado_por.numero + ' (corregido a tu pedido).'; }
+                        else if (ed.reemplaza) { textoEd = 'Este pedido corrige y reemplaza al pedido #' + ed.reemplaza.numero + '. Lo que ya pagaste pasó a este.'; }
+                        else if (ed.mensaje) { textoEd = ed.mensaje; }
+                        notaEd.textContent = textoEd;
+                        notaEd.classList.toggle('cfp-ocultar', textoEd === '');
+
                         modal.showModal();
                     } catch (e) { raiz.querySelector('[data-estado]').classList.remove('cfp-ocultar'); raiz.querySelector('[data-estado]').textContent = e.message; }
                 }
@@ -642,6 +664,24 @@
                     temporizador = setTimeout(() => { busqueda = e.target.value.trim(); pagina = 1; cargar(); }, 300);
                 });
                 modal.querySelector('[data-det-cerrar]').addEventListener('click', () => modal.close());
+                // Editar pedido: crea (o continua) la edicion y abre la pantalla de pedido con las prendas ya cargadas.
+                const botonEditar = modal.querySelector('[data-det-editar]');
+                botonEditar.addEventListener('click', async () => {
+                    botonEditar.disabled = true;
+                    const notaEd = modal.querySelector('[data-det-edicion-nota]');
+                    try {
+                        const r = await fetch(@json(route('admin.autoservicio.pedidos.editar.iniciar', ['pedido' => '__ID__'])).replace('__ID__', botonEditar.dataset.pedido), {
+                            method: 'POST', credentials: 'same-origin',
+                            headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': botonEditar.dataset.csrf },
+                        });
+                        const d = await r.json().catch(() => ({}));
+                        if (! r.ok || ! d.url) { throw new Error(d.mensaje || 'No pudimos abrir la edición. Inténtalo de nuevo.'); }
+                        window.location.href = d.url;
+                    } catch (e) {
+                        botonEditar.disabled = false;
+                        notaEd.textContent = e.message; notaEd.classList.remove('cfp-ocultar');
+                    }
+                });
                 raiz.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => { cambiarTab(b.dataset.tab); if (b.dataset.tab === 'pagos') { cargarPagos(null); } }));
                 visor.querySelector('[data-visor-cerrar]').addEventListener('click', () => visor.close());
                 visor.addEventListener('click', (e) => { if (e.target === visor) { visor.close(); } });
