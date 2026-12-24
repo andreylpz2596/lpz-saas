@@ -16,6 +16,7 @@ use ByLopez\VentasAsesor\Console\Commands\NormalizarSkuCommand;
 use ByLopez\VentasAsesor\Console\Commands\ProgramarReglaComisionCommand;
 use ByLopez\VentasAsesor\Console\Commands\ReconciliarAtribucionesCommand;
 use ByLopez\VentasAsesor\Console\Commands\RolClienteFrecuenteCommand;
+use ByLopez\VentasAsesor\Console\Commands\VencerEdicionesPedidoCommand;
 use ByLopez\VentasAsesor\Contracts\CalendarioLaboral;
 use ByLopez\VentasAsesor\Contracts\NormalizadorTelefono;
 use ByLopez\VentasAsesor\Listeners\Correo\CustomerConDestinatarioVerificado;
@@ -196,6 +197,7 @@ class VentasAsesorServiceProvider extends ServiceProvider
                 GeoImportarDivipolaCommand::class,
                 EvaluarComisionesCommand::class,
                 RolClienteFrecuenteCommand::class,
+                VencerEdicionesPedidoCommand::class,
             ]);
         }
     }
@@ -236,6 +238,11 @@ class VentasAsesorServiceProvider extends ServiceProvider
                 (array) config()->get('menu.admin', []),
                 fn ($item) => ! str_starts_with((string) ($item['key'] ?? ''), 'administracion'),
             )));
+        });
+
+        // Editar pedido (doc 36): vence las ediciones sin guardar y devuelve su stock retenido.
+        $this->callAfterResolving(Schedule::class, function (Schedule $schedule) {
+            $schedule->command('ventas-asesor:ediciones:vencer')->everyTenMinutes()->withoutOverlapping(10);
         });
 
         // Doc. 23 §10.2: reintentos de la bandeja de comisiones. Solo corre si el servidor ejecuta `schedule:run` (cron).

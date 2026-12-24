@@ -201,6 +201,15 @@ class ResolverAtribucionService
     /** @return array{0: TipoPropiedadComercial, 1: ?int, 2: OrigenPropiedadComercial} */
     protected function resolverSeleccion(AdminContract $creador, SeleccionPropiedadComercial $seleccion): array
     {
+        // Editar pedido (doc 36): conserva la propiedad del original sin pedir permisos nuevos (no se reasigna nada).
+        if ($seleccion->heredada) {
+            if ($seleccion->propiedad === TipoPropiedadComercial::ASESOR && ! $seleccion->asesor?->id) {
+                throw new AtribucionInvalidaException('La propiedad heredada de un asesor exige el asesor del pedido original.');
+            }
+
+            return [$seleccion->propiedad, $seleccion->propiedad === TipoPropiedadComercial::ASESOR ? (int) $seleccion->asesor->id : null, OrigenPropiedadComercial::SELECCION_EXPLICITA];
+        }
+
         if ($seleccion->propiedad === TipoPropiedadComercial::EMPRESA) {
             return [TipoPropiedadComercial::EMPRESA, null, OrigenPropiedadComercial::SELECCION_EXPLICITA];
         }

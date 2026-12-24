@@ -47,6 +47,8 @@ final class EstadoNuevaVenta
         public readonly bool $requiereDireccionFacturacion,
         public readonly bool $requiereRevisionEntrega,
         public readonly array $motivosNoConfirmable,
+        /** Editar pedido (doc 36): cuando el borrador es la edicion de un pedido, el contexto que la pantalla muestra (pedido, comparacion, motivo). */
+        public readonly ?array $edicion = null,
     ) {}
 
     public function confirmable(): bool
@@ -68,6 +70,7 @@ final class EstadoNuevaVenta
             'requiere_revision_entrega' => $this->requiereRevisionEntrega,
             'confirmable' => $this->confirmable(),
             'motivos_no_confirmable' => $this->motivosNoConfirmable,
+            'edicion' => $this->edicion,
         ];
     }
 }

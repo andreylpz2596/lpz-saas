@@ -680,6 +680,7 @@ return [
             'evento-reversado' => 'Reversed',
             'evento-evidencia_agregada' => 'Evidence added',
             'evento-posible_duplicado' => 'Possible duplicate',
+            'evento-trasladado' => 'Moved to the corrected order',
         ],
 
         'cliente' => [

@@ -24,6 +24,7 @@ use ByLopez\Logistica\Support\FuentePanel;
 use ByLopez\Logistica\Support\PuntosRecogida;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Throwable;
 use Webkul\Sales\Models\Order;
@@ -376,6 +377,13 @@ class DespachoService
 
         if (! $pedido->shipping_address) {
             throw new Invalida(Invalida::PEDIDO_NO_DESPACHABLE, ['motivo' => 'sin_direccion_de_envio']);
+        }
+
+        // Editar pedido (VentasAsesor, doc 36): al editar se libera la reserva del pedido; despacharlo mientras tanto la
+        // consumiria dos veces. Sin la tabla (modulo sin migrar) no hay edicion posible.
+        if (Schema::hasTable('bylopez_va_pedido_ediciones')
+            && DB::table('bylopez_va_pedido_ediciones')->where('original_order_id', $pedido->id)->where('estado', 'en_edicion')->exists()) {
+            throw new Invalida(Invalida::PEDIDO_NO_DESPACHABLE, ['motivo' => 'pedido_en_edicion']);
         }
     }
 

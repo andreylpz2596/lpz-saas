@@ -21,6 +21,7 @@ use ByLopez\VentasAsesor\Http\Controllers\Admin\PagosController;
 use ByLopez\VentasAsesor\Http\Controllers\Admin\PedidosAsesorController;
 use ByLopez\VentasAsesor\Http\Controllers\Admin\PreciosGrupoController;
 use ByLopez\VentasAsesor\Http\Controllers\Admin\RentabilidadController;
+use ByLopez\VentasAsesor\Http\Controllers\Admin\EditarPedidoController;
 use ByLopez\VentasAsesor\Http\Controllers\Admin\ReembolsoPedidoController;
 use ByLopez\VentasAsesor\Http\Controllers\Admin\UbicacionesController;
 use Illuminate\Support\Facades\Route;
@@ -34,6 +35,9 @@ Route::group(['middleware' => ['admin', NoCacheMiddleware::class], 'prefix' => c
         Route::get('pedidos/datos', [AutoservicioController::class, 'pedidosData'])->name('pedidos.data');
         Route::get('pedidos/{pedido}', [AutoservicioController::class, 'pedidoDetalle'])->whereNumber('pedido')->name('pedidos.show');
         Route::get('pagos/datos', [AutoservicioController::class, 'pagosData'])->name('pagos.data');
+        // Editar pedido (doc 36): el cliente frecuente edita SUS pedidos sin despacho (la politica lo valida en el servidor).
+        Route::post('pedidos/{pedido}/editar', [EditarPedidoController::class, 'iniciar'])->whereNumber('pedido')->name('pedidos.editar.iniciar');
+        Route::post('ediciones/{edicion}/cancelar', [EditarPedidoController::class, 'cancelar'])->whereNumber('edicion')->name('ediciones.cancelar');
         Route::get('pagos/{pago}/comprobantes/{evento}', [AutoservicioController::class, 'comprobantePago'])->whereNumber(['pago', 'evento'])->name('pagos.comprobante');
         Route::get('bootstrap', [AutoservicioController::class, 'bootstrap'])->name('estado_inicial');
         Route::get('lineas/{clave}/colores', [AutoservicioController::class, 'colores'])->name('lineas.colores');
@@ -80,6 +84,10 @@ Route::group(['middleware' => ['admin', NoCacheMiddleware::class], 'prefix' => c
         Route::get('pedidos/{pedido}/reembolso', [ReembolsoPedidoController::class, 'create'])->whereNumber('pedido')->name('admin.ventas_asesor.pedidos.reembolso.create');
         Route::post('pedidos/{pedido}/reembolso', [ReembolsoPedidoController::class, 'store'])->whereNumber('pedido')->name('admin.ventas_asesor.pedidos.reembolso.store');
         Route::post('pedidos/{pedido}/reembolso/totales', [ReembolsoPedidoController::class, 'totales'])->whereNumber('pedido')->name('admin.ventas_asesor.pedidos.reembolso.totales');
+
+        // Editar pedido (doc 36): empezar y cancelar una edicion. La autoridad es PoliticaEdicionPedido; ACL en la clave pedidos.create.
+        Route::post('pedidos/{pedido}/editar', [EditarPedidoController::class, 'iniciar'])->whereNumber('pedido')->name('admin.ventas_asesor.pedidos.editar.iniciar');
+        Route::post('ediciones/{edicion}/cancelar', [EditarPedidoController::class, 'cancelar'])->whereNumber('edicion')->name('admin.ventas_asesor.ediciones.cancelar');
 
         // Despacho V1: el asesor ve / descarga la guia (PDF) de SUS pedidos. La autorizacion real la hace Logistica.
         // El asesor abre la factura PAGADA de SUS pedidos en otra pestaña (mismo PDF que la factura de Bagisto, solo lectura).
