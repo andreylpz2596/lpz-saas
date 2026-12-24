@@ -678,6 +678,7 @@ return [
             'evento-reversado' => 'Reversado',
             'evento-evidencia_agregada' => 'Evidencia agregada',
             'evento-posible_duplicado' => 'Posible duplicado',
+            'evento-trasladado' => 'Pasó al pedido corregido',
         ],
 
         'cliente' => [

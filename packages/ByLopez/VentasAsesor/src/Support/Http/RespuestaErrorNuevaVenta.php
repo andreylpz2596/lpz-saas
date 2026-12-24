@@ -7,6 +7,7 @@ use ByLopez\VentasAsesor\Exceptions\ClienteComercialExistenteException;
 use ByLopez\VentasAsesor\Exceptions\ConfirmacionVentaInvalidaException;
 use ByLopez\VentasAsesor\Exceptions\ContextoPrecioComercialInvalidoException;
 use ByLopez\VentasAsesor\Exceptions\DatosClienteComercialInvalidosException;
+use ByLopez\VentasAsesor\Exceptions\EdicionPedidoInvalidaException;
 use ByLopez\VentasAsesor\Exceptions\EntregaBorradorInvalidaException;
 use ByLopez\VentasAsesor\Exceptions\GrupoComercialInvalidoException;
 use ByLopez\VentasAsesor\Exceptions\GrupoVentaInvalidoException;
@@ -54,6 +55,13 @@ final class RespuestaErrorNuevaVenta
                 'mensaje' => $e->getMessage(),
                 'customer_id' => $e->customerId,
             ], 409),
+
+            // Editar pedido (doc 36): codigo estable, mensaje escrito para quien edita y el estado HTTP que el dominio decide.
+            $e instanceof EdicionPedidoInvalidaException => response()->json(array_filter([
+                'codigo' => $e->codigo,
+                'mensaje' => $e->getMessage(),
+                'detalles' => $e->detalles === [] ? null : $e->detalles,
+            ], fn ($v) => $v !== null), $e->estadoHttp()),
 
             $e instanceof DatosClienteComercialInvalidosException => response()->json([
                 'codigo' => 'datos_cliente_invalidos',

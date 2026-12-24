@@ -14,6 +14,8 @@ use ByLopez\VentasAsesor\Http\Requests\NuevaVenta\MatricesAutoservicioRequest;
 use ByLopez\VentasAsesor\Services\Autoservicio\ClienteActualService;
 use ByLopez\VentasAsesor\Services\Autoservicio\PagosClienteService;
 use ByLopez\VentasAsesor\Services\Autoservicio\PedidosClienteService;
+use ByLopez\VentasAsesor\Services\Edicion\EditarPedidoService;
+use ByLopez\VentasAsesor\Services\Edicion\ReemplazarPedidoService;
 use ByLopez\VentasAsesor\Services\Venta\BorradorVentaService;
 use ByLopez\VentasAsesor\Services\Venta\CatalogoVentaService;
 use ByLopez\VentasAsesor\Services\Venta\NuevaVentaService;
@@ -338,7 +340,7 @@ class AutoservicioController extends Controller
     {
         $datos = $request->validate(['total_esperado' => ['required', 'numeric', 'min:0']]);
 
-        return $this->responder(function () use ($borrador, $datos) {
+        return $this->responder(function () use ($borrador, $datos, $request) {
             $this->propio($borrador);
             $actor = $this->actor();
 
@@ -347,7 +349,16 @@ class AutoservicioController extends Controller
                 $this->aplicarPorDefecto($borrador);
             }
 
-            $c = $this->nuevaVenta->confirmar($borrador, $actor, $datos['total_esperado'], seleccion: SeleccionPropiedadComercial::ventaDeEmpresa());
+            // Editar pedido (doc 36): si la venta es la edicion de un pedido suyo, guardar = reemplazar el pedido por el corregido.
+            $edicion = null;
+
+            if (app(EditarPedidoService::class)->deBorrador($borrador) !== null) {
+                $r = app(ReemplazarPedidoService::class)->guardar($actor, $borrador, $datos['total_esperado'], $request->input('motivo_edicion'));
+                $edicion = ['reemplaza' => $r['original']['numero'], 'reemplaza_id' => $r['original']['id']];
+                $c = $r['confirmacion'];
+            } else {
+                $c = $this->nuevaVenta->confirmar($borrador, $actor, $datos['total_esperado'], seleccion: SeleccionPropiedadComercial::ventaDeEmpresa());
+            }
 
             $metodo = (string) \Webkul\Sales\Models\Order::query()->whereKey($c->orderId)->value('shipping_method');
             $entrega = $metodo !== '' && ! str_contains($metodo, 'pickup') ? 'Envío a domicilio' : 'Recogida en tienda';
@@ -362,7 +373,7 @@ class AutoservicioController extends Controller
                 'pago' => 'Transferencia bancaria (pendiente de confirmar)',
                 'estado_pago' => $c->estadoPago,
                 'ya_existia' => $c->yaExistia,
-            ];
+            ] + ($edicion === null ? [] : ['edicion' => $edicion]);
         });
     }
 
@@ -403,6 +414,11 @@ class AutoservicioController extends Controller
     {
         return $this->responder(function () use ($borrador) {
             $this->propio($borrador);
+
+            // Editar pedido (doc 36): eliminar la venta en curso de una edicion = cancelar la edicion (el stock retenido vuelve).
+            if (app(EditarPedidoService::class)->alDescartarBorrador($this->actor(), $borrador)) {
+                return get_object_vars($this->borradores->obtener($borrador));
+            }
 
             return get_object_vars($this->borradores->descartar($borrador, $this->actor()));
         });

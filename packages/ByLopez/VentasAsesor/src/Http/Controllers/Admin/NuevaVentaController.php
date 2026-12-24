@@ -23,6 +23,8 @@ use ByLopez\VentasAsesor\Services\Asesores\AsesorActualService;
 use ByLopez\VentasAsesor\Services\Clientes\BuscarClienteComercialService;
 use ByLopez\VentasAsesor\Services\Clientes\CrearClienteComercialService;
 use ByLopez\VentasAsesor\Services\Comisiones\TipoOperacionPedidoService;
+use ByLopez\VentasAsesor\Services\Edicion\EditarPedidoService;
+use ByLopez\VentasAsesor\Services\Edicion\ReemplazarPedidoService;
 use ByLopez\VentasAsesor\Services\Venta\BorradorVentaService;
 use ByLopez\VentasAsesor\Services\Venta\CatalogoVentaService;
 use ByLopez\VentasAsesor\Services\Venta\Dictado\ResolutorDictado;
@@ -144,6 +146,15 @@ class NuevaVentaController extends Controller
      */
     public function eliminar(int $borrador): JsonResponse
     {
+        // Editar pedido (doc 36): eliminar la venta en curso de una edicion = cancelar la edicion (el stock retenido vuelve).
+        if (app(EditarPedidoService::class)->deBorrador($borrador) !== null) {
+            return Respuesta::envolver(function () use ($borrador) {
+                app(EditarPedidoService::class)->alDescartarBorrador($this->actor(), $borrador);
+
+                return get_object_vars($this->borradores->obtener($borrador));
+            });
+        }
+
         return Respuesta::envolver(fn () => get_object_vars($this->borradores->descartar($borrador, $this->actor())));
     }
 
@@ -499,6 +510,15 @@ class NuevaVentaController extends Controller
     /** L. Confirmar con el total que el asesor vio en el estado. M. Resultado: Order real. */
     public function confirmar(int $borrador, ConfirmarNuevaVentaRequest $request): JsonResponse
     {
+        // Editar pedido (doc 36): si la venta es la edicion de un pedido, guardar = reemplazar el pedido original por el corregido.
+        if (app(EditarPedidoService::class)->deBorrador($borrador) !== null) {
+            return Respuesta::envolver(function () use ($borrador, $request) {
+                $r = app(ReemplazarPedidoService::class)->guardar($this->actor(), $borrador, (float) $request->input('total_esperado'), $request->input('motivo_edicion'));
+
+                return $r['confirmacion'] + ['edicion' => array_diff_key($r, ['confirmacion' => 1])];
+            });
+        }
+
         return Respuesta::envolver(fn () => $this->nuevaVenta->confirmar(
             $borrador,
             $this->actor(),

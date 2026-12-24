@@ -73,6 +73,9 @@ return [
             'admin.ventas_asesor.nueva_venta.iniciar',
             // P7: la venta nace con la primera prenda (consultar productos no crea borradores).
             'admin.ventas_asesor.nueva_venta.iniciar_con_tallas',
+            // Editar pedido (doc 36): empezar y cancelar una edicion (la politica del servidor decide quien y que pedido).
+            'admin.ventas_asesor.pedidos.editar.iniciar',
+            'admin.ventas_asesor.ediciones.cancelar',
             'admin.ventas_asesor.nueva_venta.iniciar_cliente_nuevo',
             'admin.ventas_asesor.nueva_venta.lineas.colores',
             // Doc. 34: pedido por voz (solo interpreta y valida contra el catalogo).
@@ -540,6 +543,9 @@ return [
             'admin.autoservicio.pedidos.show',
             'admin.autoservicio.pagos.data',
             'admin.autoservicio.pagos.comprobante',
+            // Editar pedido (doc 36): el cliente frecuente edita sus pedidos sin despacho.
+            'admin.autoservicio.pedidos.editar.iniciar',
+            'admin.autoservicio.ediciones.cancelar',
         ],
         'sort' => 20,
     ], [

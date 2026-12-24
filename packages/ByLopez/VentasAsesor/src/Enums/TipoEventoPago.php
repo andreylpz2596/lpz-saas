@@ -21,6 +21,9 @@ enum TipoEventoPago: string
     /** Aviso (no bloqueo) de referencia repetida para el mismo medio de cobro (PAG-C). */
     case POSIBLE_DUPLICADO = 'posible_duplicado';
 
+    /** Editar pedido (doc 36): el dinero aplicado al pedido original paso al pedido corregido. Informativo: el pago no cambia de estado. */
+    case TRASLADADO = 'trasladado';
+
     /** Estado al que lleva el evento, o null si es solo informativo. */
     public function estadoResultante(): ?EstadoPago
     {
@@ -29,7 +32,7 @@ enum TipoEventoPago: string
             self::CONFIRMADO => EstadoPago::CONFIRMADO,
             self::RECHAZADO => EstadoPago::RECHAZADO,
             self::REVERSADO => EstadoPago::REVERSADO,
-            self::EVIDENCIA_AGREGADA, self::POSIBLE_DUPLICADO => null,
+            self::EVIDENCIA_AGREGADA, self::POSIBLE_DUPLICADO, self::TRASLADADO => null,
         };
     }
 

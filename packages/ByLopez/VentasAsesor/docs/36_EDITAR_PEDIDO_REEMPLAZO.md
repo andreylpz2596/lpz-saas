@@ -112,6 +112,32 @@ Es otro problema: el Shipment ya descontó stock y puede haber guía, entrega o 
 | D-EP-3 | ¿El asesor puede editar pedidos de otro asesor? | **DECIDIDO (Camilo, 2026-12-23): sí puede, pero debe escribir la observación de por qué edita.** El pedido corregido conserva al asesor propietario del original (la venta y su comisión no pasan a quien edita); el editor queda como actor en la auditoría |
 | D-EP-4 | ¿Motivo obligatorio al editar? | Opcional para el cliente; **obligatorio (≥ 5 caracteres) para asesor y administrador** (consistente con D-EP-3) |
 
+## 12. Plan de construcción AJUSTADO tras el spike (2026-12-23) [VERIFICADO con pruebas]
+
+**Resultado del spike** (`EditarPedidoSpikeStockTest`, stock = 1 de la prenda que no cambia):
+1. Sin retirar el original, el corregido se rechaza **al agregar la prenda al carrito** (puerta 1: carrito de Bagisto, índice de inventario).
+2. Retirar el original con la cancelación del pendiente actual **no basta**: libera la reserva, pero el índice de inventario de Bagisto queda viejo (el servicio no avisa al índice; Bagisto sí lo hace al crear/cancelar con `UpdateCreateInventoryIndex`). El corregido sigue rechazado.
+3. Retirando y **reindexando**, el corregido se crea y las reservas quedan exactas (A=1, B=1, C=0). El enfoque funciona. (Hallazgo aparte, sin tocar: «Cancelar pendiente» deja el índice desactualizado hasta el próximo pedido; hoy puede mostrar menos stock del real.)
+
+**Cambio de diseño que impone el spike:** como la pantalla de edición **reutiliza Nueva venta** (el mismo flujo que ya conocen asesor y cliente, en vez de una pantalla nueva), el borrador con las prendas se arma *antes* de guardar, y la puerta 1 lo rechazaría con stock justo. Por eso la retención del stock pasa de «al guardar» a **«al empezar a editar»**:
+
+| Momento | Qué pasa |
+|---|---|
+| Pulsa «Editar pedido» | Una operación bloqueada: se crea el registro de edición (`en_edicion`, con vencimiento), se **libera la reserva** del original (el pedido NO se cancela ni cambia; sigue intacto y con su deuda), se anotan las unidades **retenidas** (por producto) y se avisa al índice. Se arma el borrador con las prendas actuales, el cliente, entrega y pago del original. |
+| Mientras edita | Las unidades retenidas **no se pueden vender a otros**: el cerco de inventario las descuenta de lo vendible (salvo para esta edición). El despacho del original queda **bloqueado** («pedido en edición»). |
+| Guarda | Se confirma el borrador con el flujo normal (el cerco no cuenta las retenidas de esta edición). Si falla (stock, precio), el original sigue intacto y en edición, con el error visible. Si sale bien: el original se retira (cantidades canceladas, **sin liberar otra vez la reserva**), se trasladan los pagos y la edición pasa a `completada`. Es idempotente: si se cae a la mitad, repetir «Guardar» termina el trabajo. |
+| Cancela o vence | Se **restaura** la reserva exacta (siempre cabe: nadie pudo tomarla), se descarta el borrador y la edición pasa a `cancelada` / `vencida`. Vence a las **2 horas** sin guardar (comando programado + revisión al abrir). |
+
+**Pantalla (reutiliza Nueva venta, también la del cliente frecuente):** entrada con `?editar=<borrador>`; franja ámbar «Estás editando el pedido #X»; botón principal «GUARDAR CAMBIOS»; casilla de motivo (obligatoria para asesor/admin); tarjeta «Qué cambió» (quitadas / agregadas / cantidad / precio, total antes → después, y qué pasa con lo ya pagado); botón «Cancelar edición». Resultado: «Pedido corregido #N — reemplaza al #X». En el detalle del pedido: «Reemplaza al #X» / «Reemplazado por #N» y en edición una franja «En edición por …».
+
+**Orden de construcción y pruebas:**
+1. Migración + modelos; política «quién puede editar»; retención/restauración de stock con reindexado.
+2. Borrador desde el pedido (líneas, grupo, entrega, domiciliario, pago, canal); cerco y despacho conscientes de la edición.
+3. Reemplazo idempotente (confirmar → retirar → pagos) + atribución heredada (el propietario no cambia).
+4. Pagos: sin verificar → se trasladan; verificado → crédito por una puerta interna de edición (tope = lo verificado).
+5. Endpoints, permisos y botones; pantalla; vencimiento programado.
+6. Pruebas (todas las del §9 más: vencimiento, cancelar, doble clic, cerco con retención ajena, despacho bloqueado, permisos por rol) y revisión visual real con capturas.
+
 ## 11. Lo que NO se hizo
 
 Código, migraciones, pruebas, pantallas. Este documento solo fija diseño y los puntos a verificar. `packages/Webkul` sin cambios.
