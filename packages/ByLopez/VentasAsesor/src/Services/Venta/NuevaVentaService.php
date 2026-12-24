@@ -470,6 +470,14 @@ class NuevaVentaService
         ?SeleccionPropiedadComercial $seleccion = null,
         ?string $tipoOperacion = null,
     ) {
+        // Editar pedido (doc 36): las ediciones abandonadas retienen stock; se cierran aqui (fuera de toda transaccion) sin esperar al
+        // comando programado. Es mantenimiento: si falla no debe impedir la venta.
+        try {
+            app(\ByLopez\VentasAsesor\Services\Edicion\EditarPedidoService::class)->vencerVencidas();
+        } catch (\Throwable $e) {
+            report($e);
+        }
+
         return $this->confirmacion->confirmar($borradorId, $actor, $totalEsperado, $seleccion, $tipoOperacion);
     }
 

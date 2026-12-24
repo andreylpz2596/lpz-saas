@@ -159,6 +159,7 @@ Es otro problema: el Shipment ya descontó stock y puede haber guía, entrega o 
 | ED-08 | Cliente frecuente de punta a punta; otro cliente 404; enlaces entre pedidos |
 | ED-09 | Cliente con pago verificado: 403 «Escríbenos»; cancelar deja todo igual |
 | ED-10 | Botones y enlaces del admin según permiso / edición ajena / reemplazado |
+| ED-11 | Edición abandonada (pasadas las 2 h): se cierra sola al vender o despachar, sin esperar al comando programado; la unidad vuelve al pedido original |
 
 Hallazgos que corrigió la propia prueba: (1) `vence_en` como `TIMESTAMP NOT NULL` recibía `ON UPDATE CURRENT_TIMESTAMP` en MariaDB y el plazo se movía en cada UPDATE (hacía vencer una edición recién creada) → ahora `nullable()`; (2) el controlador del cliente leía la confirmación como objeto siendo arreglo.
 

@@ -381,9 +381,17 @@ class DespachoService
 
         // Editar pedido (VentasAsesor, doc 36): al editar se libera la reserva del pedido; despacharlo mientras tanto la
         // consumiria dos veces. Sin la tabla (modulo sin migrar) no hay edicion posible.
-        if (Schema::hasTable('bylopez_va_pedido_ediciones')
-            && DB::table('bylopez_va_pedido_ediciones')->where('original_order_id', $pedido->id)->where('estado', 'en_edicion')->exists()) {
-            throw new Invalida(Invalida::PEDIDO_NO_DESPACHABLE, ['motivo' => 'pedido_en_edicion']);
+        if (Schema::hasTable('bylopez_va_pedido_ediciones')) {
+            $enEdicion = fn () => DB::table('bylopez_va_pedido_ediciones')->where('original_order_id', $pedido->id)->where('estado', 'en_edicion')->exists();
+
+            // Una edicion abandonada (sin guardar, pasadas sus 2 h) se cierra aqui mismo: no hay que esperar al comando programado.
+            if ($enEdicion() && class_exists(\ByLopez\VentasAsesor\Services\Edicion\EditarPedidoService::class)) {
+                app(\ByLopez\VentasAsesor\Services\Edicion\EditarPedidoService::class)->vencerVencidas();
+            }
+
+            if ($enEdicion()) {
+                throw new Invalida(Invalida::PEDIDO_NO_DESPACHABLE, ['motivo' => 'pedido_en_edicion']);
+            }
         }
     }
 
