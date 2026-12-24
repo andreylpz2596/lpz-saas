@@ -50,11 +50,11 @@ function rpd_pedido(Admin $asesor): array
     return ['pedido' => $pedido->fresh(), 'item' => $e['item']->fresh()];
 }
 
-test('RP-01 el administrador ve el boton en el listado y en el detalle; la pagina de reembolso abre', function () {
+test('RP-01 el administrador ve el boton SOLO en el detalle (no en el listado); la pagina de reembolso abre', function () {
     $admin = rpd_admin();
     $p = rpd_pedido($admin);
 
-    $this->actingAs($admin, 'admin')->get(route('admin.ventas_asesor.pedidos.index'))->assertOk()->assertSee('data-reembolso="'.$p['pedido']->id.'"', false);
+    $this->actingAs($admin, 'admin')->get(route('admin.ventas_asesor.pedidos.index'))->assertOk()->assertDontSee('data-reembolso=', false);
     $this->actingAs($admin, 'admin')->get(route('admin.ventas_asesor.pedidos.index', ['pedido' => $p['pedido']->id]))->assertOk()->assertSee('data-reembolso="'.$p['pedido']->id.'"', false);
     $this->actingAs($admin, 'admin')->get(route('admin.ventas_asesor.pedidos.reembolso.create', $p['pedido']->id))->assertOk()->assertSee('data-reembolso-aviso', false);
 });
