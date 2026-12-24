@@ -29,7 +29,7 @@ Clasificación: [VERIFICADO] leído en el código · [PROPUESTA] decisión de di
 ## 2. Flujo propuesto — Fase 1 (sin despacho) [PROPUESTA]
 
 1. **Botón «Editar pedido»** en el detalle y en el listado (Mis ventas) y, para el cliente frecuente, en Mis pedidos. Solo aparece si el pedido cumple las condiciones del §3. El backend vuelve a validar todo.
-2. **Se abre Nueva venta precargada** con el pedido: mismo cliente, grupo comercial, entrega, canal y asesor, y sus líneas actuales. Franja visible: «Editando el pedido #X — al guardar se crea el corregido y el #X queda reemplazado». El usuario cambia talla/color/cantidad con las mismas pantallas de siempre (matriz de tallas, buscador).
+2. **Se abre una pantalla propia de edición** (más simple que Nueva venta completa): muestra las líneas actuales con botones − / + , «Cambiar talla/color» por línea y «Agregar prenda» (mismo buscador de Nueva venta). Cliente, grupo comercial, entrega, método de envío, forma de pago, canal y asesor **se copian del original y no se editan aquí**. Franja visible: «Editando el pedido #X — al guardar se crea el corregido y el #X queda reemplazado».
 3. **Antes de guardar se muestra una comparación**: prendas quitadas / agregadas / cambiadas, total antes → después, diferencia, y qué pasa con los pagos («Ya pagó $X: pasa al pedido corregido; quedará saldo por cobrar $Y» o «saldo a favor $Z»).
 4. **Al guardar**, una sola operación idempotente (clave por pedido original) hace, en orden:
    a. bloquea el pedido original (`FOR UPDATE`) y revalida que sigue editable (sin despacho, no cancelado, no reemplazado ya);
@@ -49,11 +49,16 @@ Clasificación: [VERIFICADO] leído en el código · [PROPUESTA] decisión de di
 
 Condiciones comunes: pedido no cancelado/cerrado/fraude, no reemplazado antes (se puede editar el **vigente** de la cadena), sin Shipment, cliente igual. El permiso se valida en servidor; ocultar el botón no autoriza nada.
 
-## 4. Inventario [POR VERIFICAR]
+## 4. Inventario [VERIFICADO en código; POR PROBAR con un spike]
 
-El cerco de inventario de la confirmación cuenta la reserva del pedido original. Si el cliente cambia L→XL de una referencia con poco stock, o sube la cantidad de la misma variante, el pedido nuevo podría rechazarse **por culpa de la reserva del pedido que está reemplazando**.
-Propuesta: el cerco acepta un parámetro «pedido que se reemplaza» y no cuenta su reserva al validar el nuevo; el retiro del original (paso 4c) ocurre en la misma operación. Se prueba con stock justo (mismo producto/variante, +1 unidad, cambio de talla con 1 sola unidad en la nueva).
-Si la creación del nuevo falla, **el original no se toca** (el retiro ocurre después y solo si el nuevo existe). Si el retiro falla después de crear el nuevo, la operación queda `pendiente_retiro` y reintentable, nunca con dos pedidos vigentes sin enlace.
+Hallazgos (2026-12-23):
+- La reserva (`product_ordered_inventories`) es **un total por producto y canal**, no por pedido. «No contar la reserva del pedido original» equivale a **sumar de vuelta** lo que ese pedido tiene pendiente, por producto.
+- Hay **dos puertas de stock**: (1) el carrito de Bagisto al agregar una línea (usa el índice de inventario del núcleo, que no se puede cambiar) y (2) el cerco propio (`CercoInventario`, lee las tablas con bloqueo) al confirmar.
+- Caso peligroso: queda **1 unidad** de una variante, el pedido original la tiene reservada y el cliente cambia **otra** línea. La línea que no cambia no tendría stock libre y el pedido corregido se rechazaría por culpa del propio pedido que reemplaza.
+
+Enfoque propuesto: **«retirar primero, con restauración exacta si algo falla»**. Dentro de una sola operación, con el pedido original bloqueado: (1) retirar el original liberando su reserva y guardando línea por línea qué se liberó; (2) crear el pedido corregido con el flujo normal; (3) si el paso 2 falla, **restaurar** el original exactamente (cantidades canceladas y reserva) y dejar el error visible. Si el proceso se cae entre 1 y 3, la operación queda `pendiente` y un reintento (o el botón «Reintentar edición») la completa o la restaura; nunca queda sin enlace. Es más seguro que tocar el cerco o el carrito del núcleo.
+Condición: la cancelación del pendiente debe poder **revertirse** (marcar la cancelación como anulada y que Cartera/comisiones la ignoren). Hoy es inmutable; se agrega la anulación auditada, sin borrar nada.
+**Primer paso de la construcción = spike de pruebas** con stock justo (1 unidad): confirma dónde falla hoy y que el enfoque lo resuelve antes de construir la pantalla.
 
 ## 5. Pagos y Cartera [PROPUESTA + POR VERIFICAR]
 
@@ -78,11 +83,11 @@ Es otro problema: el Shipment ya descontó stock y puede haber guía, entrega o 
 | Pieza | Descripción |
 |---|---|
 | Migración | `bylopez_va_pedido_ediciones` (original, nuevo, estado `completada|pendiente_retiro|fallida`, actor, motivo, comparación JSON, huella/clave idempotente, timestamps; FK RESTRICT; UNIQUE por original vigente). Solo aditiva. |
-| `CrearBorradorDesdePedidoService` | Arma el borrador y el carrito con las líneas, cliente, grupo, entrega, canal y asesor del original. |
+| `CrearBorradorDesdePedidoService` | Dentro de la operación, arma el borrador y el carrito con las líneas editadas y copia cliente, grupo, entrega, método de envío, pago, canal y propietario del original, usando los servicios existentes de Nueva venta. |
 | `CompararEdicionService` | Diferencia de líneas y de totales para la pantalla de confirmación. |
 | `ReemplazarPedidoService` | Operación del §2 paso 4, idempotente, con bloqueo del original y reintento del retiro. |
 | Cerco | Parámetro «pedido que se reemplaza» (§4). |
-| Retiro | Cancelación del pendiente con motivo automático y permiso interno de edición. |
+| Retiro / restauración | Cancelación del pendiente con motivo automático y permiso interno de edición, **más su reversión auditada** (§4). |
 | Pagos | Traslado de §5. |
 | ACL | `ventas_asesor.pedidos.editar` (asesor), `...editar_cualquiera` (administrador), permiso de autoservicio; backend valida. |
 | Pantallas | Botón, banner «Editando», comparación, enlaces «reemplaza / reemplazado por». Mismo estilo de Nueva venta (CSS propio en la pila `styles`; Vue reemplaza el DOM al cargar: eventos delegados). |
