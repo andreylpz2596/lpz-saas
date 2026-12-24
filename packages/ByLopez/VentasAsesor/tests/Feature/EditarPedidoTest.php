@@ -389,3 +389,43 @@ test('ED-07 HTTP del asesor: empezar, ver el contexto de la edicion en el estado
     expect($this->actingAs($otro, 'admin')->postJson(route('admin.ventas_asesor.ediciones.cancelar', $r2['edicion_id']))->status())->toBe(403);
     $this->actingAs($this->asesor, 'admin')->postJson(route('admin.ventas_asesor.ediciones.cancelar', $r2['edicion_id']))->assertOk()->assertJson(['estado' => 'cancelada']);
 });
+
+test('ED-11 una edicion abandonada se cierra sola al vender o despachar, sin esperar al comando programado', function () {
+    f03b_stock($this->a, 1);
+    $original = ed_pedido($this, [[$this->a, 1]]);
+    $servicio = app(EditarPedidoService::class);
+
+    // (a) Se empieza a editar y se abandona (pasaron las 2 h). Otra venta de esa unica unidad: al confirmar se cierra la edicion,
+    // la unidad vuelve al pedido original (reserva restaurada) y la venta ajena se rechaza por stock, no por la edicion.
+    $r = $servicio->iniciar($this->asesor, $original->id);
+    expect(ed_reservado($this->a->id))->toBe(0);
+    PedidoEdicion::query()->whereKey($r['edicion']->id)->update(['vence_en' => now()->subMinute()]);
+
+    $otroCliente = f03b_cliente(f03b_grupo('OT'));
+    $otroAsesor = f03b_admin('custom', $this->permisosAsesor);
+    $ajeno = f03f_borradorListo($otroCliente->id, $otroAsesor, [[$this->configurable, $this->a, 1]], 'envio_nacional');
+    $error = f03f_error(fn () => app(NuevaVentaService::class)->confirmar($ajeno->id, $otroAsesor, f03f_total($ajeno)));
+
+    expect($error?->codigo)->toBe('stock_insuficiente')
+        ->and(PedidoEdicion::query()->find($r['edicion']->id)->estado)->toBe('vencida')
+        ->and(ed_reservado($this->a->id))->toBe(1)
+        ->and(BorradorVenta::query()->find($r['borrador_id'])->estado)->toBe(EstadoBorradorVenta::DESCARTADO);
+
+    // (b) Lo mismo al despachar: con la edicion vencida el despacho ya no queda bloqueado.
+    $r2 = $servicio->iniciar($this->asesor, $original->id);
+    PedidoEdicion::query()->whereKey($r2['edicion']->id)->update(['vence_en' => now()->subMinute()]);
+    $despachos = app(\ByLopez\Logistica\Services\Despachos\DespachoService::class);
+    $exigir = new ReflectionMethod($despachos, 'exigirDespachable');
+    $exigir->setAccessible(true);
+    $motivo = 'sin_error';
+
+    try {
+        $exigir->invoke($despachos, Order::query()->find($original->id));
+    } catch (\ByLopez\Logistica\Exceptions\OperacionLogisticaInvalidaException $e) {
+        $motivo = $e->detalles['motivo'] ?? $e->getMessage();
+    }
+
+    expect($motivo)->not->toBe('pedido_en_edicion')
+        ->and(PedidoEdicion::query()->find($r2['edicion']->id)->estado)->toBe('vencida')
+        ->and(ed_reservado($this->a->id))->toBe(1);
+});
