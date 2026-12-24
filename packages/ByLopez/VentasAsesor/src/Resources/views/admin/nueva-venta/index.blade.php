@@ -33,6 +33,7 @@
             .nv-ed-banner-titulo { font-size: 15px; font-weight: 700; }
             .nv-ed-banner-texto { margin-top: 2px; font-size: 13px; }
             .nv-ed-banner-hora { margin-top: 4px; font-size: 12px; opacity: .85; }
+            .nv-ed-banner-ir { display: inline-block; margin-top: 6px; font-size: 13px; font-weight: 700; color: #1d4ed8; text-decoration: underline; }
             .nv-ed-card { margin-top: 16px; border: 1px solid #e5e7eb; border-radius: 8px; padding: 12px; font-size: 13px; }
             .nv-ed-titulo { font-size: 14px; font-weight: 700; margin-bottom: 6px; }
             .nv-ed-vacio { color: #6b7280; font-size: 12px; }
@@ -377,7 +378,8 @@
                                 ? 'Tu pedido no cambia hasta que guardes. Al guardar se crea un pedido corregido que lo reemplaza, y lo que ya enviaste en pagos pasa al nuevo.'
                                 : 'El pedido no cambia hasta que guardes. Al guardar se crea un pedido corregido que lo reemplaza, y los pagos ya registrados pasan al nuevo.' }}
                         </p>
-                        <p v-if="horaVenceEdicion" class="nv-ed-banner-hora">Las prendas de este pedido están apartadas para ti hasta las @{{ horaVenceEdicion }}. Si no guardas, todo queda como estaba.</p>
+                        <p v-if="horaVenceEdicion" class="nv-ed-banner-hora">Las prendas de este pedido están apartadas para ti hasta las @{{ horaVenceEdicion }} — si no guardas, todo queda como estaba.</p>
+                        <a href="#" class="nv-ed-banner-ir" data-ir-guardar @click.prevent="irAGuardarEdicion">Ver qué cambió y guardar ↓</a>
                     </div>
                     <button type="button" class="secondary-button" data-cancelar-edicion :disabled="cancelandoEdicion || cargando.confirmar" @click="cancelarEdicion">
                         Cancelar edición
@@ -3197,7 +3199,8 @@
                     edicionActiva() {
                         const e = this.estado?.edicion;
 
-                        return e && e.estado === 'en_edicion' ? e : null;
+                        // Ya guardada (modal de resultado abierto): deja de mostrarse como «en edicion».
+                        return e && e.estado === 'en_edicion' && ! this.confirmacion ? e : null;
                     },
 
                     edicionMotivoFalta() {
@@ -6419,6 +6422,11 @@
                             .then((response) => { this.estado = response.data; })
                             .catch((error) => { this.errorGeneral = error?.response?.data?.mensaje || 'No pudimos preparar tu pedido. Inténtalo de nuevo.'; })
                             .finally(() => { this._preparando = false; });
+                    },
+
+                    /** En el celular la tarjeta «Qué cambió» queda al final de la pagina: este atajo lleva hasta ella. */
+                    irAGuardarEdicion() {
+                        document.querySelector('[data-edicion-comparacion]')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
                     },
 
                     etiquetaCambio(tipo) {

@@ -169,7 +169,7 @@
             .dark .cfp-nota--info { background: #172554; color: #93c5fd; }
             .cfp-guia { margin-top: 14px; border-radius: 10px; background: #eff6ff; color: #1e3a8a; padding: 10px 12px; font-size: 13px; }
             .dark .cfp-guia { background: #172554; color: #bfdbfe; }
-            .cfp-acciones { margin-top: 18px; text-align: right; }
+            .cfp-acciones { margin-top: 18px; text-align: right; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 
             @media (max-width: 760px) {
                 .cfp-tabla thead { display: none; }
