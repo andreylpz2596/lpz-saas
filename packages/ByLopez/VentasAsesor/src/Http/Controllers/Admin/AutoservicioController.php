@@ -15,6 +15,7 @@ use ByLopez\VentasAsesor\Services\Autoservicio\ClienteActualService;
 use ByLopez\VentasAsesor\Services\Autoservicio\PagosClienteService;
 use ByLopez\VentasAsesor\Services\Autoservicio\PedidosClienteService;
 use ByLopez\VentasAsesor\Services\Edicion\EditarPedidoService;
+use ByLopez\VentasAsesor\Services\Edicion\PoliticaEdicionPedido;
 use ByLopez\VentasAsesor\Services\Edicion\ReemplazarPedidoService;
 use ByLopez\VentasAsesor\Services\Venta\BorradorVentaService;
 use ByLopez\VentasAsesor\Services\Venta\CatalogoVentaService;
@@ -92,7 +93,18 @@ class AutoservicioController extends Controller
             $detalle = $this->pedidos->detalle($this->clientes->de($this->actor(), AutorizacionVentasAsesor::PERMISO_AUTOSERVICIO_PEDIDOS), $pedido);
 
             // Ajeno e inexistente son indistinguibles: el mismo 404.
-            return $detalle ?? response()->json(['codigo' => 'no_encontrado', 'mensaje' => ''], 404);
+            if ($detalle === null) {
+                return response()->json(['codigo' => 'no_encontrado', 'mensaje' => ''], 404);
+            }
+
+            // Editar pedido (doc 36): si puede editarlo (con el aviso de por que no, cuando aplica) y con que pedido esta enlazado.
+            $politica = app(PoliticaEdicionPedido::class);
+            $ev = $politica->evaluar($this->actor(), $pedido);
+
+            return $detalle + ['edicion' => [
+                'puede' => $ev['puede'], 'continua' => $ev['edicion_propia'],
+                'mensaje' => $ev['razon'] === 'pago_verificado_cliente' ? $ev['mensaje'] : null,
+            ] + $politica->vinculos($pedido)];
         });
     }
 
@@ -344,35 +356,38 @@ class AutoservicioController extends Controller
             $this->propio($borrador);
             $actor = $this->actor();
 
-            // Un reintento sobre una venta ya confirmada no vuelve a tocar entrega ni pago.
+            // Editar pedido (doc 36): si la venta es la edicion de un pedido suyo, guardar = reemplazar el pedido por el corregido.
+            $esEdicion = app(EditarPedidoService::class)->deBorrador($borrador) !== null;
+
+            // Un reintento sobre una venta ya confirmada no vuelve a tocar entrega ni pago. En una edicion la entrega es la del pedido
+            // (no se cambia a recogida en silencio): si no pudo copiarse, la venta queda no confirmable y el cliente cancela y escribe.
             if ($this->borradores->obtener($borrador)->estado === 'activo') {
-                $this->aplicarPorDefecto($borrador);
+                $this->aplicarPorDefecto($borrador, ! $esEdicion);
             }
 
-            // Editar pedido (doc 36): si la venta es la edicion de un pedido suyo, guardar = reemplazar el pedido por el corregido.
             $edicion = null;
 
-            if (app(EditarPedidoService::class)->deBorrador($borrador) !== null) {
+            if ($esEdicion) {
                 $r = app(ReemplazarPedidoService::class)->guardar($actor, $borrador, $datos['total_esperado'], $request->input('motivo_edicion'));
                 $edicion = ['reemplaza' => $r['original']['numero'], 'reemplaza_id' => $r['original']['id']];
                 $c = $r['confirmacion'];
             } else {
-                $c = $this->nuevaVenta->confirmar($borrador, $actor, $datos['total_esperado'], seleccion: SeleccionPropiedadComercial::ventaDeEmpresa());
+                $c = $this->nuevaVenta->confirmar($borrador, $actor, $datos['total_esperado'], seleccion: SeleccionPropiedadComercial::ventaDeEmpresa())->toArray();
             }
 
-            $metodo = (string) \Webkul\Sales\Models\Order::query()->whereKey($c->orderId)->value('shipping_method');
+            $metodo = (string) \Webkul\Sales\Models\Order::query()->whereKey($c['order_id'])->value('shipping_method');
             $entrega = $metodo !== '' && ! str_contains($metodo, 'pickup') ? 'Envío a domicilio' : 'Recogida en tienda';
 
             // Solo lo que el cliente necesita: nada de atribucion, factura interna ni datos de pago.
             return [
-                'order_id' => $c->orderId,
-                'numero' => $c->incrementId,
-                'total' => $c->total,
-                'moneda' => $c->moneda,
+                'order_id' => $c['order_id'],
+                'numero' => $c['increment_id'],
+                'total' => $c['total'],
+                'moneda' => $c['moneda'],
                 'entrega' => $entrega,
                 'pago' => 'Transferencia bancaria (pendiente de confirmar)',
-                'estado_pago' => $c->estadoPago,
-                'ya_existia' => $c->yaExistia,
+                'estado_pago' => $c['estado_pago'],
+                'ya_existia' => $c['ya_existia'],
             ] + ($edicion === null ? [] : ['edicion' => $edicion]);
         });
     }
