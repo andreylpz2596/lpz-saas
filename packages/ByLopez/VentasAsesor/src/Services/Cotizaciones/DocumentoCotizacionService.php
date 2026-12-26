@@ -92,6 +92,10 @@ class DocumentoCotizacionService
         File::delete($carpeta.'/documento.pdf');
         $archivos = $this->paginas($carpeta);
 
+        foreach ($archivos as $archivo) {
+            $this->recortarBlanco($archivo);
+        }
+
         if (! $proceso->isSuccessful() || $archivos === []) {
             File::deleteDirectory($carpeta);
 
@@ -99,6 +103,25 @@ class DocumentoCotizacionService
         }
 
         return $archivos;
+    }
+
+    /** Quita el blanco sobrante de la hoja A4 (sobre todo abajo) y deja un margen parejo: la imagen se ve mas grande en el chat. */
+    private function recortarBlanco(string $archivo): void
+    {
+        if (! class_exists(\Imagick::class)) {
+            return;
+        }
+
+        try {
+            $img = new \Imagick($archivo);
+            $img->trimImage(0.02 * \Imagick::getQuantum());
+            $img->setImagePage(0, 0, 0, 0);
+            $img->borderImage('white', 40, 40);
+            $img->writeImage($archivo);
+            $img->clear();
+        } catch (\Throwable) {
+            // Sin recorte: la hoja completa tambien sirve.
+        }
     }
 
     /** pdftoppm nombra «pagina-1.png» o «pagina-01.png» segun el total: se ordenan por numero. @return list<string> */
