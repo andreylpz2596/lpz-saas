@@ -165,7 +165,6 @@ class CotizacionService
     public function textoParaCompartir(Cotizacion $c): string
     {
         $empresa = $this->ajustes->encabezado()['nombre'];
-        $empresaTitulo = mb_convert_case(mb_strtolower($empresa), MB_CASE_TITLE);
         $primerNombre = mb_convert_case(mb_strtolower(explode(' ', trim((string) ($c->cliente['nombre'] ?? '')))[0] ?? ''), MB_CASE_TITLE);
         $grupos = $this->grupos($c);
         $t = $c->totales;
@@ -204,7 +203,7 @@ class CotizacionService
             'Te comparto tu cotización:',
             '',
             '🧾 *COTIZACIÓN '.$c->numero().'*',
-            $empresaTitulo.' · '.$c->created_at->format('d/m/Y'),
+            $empresa.' · '.$c->created_at->format('d/m/Y'),
             '',
             '🛍️ *Productos*',
             ...$productos,
@@ -228,7 +227,7 @@ class CotizacionService
             $lineas,
             '',
             '📅 Válida hasta el *'.$c->valida_hasta->format('d/m/Y').'*',
-            $c->creada_por_nombre ? 'Te atiende: '.$c->creada_por_nombre.' · '.$empresaTitulo : null,
+            $c->creada_por_nombre ? 'Te atiende: '.$c->creada_por_nombre.' · '.$empresa : null,
             '',
             '¿Te confirmo el pedido? ✅',
         );
@@ -247,7 +246,7 @@ class CotizacionService
 
         foreach ($c->lineas as $l) {
             $clave = $l['producto_id'].'|'.($l['color'] ?? '').'|'.$l['precio_unitario'];
-            $grupos[$clave] ??= ['ref' => (string) $l['referencia'], 'producto' => (string) $l['nombre'], 'color' => ($l['color'] ?? null) ?: null, 'tallas' => [], 'precio' => (float) $l['precio_unitario'], 'cantidad' => 0, 'subtotal' => 0.0];
+            $grupos[$clave] ??= ['ref' => (string) $l['referencia'], 'producto' => self::nombreBase((string) $l['nombre'], $l['color'] ?? null, (string) ($l['talla'] ?? '')), 'color' => ($l['color'] ?? null) ?: null, 'tallas' => [], 'precio' => (float) $l['precio_unitario'], 'cantidad' => 0, 'subtotal' => 0.0];
             $grupos[$clave]['cantidad'] += (int) $l['cantidad'];
             $grupos[$clave]['subtotal'] += (float) $l['subtotal'];
 
@@ -257,6 +256,27 @@ class CotizacionService
         }
 
         return array_values($grupos);
+    }
+
+    /**
+     * El nombre de la variante trae color y talla («Camiseta Piel Durazno Negro Hombre M»); como se agrupan tallas y el color va
+     * aparte, se quitan para no mostrar una talla equivocada. Si el resultado quedara vacio, se deja el nombre original.
+     */
+    public static function nombreBase(string $nombre, ?string $color, string $talla): string
+    {
+        $limpio = $nombre;
+
+        if ($talla !== '') {
+            $limpio = (string) preg_replace('/\s+'.preg_quote($talla, '/').'\s*$/iu', '', $limpio);
+        }
+
+        if ($color) {
+            $limpio = (string) preg_replace('/\s+'.preg_quote($color, '/').'(?=\s|$)/iu', '', $limpio);
+        }
+
+        $limpio = trim((string) preg_replace('/\s{2,}/u', ' ', $limpio));
+
+        return $limpio !== '' ? $limpio : $nombre;
     }
 
     public static function dinero(float $valor): string
