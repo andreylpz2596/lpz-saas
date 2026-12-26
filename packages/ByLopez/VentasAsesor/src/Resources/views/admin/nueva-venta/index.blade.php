@@ -19,14 +19,34 @@
     @pushOnce('styles')
         <style>
             /* Cotizacion: panel bajo «Confirmar venta». Tailwind no escanea ByLopez, por eso estas reglas son propias. */
-            .nv-cot { margin-top: 12px; border: 1px solid #e5e7eb; border-radius: 8px; padding: 10px 12px; font-size: 13px; }
+            .nv-cot { margin-top: 12px; border: 1px solid #e5e7eb; border-radius: 10px; padding: 12px; font-size: 13px; display: grid; gap: 10px; background: #fff; }
+            .dark .nv-cot { border-color: #1f2937; background: #111827; }
             .nv-cot-fila { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-            .nv-cot-num { font-weight: 700; }
-            .nv-cot-meta { margin-top: 2px; color: #6b7280; font-size: 12px; }
-            .nv-cot-acciones { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
-            .nv-cot-badge { display: inline-block; border-radius: 999px; padding: 1px 8px; font-size: 11px; font-weight: 700; background: #dcfce7; color: #166534; }
+            .nv-cot-eyebrow { display: block; font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #6b7280; }
+            .nv-cot-num { font-weight: 700; font-size: 15px; }
+            .nv-cot-meta { color: #4b5563; font-size: 12px; }
+            .dark .nv-cot-meta { color: #9ca3af; }
+            .nv-cot-badge { display: inline-block; border-radius: 999px; padding: 2px 9px; font-size: 11px; font-weight: 700; background: #dcfce7; color: #166534; }
             .nv-cot-badge--vencida, .nv-cot-badge--reemplazada { background: #f3f4f6; color: #4b5563; }
             .nv-cot-badge--convertida { background: #dbeafe; color: #1e40af; }
+            .nv-cot-prev { display: flex; gap: 10px; align-items: center; padding: 8px; border: 1px solid #e5e7eb; border-radius: 8px; background: #f9fafb; }
+            .dark .nv-cot-prev { border-color: #1f2937; background: #0b1220; }
+            .nv-cot-mini { flex-shrink: 0; width: 56px; height: 76px; padding: 0; border: 1px solid #d1d5db; border-radius: 4px; background: #fff; overflow: hidden; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+            .nv-cot-mini img { width: 100%; height: 100%; object-fit: cover; object-position: top; }
+            .nv-cot-enlace { padding: 0; border: 0; background: none; color: #1d4ed8; font-size: 12px; font-weight: 600; cursor: pointer; text-align: left; }
+            .nv-cot-enlace:hover { text-decoration: underline; }
+            .nv-cot-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 8px 10px; border-radius: 8px; border: 1px solid #d1d5db; background: #fff; color: #111827; font-size: 13px; font-weight: 600; text-decoration: none; cursor: pointer; }
+            .nv-cot-btn:hover { background: #f9fafb; }
+            .nv-cot-btn:disabled { opacity: .6; cursor: wait; }
+            .dark .nv-cot-btn { border-color: #374151; background: #1f2937; color: #f3f4f6; }
+            .nv-cot-btn--principal { min-height: 48px; border-color: #16a34a; background: #16a34a; color: #fff; font-size: 14px; font-weight: 700; }
+            .nv-cot-btn--principal:hover { background: #15803d; border-color: #15803d; }
+            .dark .nv-cot-btn--principal { border-color: #16a34a; background: #16a34a; color: #fff; }
+            .nv-cot-dos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+            .nv-cot-ok { display: flex; gap: 6px; align-items: flex-start; padding: 8px 10px; border-radius: 8px; border: 1px solid #a7f3d0; background: #ecfdf5; color: #065f46; font-size: 12px; line-height: 1.45; }
+            .nv-cot-ok--aviso { border-color: #fed7aa; background: #fff7ed; color: #9a3412; }
+            .nv-cot-aviso { color: #92400e; font-size: 12px; }
+            .nv-cot-nota { color: #6b7280; font-size: 11px; }
             .nv-cot-error { margin-top: 6px; color: #b91c1c; font-size: 12px; }
             /* Editar pedido (doc 36): aviso de que se esta editando + tarjeta «Que cambio». */
             .nv-ed-banner { margin-top: 12px; border: 1px solid #fcd34d; background: #fffbeb; color: #78350f; border-radius: 8px; padding: 12px 14px; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
@@ -2339,22 +2359,71 @@
 
                                 <div v-if="cotizacion" class="nv-cot" data-cotizacion-panel>
                                     <div class="nv-cot-fila">
-                                        <span class="nv-cot-num">@{{ cotizacion.numero }}</span>
+                                        <div>
+                                            <span class="nv-cot-eyebrow">Cotización lista</span>
+                                            <span class="nv-cot-num">@{{ cotizacion.numero }}</span>
+                                        </div>
                                         <span :class="'nv-cot-badge nv-cot-badge--' + cotizacion.estado">@{{ etiquetaEstadoCotizacion(cotizacion.estado) }}</span>
                                     </div>
 
-                                    <p class="nv-cot-meta">
-                                        Total productos @{{ precio(cotizacion.total) }} · válida hasta @{{ fechaCotizacion(cotizacion.valida_hasta) }}
-                                    </p>
+                                    <div class="nv-cot-prev">
+                                        <button type="button" class="nv-cot-mini" @click="verImagenCotizacion(1)" aria-label="Ver cómo se ve la cotización">
+                                            <img v-if="cotImg.urls[0]" :src="cotImg.urls[0]" alt="">
+                                            <span v-else-if="cotImg.cargando" class="h-4 w-4 animate-spin rounded-full border-2 border-gray-400 border-t-transparent"></span>
+                                            <span v-else class="icon-file text-2xl text-gray-400"></span>
+                                        </button>
+                                        <div class="grid gap-0.5">
+                                            <b>Total productos @{{ precio(cotizacion.total) }}</b>
+                                            <span class="nv-cot-meta">Válida hasta @{{ fechaCotizacion(cotizacion.valida_hasta) }}</span>
+                                            <button type="button" class="nv-cot-enlace" @click="verImagenCotizacion(1)">Ver cómo se ve</button>
+                                        </div>
+                                    </div>
 
                                     <p v-if="cotizacionDesactualizada" class="nv-cot-aviso">
                                         La venta cambió después de esta cotización. Pulsa «Cotizar» para generar una nueva.
                                     </p>
 
-                                    <div class="nv-cot-acciones">
-                                        <a :href="cotizacion.url_pdf" target="_blank" rel="noopener" class="secondary-button">Abrir PDF</a>
-                                        <button type="button" class="secondary-button" @click="copiarCotizacion">Copiar texto</button>
+                                    <!-- Celular: el menu de compartir del telefono con la imagen y el texto (WhatsApp, WhatsApp Business...). -->
+                                    <button
+                                        v-if="compartirArchivos"
+                                        type="button"
+                                        class="nv-cot-btn nv-cot-btn--principal"
+                                        data-cotizacion-compartir
+                                        :disabled="! cotImg.paginas"
+                                        @click="compartirCotizacion"
+                                    >
+                                        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"></path></svg>
+                                        Enviar por WhatsApp
+                                    </button>
+
+                                    <!-- Copiar imagen: la hoja del PDF como foto; en WhatsApp Web se pega con Ctrl+V. Una por pagina. -->
+                                    <button
+                                        v-for="n in Math.max(cotImg.paginas, 1)"
+                                        :key="'cot-img-' + n"
+                                        type="button"
+                                        :class="compartirArchivos ? 'nv-cot-btn' : 'nv-cot-btn nv-cot-btn--principal'"
+                                        data-cotizacion-copiar-imagen
+                                        :disabled="cotImg.cargando && ! cotImg.blobs[n - 1]"
+                                        @click="copiarImagenCotizacion(n)"
+                                    >
+                                        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"></rect><circle cx="9" cy="9" r="2"></circle><path d="M21 15l-5-5L5 21"></path></svg>
+                                        @{{ cotImg.paginas > 1 ? 'Copiar imagen ' + n + ' de ' + cotImg.paginas : 'Copiar imagen' }}
+                                    </button>
+
+                                    <div class="nv-cot-dos">
+                                        <button type="button" class="nv-cot-btn" data-cotizacion-copiar-texto @click="copiarCotizacion">
+                                            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+                                            Copiar texto
+                                        </button>
+                                        <a :href="cotizacion.url_pdf_descargar || cotizacion.url_pdf" class="nv-cot-btn" data-cotizacion-descargar>
+                                            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><path d="M7 10l5 5 5-5"></path><path d="M12 15V3"></path></svg>
+                                            Descargar PDF
+                                        </a>
                                     </div>
+
+                                    <p v-if="avisoCotizacion" role="status" :class="avisoCotizacion.tipo === 'aviso' ? 'nv-cot-ok nv-cot-ok--aviso' : 'nv-cot-ok'">@{{ avisoCotizacion.texto }}</p>
+                                    <p v-else-if="cotImg.error" class="nv-cot-ok nv-cot-ok--aviso">@{{ cotImg.error }}</p>
+                                    <p class="nv-cot-nota">No crea el pedido ni aparta inventario.</p>
                                 </div>
 
                                 <p v-if="errorCotizacion" class="nv-cot-error" role="alert">@{{ errorCotizacion }}</p>
@@ -3192,6 +3261,10 @@
                         cotizacion: null,
                         cotizando: false,
                         errorCotizacion: null,
+                        // Imagen de la cotizacion (la hoja del PDF en PNG): se prepara al mostrarla para copiar o compartir al instante.
+                        cotImg: { id: null, urls: [], blobs: [], paginas: 0, cargando: false, error: null },
+                        avisoCotizacion: null,
+                        compartirArchivos: false,
 
                         // D10 V1: saldo a favor del cliente (solo informativo hasta que el administrador decide aplicarlo).
                         creditoCliente: null,
@@ -3214,6 +3287,13 @@
 
                 mounted() {
                     this.$refs.buscadorCliente?.focus();
+
+                    try {
+                        this.compartirArchivos = !! (window.matchMedia?.('(pointer: coarse)').matches
+                            && navigator.canShare?.({ files: [new File([new Blob(['x'])], 'c.png', { type: 'image/png' })] }));
+                    } catch (e) {
+                        this.compartirArchivos = false;
+                    }
 
                     this.$axios.get("{{ $rutaNv('estado_inicial') }}")
                         .then((response) => {
@@ -3754,6 +3834,11 @@
                 },
 
                 watch: {
+                    // Cada cotizacion nueva (o la reanudada) prepara su imagen para copiarla o compartirla sin esperar.
+                    'cotizacion.id'() {
+                        this.prepararImagenCotizacion();
+                    },
+
                     // «Ver tallas»: entrada al elegir el primer color; micro-pulso cuando la seleccion cambia.
                     'tarjetasPorColor.length'(actual, anterior) {
                         if (actual > 0 && ! anterior) {
@@ -6212,9 +6297,120 @@
                             .catch(() => { /* informativo: sin cotizacion previa visible no se bloquea la venta */ });
                     },
 
+                    avisarCotizacion(texto, tipo = 'ok') {
+                        this.avisoCotizacion = { texto, tipo };
+                        clearTimeout(this.avisoCotizacionReloj);
+                        this.avisoCotizacionReloj = setTimeout(() => { this.avisoCotizacion = null; }, 7000);
+                    },
+
+                    /** Descarga (o reutiliza) el PNG de una pagina. La cabecera X-Cotizacion-Paginas dice cuantas tiene. */
+                    blobPaginaCotizacion(n) {
+                        if (this.cotImg.blobs[n - 1]) {
+                            return Promise.resolve(this.cotImg.blobs[n - 1]);
+                        }
+
+                        const id = this.cotizacion?.id;
+
+                        return this.$axios.get(this.cotizacion.url_imagen, { params: { pagina: n }, responseType: 'blob' })
+                            .then((response) => {
+                                if (this.cotizacion?.id === id) {
+                                    this.cotImg.blobs[n - 1] = response.data;
+                                    this.cotImg.urls[n - 1] = URL.createObjectURL(response.data);
+                                    this.cotImg.paginas = Math.max(1, parseInt(response.headers['x-cotizacion-paginas'], 10) || 1);
+                                }
+
+                                return response.data;
+                            });
+                    },
+
+                    prepararImagenCotizacion() {
+                        this.cotImg.urls.forEach((u) => u && URL.revokeObjectURL(u));
+                        this.cotImg = { id: this.cotizacion?.id ?? null, urls: [], blobs: [], paginas: 0, cargando: false, error: null };
+                        this.avisoCotizacion = null;
+
+                        if (! this.cotizacion?.url_imagen) {
+                            return;
+                        }
+
+                        const id = this.cotizacion.id;
+                        this.cotImg.cargando = true;
+
+                        this.blobPaginaCotizacion(1)
+                            .then(async () => {
+                                for (let n = 2; n <= this.cotImg.paginas && this.cotizacion?.id === id; n++) {
+                                    await this.blobPaginaCotizacion(n);
+                                }
+                            })
+                            .catch(() => {
+                                if (this.cotizacion?.id === id) {
+                                    this.cotImg.error = 'No se pudo preparar la imagen. Usa «Descargar PDF» o «Copiar texto».';
+                                }
+                            })
+                            .finally(() => {
+                                if (this.cotizacion?.id === id) {
+                                    this.cotImg.cargando = false;
+                                }
+                            });
+                    },
+
+                    verImagenCotizacion(n = 1) {
+                        const url = this.cotImg.urls[n - 1] || (this.cotizacion?.url_imagen ? this.cotizacion.url_imagen + '?pagina=' + n : this.cotizacion?.url_pdf);
+
+                        if (url) {
+                            window.open(url, '_blank', 'noopener');
+                        }
+                    },
+
+                    /** Copia la imagen al portapapeles (Chrome, Edge, Safari). Si el navegador no deja, la abre para copiarla a mano. */
+                    copiarImagenCotizacion(n = 1) {
+                        const varias = this.cotImg.paginas > 1;
+                        const listo = () => this.avisarCotizacion(varias
+                            ? 'Imagen ' + n + ' de ' + this.cotImg.paginas + ' copiada. Pégala en el chat con Ctrl+V y luego copia la siguiente.'
+                            : 'Imagen copiada. Abre el chat del cliente y pega con Ctrl+V.');
+                        const aMano = () => {
+                            this.verImagenCotizacion(n);
+                            this.avisarCotizacion('Este navegador no deja copiar imágenes. Se abrió la imagen: clic derecho (o mantén presionado) › Copiar imagen.', 'aviso');
+                        };
+
+                        if (! window.ClipboardItem || ! navigator.clipboard?.write) {
+                            aMano();
+
+                            return;
+                        }
+
+                        // El ClipboardItem se crea dentro del clic (Safari lo exige); si la imagen aun no llego, se le pasa la promesa.
+                        const blob = this.cotImg.blobs[n - 1];
+                        const item = new ClipboardItem({ 'image/png': blob || this.blobPaginaCotizacion(n) });
+
+                        navigator.clipboard.write([item]).then(listo).catch(aMano);
+                    },
+
+                    /** Celular: menu de compartir con las imagenes y el mensaje; se elige WhatsApp y el chat del cliente. */
+                    compartirCotizacion() {
+                        const archivos = this.cotImg.blobs.filter(Boolean).map((b, i, todos) => new File(
+                            [b],
+                            (this.cotizacion.archivo_imagen || 'cotizacion.png').replace(/\.png$/, todos.length > 1 ? '-' + (i + 1) + '.png' : '.png'),
+                            { type: 'image/png' },
+                        ));
+
+                        if (! archivos.length || ! navigator.canShare?.({ files: archivos })) {
+                            this.copiarImagenCotizacion(1);
+
+                            return;
+                        }
+
+                        navigator.share({ files: archivos, text: this.cotizacion?.texto || '' })
+                            .then(() => this.avisarCotizacion('Enviada. Si el mensaje no aparece en el chat, usa «Copiar texto».'))
+                            .catch((error) => {
+                                if (error?.name !== 'AbortError') {
+                                    this.avisarCotizacion('No se pudo abrir el menú de compartir. Usa «Copiar imagen».', 'aviso');
+                                }
+                            });
+                    },
+
                     copiarCotizacion() {
                         const texto = this.cotizacion?.texto || '';
-                        const listo = () => this.$emitter.emit('add-flash', { type: 'success', message: 'Texto copiado. Pégalo en WhatsApp junto al PDF.' });
+                        const listo = () => this.avisarCotizacion('Texto copiado. Pégalo en el chat del cliente.');
                         const respaldo = () => {
                             const area = document.createElement('textarea');
                             area.value = texto;
@@ -6224,7 +6420,7 @@
                             area.select();
 
                             try {
-                                document.execCommand('copy') ? listo() : this.$emitter.emit('add-flash', { type: 'warning', message: 'No se pudo copiar el texto.' });
+                                document.execCommand('copy') ? listo() : this.avisarCotizacion('No se pudo copiar el texto.', 'aviso');
                             } finally {
                                 document.body.removeChild(area);
                             }
