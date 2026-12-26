@@ -252,6 +252,7 @@ Route::group(['middleware' => ['admin', NoCacheMiddleware::class], 'prefix' => c
             // Enlace del menu hacia Configuracion > Ventas Asesor > Cotizaciones (la pantalla es la de Bagisto, con su propio ACL).
             Route::get('cotizaciones/datos', [CotizacionController::class, 'datos'])->name('cotizaciones.datos');
             Route::get('cotizaciones/{cotizacion}/pdf', [CotizacionController::class, 'pdf'])->whereNumber('cotizacion')->name('cotizaciones.pdf');
+            Route::get('cotizaciones/{cotizacion}/imagen', [CotizacionController::class, 'imagen'])->whereNumber('cotizacion')->name('cotizaciones.imagen');
             Route::get('{borrador}', [NuevaVentaController::class, 'estado'])->name('estado');
             Route::get('{borrador}/cotizaciones', [CotizacionController::class, 'index'])->whereNumber('borrador')->name('cotizaciones.index');
             Route::post('{borrador}/cotizaciones', [CotizacionController::class, 'store'])->whereNumber('borrador')->name('cotizaciones.store');
