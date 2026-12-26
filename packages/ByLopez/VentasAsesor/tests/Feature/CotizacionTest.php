@@ -247,3 +247,54 @@ test('filas del PDF: una por producto y color con las tallas juntas', function (
         ->and($filas[0]['subtotal'])->toBe(30000.0)
         ->and($filas[0]['detalle'])->toContain('Tallas:')->toContain('×2')->toContain('×1');
 });
+
+test('texto para WhatsApp: productos con tallas, precio y subtotal en negrilla, total con prendas, formas de pago, vigencia y quien atiende; sin la direccion', function () {
+    $c = $this->cot->crear(cot_venta($this, [$this->m->id => 2, $this->l->id => 1]), $this->asesor);
+    $texto = $this->cot->textoParaCompartir($c);
+
+    expect($texto)->toContain('Hola Maria')
+        ->toContain('*COTIZACIÓN '.$c->numero().'*')
+        ->toContain('*1. ')
+        ->toContain('3 und × $ 10.000 = *$ 30.000*')
+        ->toContain('*TOTAL: $ 30.000* (3 prendas)')
+        ->toContain('*Formas de pago*')
+        ->toContain('Nequi / Daviplata: 3157941278')
+        ->toContain('Válida hasta el *'.$c->valida_hasta->format('d/m/Y').'*')
+        ->toContain('Te atiende: '.$this->asesor->name)
+        ->toContain('¿Te confirmo el pedido?')
+        ->and(substr_count($texto, '*1. '))->toBe(1);
+
+    foreach (array_filter([$c->entrega['destino'] ?? null]) as $destino) {
+        expect($texto)->not->toContain($destino);
+    }
+});
+
+test('HTTP: el PDF se puede descargar directo con nombre claro; la imagen PNG respeta los mismos permisos que el PDF', function () {
+    $b = cot_venta($this, [$this->m->id => 1]);
+    $r = $this->actingAs($this->asesor, 'admin')->postJson(route('admin.ventas_asesor.nueva_venta.cotizaciones.store', $b))->assertOk();
+
+    expect($r->json('url_pdf_descargar'))->toEndWith('?descargar=1')
+        ->and($r->json('url_imagen'))->toBe(route('admin.ventas_asesor.nueva_venta.cotizaciones.imagen', $r->json('id')));
+
+    $pdf = $this->actingAs($this->asesor, 'admin')->get($r->json('url_pdf_descargar'))->assertOk();
+    expect($pdf->headers->get('Content-Disposition'))->toStartWith('attachment; filename="Cotizacion-'.$r->json('numero').'-Maria.pdf"');
+
+    $img = $this->actingAs($this->asesor, 'admin')->get($r->json('url_imagen'));
+
+    if ((new Symfony\Component\Process\ExecutableFinder)->find('pdftoppm')) {
+        $img->assertOk();
+        expect($img->headers->get('Content-Type'))->toBe('image/png')
+            ->and(substr($img->getContent(), 1, 3))->toBe('PNG')
+            ->and((int) $img->headers->get('X-Cotizacion-Paginas'))->toBeGreaterThanOrEqual(1);
+    } else {
+        // Sin poppler (equipo local): falla con un codigo estable y el PDF sigue disponible.
+        $img->assertStatus(503)->assertJsonPath('codigo', 'imagen_no_disponible');
+    }
+
+    $this->actingAs($this->otro, 'admin')->get($r->json('url_imagen'))->assertStatus(403);
+    $sinClave = f03b_admin('custom', [AutorizacionVentasAsesor::PERMISO_MODULO]);
+    $this->actingAs($sinClave, 'admin')->get($r->json('url_imagen'))->assertStatus(401);
+
+    $this->actingAs($this->asesor, 'admin')->getJson(route('admin.ventas_asesor.nueva_venta.cotizaciones.index', $b))
+        ->assertOk()->assertJsonPath('0.url_imagen', $r->json('url_imagen'));
+});

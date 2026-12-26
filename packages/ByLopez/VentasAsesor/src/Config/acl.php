@@ -113,6 +113,7 @@ return [
             'admin.ventas_asesor.nueva_venta.cotizaciones.store',
             'admin.ventas_asesor.nueva_venta.cotizaciones.index',
             'admin.ventas_asesor.nueva_venta.cotizaciones.pdf',
+            'admin.ventas_asesor.nueva_venta.cotizaciones.imagen',
             // D-58: autocomplete «Departamento — Municipio» del formulario de direccion.
             'admin.ventas_asesor.ubicaciones.buscar',
         ],

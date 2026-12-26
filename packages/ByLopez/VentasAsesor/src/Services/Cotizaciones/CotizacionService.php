@@ -147,48 +147,116 @@ class CotizacionService
      */
     public function filasPdf(Cotizacion $c): array
     {
+        return array_map(fn ($g) => [
+            'ref' => $g['ref'],
+            'producto' => $g['producto'],
+            'detalle' => implode(' · ', array_filter([$g['color'] ? 'Color '.$g['color'] : null, $g['tallas'] ? 'Tallas: '.implode(', ', $g['tallas']) : null])),
+            'precio' => $g['precio'],
+            'cantidad' => $g['cantidad'],
+            'subtotal' => $g['subtotal'],
+        ], $this->grupos($c));
+    }
+
+    /**
+     * Mensaje para pegar en WhatsApp (con su formato: *negrilla*, _cursiva_). Sale de la foto guardada, igual que el PDF: productos
+     * con color, tallas, precio y subtotal; total; envio (aparte o recogida); formas de pago; vigencia y quien atiende. Sin enlaces:
+     * el PDF del panel exige sesion. Sin la direccion del cliente: el mensaje se reenvia.
+     */
+    public function textoParaCompartir(Cotizacion $c): string
+    {
+        $empresa = $this->ajustes->encabezado()['nombre'];
+        $empresaTitulo = mb_convert_case(mb_strtolower($empresa), MB_CASE_TITLE);
+        $primerNombre = mb_convert_case(mb_strtolower(explode(' ', trim((string) ($c->cliente['nombre'] ?? '')))[0] ?? ''), MB_CASE_TITLE);
+        $grupos = $this->grupos($c);
+        $t = $c->totales;
+        $e = $c->entrega ?? [];
+
+        $productos = [];
+
+        foreach ($grupos as $i => $g) {
+            $productos[] = '*'.($i + 1).'. '.$g['producto'].'*'.($g['color'] ? ' — '.$g['color'] : '');
+
+            if ($g['tallas'] !== []) {
+                $productos[] = implode(' · ', $g['tallas']);
+            }
+
+            $productos[] = $g['cantidad'].' und × '.self::dinero($g['precio']).' = *'.self::dinero($g['subtotal']).'*';
+            $productos[] = '';
+        }
+
+        $prendas = array_sum(array_column($grupos, 'cantidad'));
+        $envio = match (true) {
+            ! empty($e['recogida']) => '🏬 Recogida en bodega: sin costo de envío',
+            ! empty($e['cobra_domicilio']) => '🚚 Envío'.(! empty($e['metodo']) ? ' por '.$e['metodo'] : '').': _se cobra aparte_'
+                .(! empty($t['domicilio_estimado']) ? ' (aprox. '.self::dinero((float) $t['domicilio_estimado']).')' : ''),
+            default => null,
+        };
+
+        $pagos = [];
+
+        foreach ($c->datos_pago['medios'] ?? [] as $m) {
+            $valores = array_map(fn ($l) => in_array($l[0], ['', 'Número'], true) ? $l[1] : $l[0].': '.$l[1], $m['lineas'] ?? []);
+            $pagos[] = $m['medio'].': '.implode(' · ', $valores);
+        }
+
+        $lineas = [
+            'Hola '.$primerNombre.' 👋',
+            'Te comparto tu cotización:',
+            '',
+            '🧾 *COTIZACIÓN '.$c->numero().'*',
+            $empresaTitulo.' · '.$c->created_at->format('d/m/Y'),
+            '',
+            '🛍️ *Productos*',
+            ...$productos,
+            '━━━━━━━━━━━━━━',
+            '💰 *TOTAL: '.self::dinero((float) $t['total_productos']).'* ('.$prendas.($prendas === 1 ? ' prenda)' : ' prendas)'),
+        ];
+
+        if ((float) ($t['descuento'] ?? 0) > 0) {
+            $lineas[] = 'Incluye descuento de '.self::dinero((float) $t['descuento']);
+        }
+
+        if ($envio) {
+            $lineas[] = $envio;
+        }
+
+        if ($pagos !== []) {
+            array_push($lineas, '', '💳 *Formas de pago*', ...$pagos);
+        }
+
+        array_push(
+            $lineas,
+            '',
+            '📅 Válida hasta el *'.$c->valida_hasta->format('d/m/Y').'*',
+            $c->creada_por_nombre ? 'Te atiende: '.$c->creada_por_nombre.' · '.$empresaTitulo : null,
+            '',
+            '¿Te confirmo el pedido? ✅',
+        );
+
+        return implode("\n", array_filter($lineas, fn ($l) => $l !== null));
+    }
+
+    /**
+     * Lineas de la foto agrupadas por producto, color y precio, con las tallas juntas.
+     *
+     * @return list<array{ref: string, producto: string, color: ?string, tallas: list<string>, precio: float, cantidad: int, subtotal: float}>
+     */
+    protected function grupos(Cotizacion $c): array
+    {
         $grupos = [];
 
         foreach ($c->lineas as $l) {
             $clave = $l['producto_id'].'|'.($l['color'] ?? '').'|'.$l['precio_unitario'];
-            $grupos[$clave] ??= ['ref' => $l['referencia'], 'producto' => $l['nombre'], 'color' => $l['color'] ?? null, 'tallas' => [], 'precio' => $l['precio_unitario'], 'cantidad' => 0, 'subtotal' => 0.0];
-            $grupos[$clave]['cantidad'] += $l['cantidad'];
-            $grupos[$clave]['subtotal'] += $l['subtotal'];
+            $grupos[$clave] ??= ['ref' => (string) $l['referencia'], 'producto' => (string) $l['nombre'], 'color' => ($l['color'] ?? null) ?: null, 'tallas' => [], 'precio' => (float) $l['precio_unitario'], 'cantidad' => 0, 'subtotal' => 0.0];
+            $grupos[$clave]['cantidad'] += (int) $l['cantidad'];
+            $grupos[$clave]['subtotal'] += (float) $l['subtotal'];
 
             if (($l['talla'] ?? '') !== '') {
                 $grupos[$clave]['tallas'][] = $l['talla'].'×'.$l['cantidad'];
             }
         }
 
-        return array_values(array_map(fn ($g) => [
-            'ref' => (string) $g['ref'],
-            'producto' => (string) $g['producto'],
-            'detalle' => implode(' · ', array_filter([$g['color'] ? 'Color '.$g['color'] : null, $g['tallas'] ? 'Tallas: '.implode(', ', $g['tallas']) : null])),
-            'precio' => (float) $g['precio'],
-            'cantidad' => (int) $g['cantidad'],
-            'subtotal' => (float) $g['subtotal'],
-        ], $grupos));
-    }
-
-    /** Texto corto para pegar en WhatsApp junto al PDF. Sin enlaces: el PDF del panel exige sesion. */
-    public function textoParaCompartir(Cotizacion $c): string
-    {
-        $filas = array_map(
-            fn ($f) => '• '.$f['cantidad'].' × '.$f['producto'].($f['detalle'] !== '' ? ' ('.$f['detalle'].')' : ''),
-            $this->filasPdf($c),
-        );
-
-        $primerNombre = explode(' ', (string) $c->cliente['nombre'])[0] ?? '';
-        $encabezado = $this->ajustes->encabezado()['nombre'];
-
-        return implode("\n", array_filter([
-            'Hola '.$primerNombre.', esta es tu cotización '.$c->numero().' de '.$encabezado.':',
-            '',
-            ...$filas,
-            '',
-            'Total productos: '.self::dinero((float) $c->totales['total_productos']).(($c->entrega['cobra_domicilio'] ?? false) ? ' (el domicilio se cobra por aparte)' : ''),
-            'Válida hasta el '.$c->valida_hasta->format('d/m/Y').'.',
-        ], fn ($l) => $l !== null));
+        return array_values($grupos);
     }
 
     public static function dinero(float $valor): string
