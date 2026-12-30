@@ -378,6 +378,25 @@ registro global** que Cartera, Comisiones y Corte y Confección. No se duplicó 
 - Medir las **pérdidas de mercancía** (faltantes, daños, robo) aparte del gasto: [Shopify — retail shrinkage](https://www.shopify.com/retail/retail-shrinkage).
 - **Punto de equilibrio** = costos fijos ÷ margen de contribución: [Pipedrive](https://www.pipedrive.com/es/blog/punto-de-equilibrio), [HubSpot](https://blog.hubspot.es/sales/punto-equilibrio-empresa).
 
+### 11.5 bis Diseño visual (2026-12-30)
+
+Solo presentación: ninguna regla de negocio ni cifra cambió (las pruebas de Finanzas siguen iguales).
+
+- **Colores con significado:** entra = azul, sale = ámbar, sobra = verde, pierdo/falta = rojo (solo para alertas reales), configurar = violeta.
+- **Finanzas del mes:** frase principal «De cada $ 100 que entran, te quedan $ X», barra «¿A dónde se va cada peso?», **un solo panel de pendientes**
+  con botón «Resolver», las cuatro preguntas como tarjetas, el detalle en grupos y las asesoras en tarjetas.
+- **Gastos y Configuración:** gastos fijos con medidor («Llevas 3 de 6 pagados») y estado con icono y color; la configuración como tres pasos numerados.
+- **Ficha de la asesora:** tres cifras en tarjetas de color (se le debe, pagado, saldo por pagar) con barra de avance.
+- **Celular (390 px):** las tablas se vuelven tarjetas con los datos rotulados en dos columnas; los grupos largos se pliegan (casilla CSS, sin JavaScript);
+  en computador todo queda abierto. Sin desborde horizontal.
+- **Modo oscuro** por variables CSS (`--fz-*`). Iconos SVG en `partials/icono.blade.php`.
+- **Trampa de Blade:** no mezclar `@php(...)` en una línea con un bloque `@php ... @endphp` posterior en el mismo archivo: Blade toma todo lo que queda en
+  medio como PHP crudo y la vista falla con «unexpected token endif». Usar siempre la forma de bloque.
+- **Verificación:** Chrome headless a 1440 y 390 px, claro y oscuro, mes con datos, mes futuro y mes anterior al control; sin errores de consola.
+- **Rendimiento (no es del diseño):** `FinanzasMesService::mes()` reutiliza el motor de Tableros. En una base de desarrollo con 1.082 pedidos en el mes tarda
+  ~16 s (SQL ~4 s; el resto es PHP del motor); con las decenas o pocos cientos de pedidos de un mes real es corto. Si el volumen crece, conviene
+  guardar un resumen de la parte de ventas del mes.
+
 ### 11.6 Pendiente
 
 - Desplegar con OK de Camilo: pruebas (respaldo + migración con `--path`) → producción (respaldo + migración con `--path`) → develop.

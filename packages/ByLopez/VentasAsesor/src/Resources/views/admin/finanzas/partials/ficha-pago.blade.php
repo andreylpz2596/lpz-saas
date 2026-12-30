@@ -32,6 +32,9 @@
     };
     $abonosVigentes = $c['abonos']->where('estado', AsesorAbono::VIGENTE)->count();
     $rutaMes = fn (MesFinanzas $m) => route('admin.ventas_asesor.asesores.index', ['asesor' => $asesor->id, 'pago_mes' => $m->clave]).'#pago';
+    // Cuánto de lo que se le debe ya se le pagó (solo para la barra de avance; no cambia ninguna cifra).
+    $avancePago = (float) $c['devengado'] > 0 ? min(100, max(0, (float) $c['pagado']['total'] / (float) $c['devengado'] * 100)) : 0;
+    $claseSaldo = $c['saldo'] == 0 ? 'cero' : ($c['saldo'] < 0 ? 'negativo' : '');
 @endphp
 
 @once
@@ -44,15 +47,87 @@
 @include('corteconfeccion::admin.partials.moneda')
 
 <section class="tg fz fz-ficha" id="pago" data-seccion="pago" data-asesor="{{ $asesor->id }}">
-    <div class="tg-sec-cab" style="margin-bottom:10px">
-        <div>
-            <h2 class="tg-sec-titulo" style="font-size:16px">Pago a la asesora</h2>
-            <span class="tg-sec-sub">Cuánto se le paga y cuánto se le debe. Solo lo ve el administrador.</span>
+    <div class="fz-ficha-cab">
+        <div class="fz-cab-titulo">
+            <span class="fz-cab-icono fz-cab-icono-s">@include('ventasasesor::admin.finanzas.partials.icono', ['n' => 'dinero'])</span>
+            <div>
+                <h2 class="fz-h2">Pago a la asesora</h2>
+                <p class="fz-sub">Cuánto se le paga y cuánto se le debe. Solo lo ve el administrador.</p>
+            </div>
         </div>
-        <a class="tg-link" href="{{ route('admin.ventas_asesor.finanzas.index', ['mes' => $mesPago->clave]) }}">Ver Finanzas del mes →</a>
+        <a class="fz-btn" href="{{ route('admin.ventas_asesor.finanzas.index', ['mes' => $mesPago->clave]) }}">@include('ventasasesor::admin.finanzas.partials.icono', ['n' => 'finanzas'])Ver Finanzas del mes</a>
     </div>
 
     <div class="tg-2col">
+        {{-- Cuenta del mes: lo primero que se quiere saber (¿cuánto le debo?) --}}
+        <div class="tg-card fz-cuenta" data-bloque="cuenta" data-mes="{{ $mesPago->clave }}">
+            <div class="tg-sec-cab">
+                <h3 class="tg-sec-titulo">Cuenta de {{ mb_strtolower($mesPago->etiqueta()) }}</h3>
+                <form method="GET" action="{{ route('admin.ventas_asesor.asesores.index') }}#pago" class="fz-mes" aria-label="Mes de la cuenta">
+                    <input type="hidden" name="asesor" value="{{ $asesor->id }}">
+                    <a href="{{ $rutaMes($mesPago->anterior()) }}" title="Mes anterior" aria-label="Mes anterior">@include('ventasasesor::admin.finanzas.partials.icono', ['n' => 'flecha-izq'])</a>
+                    <span class="fz-mes-sel">
+                        @include('ventasasesor::admin.finanzas.partials.icono', ['n' => 'calendario'])
+                        <select name="pago_mes" onchange="this.form.submit()" aria-label="Elegir mes">
+                            @foreach ($pago['meses'] as $clave => $texto)
+                                <option value="{{ $clave }}" @selected($clave === $mesPago->clave)>{{ $texto }}</option>
+                            @endforeach
+                            @unless (array_key_exists($mesPago->clave, $pago['meses']))
+                                <option value="{{ $mesPago->clave }}" selected>{{ $mesPago->etiqueta() }}</option>
+                            @endunless
+                        </select>
+                    </span>
+                    <a href="{{ $rutaMes($mesPago->siguiente()) }}" title="Mes siguiente" aria-label="Mes siguiente">@include('ventasasesor::admin.finanzas.partials.icono', ['n' => 'flecha-der'])</a>
+                </form>
+            </div>
+
+            @if ($mesPago->antesDelControl())
+                <p class="fz-nota-info" style="margin:0 0 10px">@include('ventasasesor::admin.finanzas.partials.icono', ['n' => 'info'])<span>El control de pagos empieza en {{ mb_strtolower(MesFinanzas::de($pago['inicio_control'])->etiqueta()) }}.</span></p>
+            @endif
+
+            {{-- Tres cifras, tres colores: lo que se le debe (azul), lo pagado (verde) y lo que falta (ámbar) --}}
+            <div class="fz-cuenta-tiles">
+                <div class="fz-tile debe">
+                    <span>Se le debe</span>
+                    <b data-cuenta="devengado">{{ F::dinero($c['devengado']) }}</b>
+                </div>
+                <div class="fz-tile pagado">
+                    <span>Pagado</span>
+                    <b data-cuenta="pagado">{{ F::dinero($c['pagado']['total']) }}</b>
+                    <small>{{ $abonosVigentes }} pago(s){{ $c['pagado']['liquidaciones'] != 0 ? ' + '.F::dinero($c['pagado']['liquidaciones']).' por liquidaciones' : '' }}</small>
+                </div>
+                <div class="fz-tile saldo {{ $claseSaldo }}" data-cuenta="saldo" data-valor="{{ $c['saldo'] }}">
+                    <span>{{ $c['saldo'] < 0 ? 'Se le pagó de más' : 'Saldo por pagar' }}</span>
+                    <b>{{ F::dinero(abs($c['saldo'])) }}</b>
+                </div>
+            </div>
+
+            <div class="fz-avance" aria-label="Avance del pago">
+                <div class="fz-avance-txt"><span>Ya se le pagó <b>{{ round($avancePago) }} %</b> de lo que se le debe</span></div>
+                <div class="fz-progreso pago"><span style="width: {{ round($avancePago, 1) }}%"></span></div>
+            </div>
+
+            <p class="fz-subtitulo" style="margin:16px 0 2px">¿De qué se compone lo que se le debe?</p>
+            <dl class="fz-lista">
+                @if ($c['fijo']['basico'] > 0)<div><dt>Básico</dt><dd>{{ F::dinero($c['fijo']['basico']) }}</dd></div>@endif
+                @if ($c['fijo']['auxilio'] > 0)<div><dt>Auxilio de transporte</dt><dd>{{ F::dinero($c['fijo']['auxilio']) }}</dd></div>@endif
+                @if ($c['fijo']['otros'] > 0)<div><dt>Otros pagos fijos</dt><dd>{{ F::dinero($c['fijo']['otros']) }}</dd></div>@endif
+                <div><dt>Comisión del mes <span class="fz-estado estimado">estimada</span><span class="fz-sub-tabla">{{ F::numero($c['ventas']['unidades']) }} camisetas vendidas</span></dt><dd>{{ F::dinero($c['comision']) }}</dd></div>
+                @if ($c['bonos'] != 0)<div><dt>Bonos<span class="fz-sub-tabla">Plata extra: suma a lo que se le debe</span></dt><dd>{{ F::dinero($c['bonos']) }}</dd></div>@endif
+            </dl>
+
+            @foreach ($c['fijo']['tramos'] as $t)
+                @if ($t['dias'] !== $mesPago->dias())
+                    <p class="fz-ayuda" style="margin-top:6px">{{ $t['esquema']->etiquetaTipo() }}: del {{ \Carbon\CarbonImmutable::parse($t['desde'])->format('d/m') }} al {{ $diaAnterior($t['hasta']) }} → {{ $t['dias'] }} de {{ $mesPago->dias() }} días.</p>
+                @endif
+            @endforeach
+
+            <div class="fz-datos">
+                <div class="fz-dato">Le cuesta a la empresa<b>{{ F::dinero($c['costo_empresa']) }}</b>{{ $c['fijo']['carga'] > 0 ? 'Incluye '.F::dinero($c['fijo']['carga']).' de carga' : '' }}</div>
+                <div class="fz-dato">Deja a la empresa<b class="{{ $c['deja'] < 0 ? 'tg-rojo' : 'tg-verde' }}">{{ F::dinero($c['deja']) }}</b>De {{ F::dinero($c['ganancia_bruta']) }} de ganancia de sus ventas</div>
+            </div>
+        </div>
+
         {{-- Como se le paga --}}
         <div class="tg-card" data-bloque="esquema">
             <div class="tg-sec-cab">
@@ -61,7 +136,13 @@
             </div>
 
             @if ($e)
-                <p class="fz-cifra-grande" data-esquema-tipo="{{ $e->tipo }}">{{ $e->etiquetaTipo() }}</p>
+                <div class="fz-esquema e-config" data-esquema-tipo="{{ $e->tipo }}">
+                    <span class="fz-esquema-ic">@include('ventasasesor::admin.finanzas.partials.icono', ['n' => 'persona'])</span>
+                    <div>
+                        <b class="fz-cifra-grande">{{ $e->etiquetaTipo() }}</b>
+                        <small>Rige desde el {{ $e->vigente_desde->format('d/m/Y') }}</small>
+                    </div>
+                </div>
                 <dl class="fz-lista" style="margin-top:8px">
                     @if ($e->tieneBasico())
                         <div><dt>Básico mensual</dt><dd>{{ F::dinero($e->basico_mensual) }}</dd></div>
@@ -84,19 +165,19 @@
                         @endif
                     </dd></div>
                     <div><dt>Se le paga</dt><dd>{{ \ByLopez\VentasAsesor\Support\Finanzas\CatalogoFinanzas::FRECUENCIAS[$e->frecuencia_pago] ?? $e->frecuencia_pago }}</dd></div>
-                    <div><dt>Rige desde</dt><dd>{{ $e->vigente_desde->format('d/m/Y') }}</dd></div>
                     @if ($e->tieneBasico() || $e->fijoMensual() > 0)
                         <div class="total"><dt>Pago fijo del mes completo</dt><dd>{{ F::dinero($e->fijoMensual()) }}</dd></div>
                     @endif
                 </dl>
             @else
-                <div class="fz-vacio-accion" style="padding:12px 0">
+                <div class="fz-vacio-ilu">
+                    <span class="fz-vacio-icono">@include('ventasasesor::admin.finanzas.partials.icono', ['n' => 'persona'])</span>
                     <p>{{ $prox ? 'Su pago empieza a regir más adelante.' : 'Aún no está configurado. Mientras no lo esté, su básico no cuenta en «Finanzas del mes».' }}</p>
                 </div>
             @endif
 
             @if ($prox)
-                <p class="fz-aviso" style="margin-top:10px"><span class="fz-aviso-icono" aria-hidden="true">🗓</span>
+                <p class="fz-nota-info">@include('ventasasesor::admin.finanzas.partials.icono', ['n' => 'calendario'])
                     <span>Desde el <b>{{ $prox->vigente_desde->format('d/m/Y') }}</b>: {{ $prox->etiquetaTipo() }}{{ $prox->tieneBasico() ? ' · básico '.F::dinero($prox->basico_mensual) : '' }}.</span></p>
             @endif
 
@@ -104,7 +185,7 @@
                 <details class="fz-detalles" style="margin-top:12px">
                     <summary>Historial de cambios ({{ $pago['historial']->count() }})</summary>
                     <div class="tg-tabla-caja" style="margin-top:8px">
-                        <table class="tg-tabla">
+                        <table class="tg-tabla fz-tabla-r">
                             <thead><tr><th>Versión</th><th>Tipo</th><th class="n">Básico</th><th>Vigencia</th><th>Estado</th></tr></thead>
                             <tbody>
                                 @foreach ($pago['historial'] as $h)
@@ -112,11 +193,11 @@
                                         [$claseEstado, $textoEstado] = $estadoVersion($h);
                                     @endphp
                                     <tr>
-                                        <td>v{{ $h->version }}<span class="fz-sub-tabla">{{ $h->creado_por_name_snapshot }} · {{ $h->created_at?->setTimezone(MesFinanzas::ZONA)->format('d/m/Y') }}</span></td>
-                                        <td>{{ $h->etiquetaTipo() }}<span class="fz-sub-tabla">{{ $h->motivo }}</span></td>
-                                        <td class="n">{{ $h->tieneBasico() ? F::dinero($h->basico_mensual) : '—' }}</td>
-                                        <td>{{ $h->vigente_desde->format('d/m/Y') }} → {{ $h->vigente_hasta ? $h->vigente_hasta->format('d/m/Y') : 'sin fin' }}</td>
-                                        <td><span class="fz-estado {{ $claseEstado }}">{{ $textoEstado }}</span></td>
+                                        <td class="fz-sin-rotulo">v{{ $h->version }}<span class="fz-sub-tabla">{{ $h->creado_por_name_snapshot }} · {{ $h->created_at?->setTimezone(MesFinanzas::ZONA)->format('d/m/Y') }}</span></td>
+                                        <td data-label="Tipo">{{ $h->etiquetaTipo() }}<span class="fz-sub-tabla">{{ $h->motivo }}</span></td>
+                                        <td class="n" data-label="Básico">{{ $h->tieneBasico() ? F::dinero($h->basico_mensual) : '—' }}</td>
+                                        <td data-label="Vigencia">{{ $h->vigente_desde->format('d/m/Y') }} → {{ $h->vigente_hasta ? $h->vigente_hasta->format('d/m/Y') : 'sin fin' }}</td>
+                                        <td data-label="Estado"><span class="fz-estado {{ $claseEstado }}">{{ $textoEstado }}</span></td>
                                     </tr>
                                 @endforeach
                             </tbody>
@@ -124,56 +205,6 @@
                     </div>
                 </details>
             @endif
-        </div>
-
-        {{-- Cuenta del mes --}}
-        <div class="tg-card" data-bloque="cuenta" data-mes="{{ $mesPago->clave }}">
-            <div class="tg-sec-cab">
-                <h3 class="tg-sec-titulo">Cuenta de {{ mb_strtolower($mesPago->etiqueta()) }}</h3>
-                <form method="GET" action="{{ route('admin.ventas_asesor.asesores.index') }}#pago" class="fz-mes" aria-label="Mes de la cuenta">
-                    <input type="hidden" name="asesor" value="{{ $asesor->id }}">
-                    <a href="{{ $rutaMes($mesPago->anterior()) }}" title="Mes anterior" aria-label="Mes anterior">‹</a>
-                    <select name="pago_mes" onchange="this.form.submit()" aria-label="Elegir mes">
-                        @foreach ($pago['meses'] as $clave => $texto)
-                            <option value="{{ $clave }}" @selected($clave === $mesPago->clave)>{{ $texto }}</option>
-                        @endforeach
-                        @unless (array_key_exists($mesPago->clave, $pago['meses']))
-                            <option value="{{ $mesPago->clave }}" selected>{{ $mesPago->etiqueta() }}</option>
-                        @endunless
-                    </select>
-                    <a href="{{ $rutaMes($mesPago->siguiente()) }}" title="Mes siguiente" aria-label="Mes siguiente">›</a>
-                </form>
-            </div>
-
-            @if ($mesPago->antesDelControl())
-                <p class="fz-aviso" style="margin-bottom:8px"><span class="fz-aviso-icono" aria-hidden="true">ℹ</span><span>El control de pagos empieza en {{ mb_strtolower(MesFinanzas::de($pago['inicio_control'])->etiqueta()) }}.</span></p>
-            @endif
-
-            <dl class="fz-lista">
-                @if ($c['fijo']['basico'] > 0)<div><dt>Básico</dt><dd>{{ F::dinero($c['fijo']['basico']) }}</dd></div>@endif
-                @if ($c['fijo']['auxilio'] > 0)<div><dt>Auxilio de transporte</dt><dd>{{ F::dinero($c['fijo']['auxilio']) }}</dd></div>@endif
-                @if ($c['fijo']['otros'] > 0)<div><dt>Otros pagos fijos</dt><dd>{{ F::dinero($c['fijo']['otros']) }}</dd></div>@endif
-                <div><dt>Comisión del mes <span class="fz-estado estimado">estimada</span><span class="fz-sub-tabla">{{ F::numero($c['ventas']['unidades']) }} camisetas vendidas</span></dt><dd>{{ F::dinero($c['comision']) }}</dd></div>
-                @if ($c['bonos'] != 0)<div><dt>Bonos<span class="fz-sub-tabla">Plata extra: suma a lo que se le debe</span></dt><dd>{{ F::dinero($c['bonos']) }}</dd></div>@endif
-                <div class="total"><dt>Se le debe</dt><dd data-cuenta="devengado">{{ F::dinero($c['devengado']) }}</dd></div>
-                <div><dt>Pagado<span class="fz-sub-tabla">{{ $abonosVigentes }} pago(s){{ $c['pagado']['liquidaciones'] != 0 ? ' + '.F::dinero($c['pagado']['liquidaciones']).' por liquidaciones' : '' }}</span></dt><dd data-cuenta="pagado">− {{ F::dinero($c['pagado']['total']) }}</dd></div>
-            </dl>
-
-            <div class="fz-saldo {{ $c['saldo'] == 0 ? 'cero' : ($c['saldo'] < 0 ? 'negativo' : '') }}" data-cuenta="saldo" data-valor="{{ $c['saldo'] }}">
-                <p>{{ $c['saldo'] < 0 ? 'Se le pagó de más' : 'Saldo por pagar' }}</p>
-                <b>{{ F::dinero(abs($c['saldo'])) }}</b>
-            </div>
-
-            @foreach ($c['fijo']['tramos'] as $t)
-                @if ($t['dias'] !== $mesPago->dias())
-                    <p class="fz-ayuda" style="margin-top:6px">{{ $t['esquema']->etiquetaTipo() }}: del {{ \Carbon\CarbonImmutable::parse($t['desde'])->format('d/m') }} al {{ $diaAnterior($t['hasta']) }} → {{ $t['dias'] }} de {{ $mesPago->dias() }} días.</p>
-                @endif
-            @endforeach
-
-            <div class="fz-datos">
-                <div class="fz-dato">Le cuesta a la empresa<b>{{ F::dinero($c['costo_empresa']) }}</b>{{ $c['fijo']['carga'] > 0 ? 'Incluye '.F::dinero($c['fijo']['carga']).' de carga' : '' }}</div>
-                <div class="fz-dato">Deja a la empresa<b class="{{ $c['deja'] < 0 ? 'tg-rojo' : 'tg-verde' }}">{{ F::dinero($c['deja']) }}</b>De {{ F::dinero($c['ganancia_bruta']) }} de ganancia de sus ventas</div>
-            </div>
         </div>
     </div>
 
@@ -188,23 +219,26 @@
         </div>
 
         @if ($c['abonos']->isEmpty())
-            <p class="tg-vacio">No hay pagos registrados para este mes.</p>
+            <div class="fz-vacio-ilu">
+                <span class="fz-vacio-icono">@include('ventasasesor::admin.finanzas.partials.icono', ['n' => 'dinero'])</span>
+                <p class="tg-vacio">No hay pagos registrados para este mes. Cuando le pagues un sueldo, un anticipo o un bono, regístralo aquí con su comprobante.</p>
+            </div>
         @else
             <div class="tg-tabla-caja">
-                <table class="tg-tabla">
+                <table class="tg-tabla fz-tabla-r">
                     <thead><tr><th>Fecha</th><th>Concepto</th><th class="n">Valor</th><th>Cómo</th><th>Estado</th><th class="n"></th></tr></thead>
                     <tbody>
                         @foreach ($c['abonos'] as $a)
                             <tr data-abono="{{ $a->id }}" @class(['fz-fila-anulada' => ! $a->vigente()])>
-                                <td>{{ \Carbon\CarbonImmutable::parse($a->fecha_pago)->format('d/m/Y') }}</td>
-                                <td>{{ $a->etiquetaConcepto() }}@if ($a->nota)<span class="fz-sub-tabla">{{ $a->nota }}</span>@endif</td>
-                                <td class="n tg-fuerte">{{ F::dinero($a->valor) }}</td>
-                                <td>{{ $a->etiquetaMedio() }}@if ($a->referencia)<span class="fz-sub-tabla">{{ $a->referencia }}</span>@endif</td>
-                                <td>
+                                <td class="fz-sin-rotulo tg-fuerte">{{ \Carbon\CarbonImmutable::parse($a->fecha_pago)->format('d/m/Y') }}</td>
+                                <td data-label="Concepto">{{ $a->etiquetaConcepto() }}@if ($a->nota)<span class="fz-sub-tabla">{{ $a->nota }}</span>@endif</td>
+                                <td class="n tg-fuerte" data-label="Valor">{{ F::dinero($a->valor) }}</td>
+                                <td data-label="Cómo">{{ $a->etiquetaMedio() }}@if ($a->referencia)<span class="fz-sub-tabla">{{ $a->referencia }}</span>@endif</td>
+                                <td data-label="Estado">
                                     <span class="fz-estado {{ $a->estado }}">{{ $a->vigente() ? 'Vigente' : 'Anulado' }}</span>
                                     @unless ($a->vigente())<span class="fz-sub-tabla">{{ $a->motivo_anulacion }}</span>@endunless
                                 </td>
-                                <td class="n">
+                                <td class="n fz-celda-acc fz-sin-rotulo">
                                     <div class="fz-acciones">
                                         @if ($a->soporte_ruta)<a class="fz-btn" href="{{ route('admin.ventas_asesor.asesores.pago.abonos.soporte', ['asesor' => $asesor->id, 'abono' => $a->id]) }}" target="_blank" rel="noopener">Comprobante</a>@endif
                                         @if ($a->vigente())

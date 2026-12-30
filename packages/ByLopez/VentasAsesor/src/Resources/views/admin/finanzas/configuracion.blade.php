@@ -12,6 +12,7 @@
     $etiquetaMes = fn (?string $clave) => $clave ? MesFinanzas::de($clave)->etiqueta() : '—';
     $pct = fn ($v) => rtrim(rtrim(number_format((float) $v, 4, ',', '.'), '0'), ',').' %';
     $tipoClase = fn (string $t) => $t === CatalogoFinanzas::PERDIDA ? 'perdida' : (in_array($t, CatalogoFinanzas::SOLO_CAJA, true) ? 'caja' : '');
+    $iniciales = fn (string $n) => mb_strtoupper(collect(preg_split('/\s+/u', trim($n), -1, PREG_SPLIT_NO_EMPTY))->take(2)->map(fn ($p) => mb_substr($p, 0, 1))->implode(''));
 @endphp
 
 @push('styles')
@@ -28,24 +29,28 @@
         @include('ventasasesor::admin.finanzas.encabezado', ['titulo' => 'Configuración de finanzas', 'subtitulo' => 'Pago de asesoras, gastos fijos y categorías'])
 
         {{-- Paso a paso --}}
-        <section class="tg-mt fz-pasos" data-seccion="pasos">
-            <a class="tg-card tg-kpi" style="--tg-acento:#7c3aed" href="#asesoras">
-                <span class="tg-kpi-label">Paso 1</span>
-                <p class="tg-fuerte" style="margin-top:6px;font-size:15px">¿Cómo se le paga a cada asesora?</p>
-                <p class="tg-kpi-nota">Básico, comisión o ambos. Se configura en la ficha de cada asesora y rige desde la fecha que elijas.</p>
-                <p class="tg-kpi-nota {{ $sinEsquema > 0 ? 'tg-rojo' : 'tg-verde' }} tg-fuerte">{{ $sinEsquema > 0 ? $sinEsquema.' asesora(s) sin configurar' : 'Todas configuradas' }}</p>
+        <section class="fz-pasos" data-seccion="pasos">
+            <a class="fz-paso e-config" href="#asesoras">
+                <div class="fz-paso-cab"><span class="fz-paso-num">1</span><span class="fz-paso-etiqueta">Una sola vez</span></div>
+                <h3 class="fz-paso-titulo">¿Cómo se le paga a cada asesora?</h3>
+                <p class="fz-paso-texto">Básico, comisión o ambos. Se configura en la ficha de cada asesora y rige desde la fecha que elijas.</p>
+                @if ($sinEsquema > 0)
+                    <span class="fz-paso-estado falta">@include('ventasasesor::admin.finanzas.partials.icono', ['n' => 'alerta']){{ $sinEsquema }} asesora(s) sin configurar</span>
+                @else
+                    <span class="fz-paso-estado ok">@include('ventasasesor::admin.finanzas.partials.icono', ['n' => 'check'])Todas configuradas</span>
+                @endif
             </a>
-            <a class="tg-card tg-kpi" style="--tg-acento:#f59e0b" href="#fijos">
-                <span class="tg-kpi-label">Paso 2</span>
-                <p class="tg-fuerte" style="margin-top:6px;font-size:15px">Gastos fijos</p>
-                <p class="tg-kpi-nota">Arriendo, servicios, internet, contador… una sola vez; cada mes aparecen para registrarlos.</p>
-                <p class="tg-kpi-nota tg-fuerte">{{ $fijosActivos->count() }} activos · ≈ {{ F::dinero($mensualFijos) }} al mes</p>
+            <a class="fz-paso e-sale" href="#fijos">
+                <div class="fz-paso-cab"><span class="fz-paso-num">2</span><span class="fz-paso-etiqueta">Una sola vez</span></div>
+                <h3 class="fz-paso-titulo">Gastos fijos</h3>
+                <p class="fz-paso-texto">Arriendo, servicios, internet, contador… una sola vez; cada mes aparecen para registrarlos.</p>
+                <span class="fz-paso-estado {{ $fijosActivos->count() > 0 ? 'ok' : 'falta' }}">@include('ventasasesor::admin.finanzas.partials.icono', ['n' => $fijosActivos->count() > 0 ? 'check' : 'alerta']){{ $fijosActivos->count() }} activos · ≈ {{ F::dinero($mensualFijos) }} al mes</span>
             </a>
-            <a class="tg-card tg-kpi" style="--tg-acento:#16a34a" href="{{ route('admin.ventas_asesor.finanzas.gastos', ['mes' => max($inicio->clave, MesFinanzas::actual()->clave)]) }}">
-                <span class="tg-kpi-label">Paso 3 · cada mes</span>
-                <p class="tg-fuerte" style="margin-top:6px;font-size:15px">Registra y paga</p>
-                <p class="tg-kpi-nota">Gastos, pérdidas y pagos a asesoras. «Finanzas del mes» responde: ¿cuánto entra, sale, sobra y pierdo?</p>
-                <p class="tg-kpi-nota tg-fuerte">El control empieza en {{ mb_strtolower($inicio->etiqueta()) }}</p>
+            <a class="fz-paso e-sobra" href="{{ route('admin.ventas_asesor.finanzas.gastos', ['mes' => max($inicio->clave, MesFinanzas::actual()->clave)]) }}">
+                <div class="fz-paso-cab"><span class="fz-paso-num">3</span><span class="fz-paso-etiqueta">Cada mes</span></div>
+                <h3 class="fz-paso-titulo">Registra y paga</h3>
+                <p class="fz-paso-texto">Gastos, pérdidas y pagos a asesoras. «Finanzas del mes» responde: ¿cuánto entra, sale, sobra y pierdo?</p>
+                <span class="fz-paso-estado info">@include('ventasasesor::admin.finanzas.partials.icono', ['n' => 'calendario'])El control empieza en {{ mb_strtolower($inicio->etiqueta()) }}</span>
             </a>
         </section>
 
@@ -59,35 +64,43 @@
             </div>
 
             @if ($asesoras === [])
-                <p class="tg-vacio">No hay asesoras activas.</p>
+                <div class="fz-vacio-ilu">
+                    <span class="fz-vacio-icono">@include('ventasasesor::admin.finanzas.partials.icono', ['n' => 'personas'])</span>
+                    <p class="tg-vacio">No hay asesoras activas.</p>
+                </div>
             @else
                 <div class="tg-tabla-caja">
-                    <table class="tg-tabla">
+                    <table class="tg-tabla fz-tabla-r">
                         <thead><tr><th>Asesora</th><th>Cómo se le paga hoy</th><th class="n">Básico mensual</th><th class="n">Otros fijos</th><th class="n">Comisión</th><th>Próximo cambio</th><th class="n"></th></tr></thead>
                         <tbody>
                             @foreach ($asesoras as $a)
                                 @php($e = $a['vigente'])
                                 @php($prox = $a['programada'])
                                 <tr data-asesora="{{ $a['ficha']->id }}">
-                                    <td class="tg-fuerte">{{ $a['ficha']->nombre }}@unless ($a['ficha']->activo) <span class="tg-pill">Inactiva</span>@endunless</td>
-                                    <td>
+                                    <td class="fz-sin-rotulo">
+                                        <div class="fz-celda-nombre">
+                                            <span class="fz-avatar fz-avatar-s" style="--av: {{ $e ? '#e0e7ff' : '#fef3c7' }}; --avt: {{ $e ? '#3730a3' : '#92400e' }}">{{ $iniciales((string) $a['ficha']->nombre) }}</span>
+                                            <div><span class="tg-fuerte">{{ $a['ficha']->nombre }}</span>@unless ($a['ficha']->activo) <span class="tg-pill">Inactiva</span>@endunless</div>
+                                        </div>
+                                    </td>
+                                    <td data-label="Cómo se le paga hoy">
                                         @if ($e)
                                             {{ $e->etiquetaTipo() }}<span class="fz-sub-tabla">desde el {{ $e->vigente_desde->format('d/m/Y') }}</span>
                                         @else
                                             <span class="fz-estado {{ $prox ? 'estimado' : 'parcial' }}">{{ $prox ? 'Aún no rige' : 'Sin configurar' }}</span>
                                         @endif
                                     </td>
-                                    <td class="n">{{ $e && $e->tieneBasico() ? F::dinero($e->basico_mensual) : '—' }}</td>
-                                    <td class="n">{{ $e && ($e->auxilio_transporte > 0 || $e->totalOtros() > 0) ? F::dinero((float) $e->auxilio_transporte + $e->totalOtros()) : '—' }}</td>
-                                    <td class="n">
+                                    <td class="n" data-label="Básico mensual">{{ $e && $e->tieneBasico() ? F::dinero($e->basico_mensual) : '—' }}</td>
+                                    <td class="n" data-label="Otros fijos">{{ $e && ($e->auxilio_transporte > 0 || $e->totalOtros() > 0) ? F::dinero((float) $e->auxilio_transporte + $e->totalOtros()) : '—' }}</td>
+                                    <td class="n" data-label="Comisión">
                                         @if ($a['comision'] && (float) $a['comision']->porcentaje > 0)
                                             {{ $pct($a['comision']->porcentaje) }}@if ((int) $a['comision']->umbral_mensual_unidades > 0)<span class="fz-sub-tabla">desde la camiseta {{ (int) $a['comision']->umbral_mensual_unidades + 1 }}</span>@endif
                                         @else
                                             <span class="tg-gris">—</span>
                                         @endif
                                     </td>
-                                    <td>@if ($prox){{ $prox->etiquetaTipo() }}<span class="fz-sub-tabla">desde el {{ $prox->vigente_desde->format('d/m/Y') }}</span>@else<span class="tg-gris">—</span>@endif</td>
-                                    <td class="n"><a class="fz-btn {{ $e || $prox ? '' : 'primario' }}" href="{{ route('admin.ventas_asesor.asesores.index', ['asesor' => $a['ficha']->id]) }}#pago">{{ $e || $prox ? 'Ver / cambiar' : 'Configurar pago' }}</a></td>
+                                    <td data-label="Próximo cambio">@if ($prox){{ $prox->etiquetaTipo() }}<span class="fz-sub-tabla">desde el {{ $prox->vigente_desde->format('d/m/Y') }}</span>@else<span class="tg-gris">—</span>@endif</td>
+                                    <td class="n fz-celda-acc fz-sin-rotulo"><a class="fz-btn {{ $e || $prox ? '' : 'primario' }}" href="{{ route('admin.ventas_asesor.asesores.index', ['asesor' => $a['ficha']->id]) }}#pago">{{ $e || $prox ? 'Ver / cambiar' : 'Configurar pago' }}</a></td>
                                 </tr>
                             @endforeach
                         </tbody>
@@ -108,24 +121,25 @@
             </div>
 
             @if ($fijos->isEmpty())
-                <div class="fz-vacio-accion">
+                <div class="fz-vacio-ilu">
+                    <span class="fz-vacio-icono">@include('ventasasesor::admin.finanzas.partials.icono', ['n' => 'calendario'])</span>
                     <p>Aún no hay gastos fijos. Lo usual en una empresa: arriendo, administración, energía, agua, internet y celular, software, contador, seguros y la nómina que no es de asesoras.</p>
                 </div>
             @else
                 <div class="tg-tabla-caja">
-                    <table class="tg-tabla">
+                    <table class="tg-tabla fz-tabla-r">
                         <thead><tr><th>Gasto</th><th>Categoría</th><th class="n">Valor estimado</th><th class="n">Día</th><th>Frecuencia</th><th>Vigencia</th><th>Estado</th><th class="n"></th></tr></thead>
                         <tbody>
                             @foreach ($fijos as $f)
                                 <tr data-fijo="{{ $f->id }}" @class(['fz-inactivo' => ! $f->activo])>
-                                    <td class="tg-fuerte">{{ $f->nombre }}@if ($f->proveedor)<span class="fz-sub-tabla">{{ $f->proveedor }}</span>@endif</td>
-                                    <td>{{ $f->categoria->nombre }}<span class="fz-sub-tabla">{{ $f->categoria->etiquetaTipo() }}</span></td>
-                                    <td class="n">{{ F::dinero($f->valor_estimado) }}</td>
-                                    <td class="n">{{ $f->dia_pago }}</td>
-                                    <td>{{ $f->etiquetaFrecuencia() }}</td>
-                                    <td>{{ $etiquetaMes($f->desde) }} → {{ $f->hasta ? $etiquetaMes($f->hasta) : 'sin fin' }}</td>
-                                    <td><span class="fz-estado {{ $f->activo ? 'vigente' : 'anulado' }}">{{ $f->activo ? 'Activo' : 'Inactivo' }}</span></td>
-                                    <td class="n">@include('ventasasesor::admin.finanzas.partials.modal-fijo', ['fijo' => $f])</td>
+                                    <td class="tg-fuerte fz-sin-rotulo">{{ $f->nombre }}@if ($f->proveedor)<span class="fz-sub-tabla">{{ $f->proveedor }}</span>@endif</td>
+                                    <td data-label="Categoría">{{ $f->categoria->nombre }}<span class="fz-sub-tabla">{{ $f->categoria->etiquetaTipo() }}</span></td>
+                                    <td class="n" data-label="Valor estimado">{{ F::dinero($f->valor_estimado) }}</td>
+                                    <td class="n" data-label="Día de pago">{{ $f->dia_pago }}</td>
+                                    <td data-label="Frecuencia">{{ $f->etiquetaFrecuencia() }}</td>
+                                    <td data-label="Vigencia">{{ $etiquetaMes($f->desde) }} → {{ $f->hasta ? $etiquetaMes($f->hasta) : 'sin fin' }}</td>
+                                    <td data-label="Estado"><span class="fz-estado {{ $f->activo ? 'vigente' : 'anulado' }}">{{ $f->activo ? 'Activo' : 'Inactivo' }}</span></td>
+                                    <td class="n fz-celda-acc fz-sin-rotulo">@include('ventasasesor::admin.finanzas.partials.modal-fijo', ['fijo' => $f])</td>
                                 </tr>
                             @endforeach
                         </tbody>
@@ -136,13 +150,19 @@
 
         {{-- Categorias --}}
         <section class="tg-card tg-mt" id="categorias" data-seccion="categorias">
-            <div class="tg-sec-cab">
-                <div>
-                    <h2 class="tg-sec-titulo">Categorías de gastos</h2>
-                    <span class="tg-sec-sub">El tipo decide cómo cuenta cada peso; el nombre y el presupuesto son tuyos</span>
-                </div>
+            <input type="checkbox" id="acc-config-categorias" class="fz-acc-chk" aria-label="Mostrar u ocultar las categorías de gastos">
+            <div class="tg-sec-cab fz-acc-top">
+                <label for="acc-config-categorias" class="fz-acc-cab">
+                    <span>
+                        <span class="tg-sec-titulo">Categorías de gastos</span>
+                        <span class="tg-sec-sub">El tipo decide cómo cuenta cada peso; el nombre y el presupuesto son tuyos</span>
+                        <span class="fz-acc-resumen">Toca para ver las {{ $categorias->count() }} categorías</span>
+                    </span>
+                    <span class="fz-acc-chev">@include('ventasasesor::admin.finanzas.partials.icono', ['n' => 'abajo'])</span>
+                </label>
                 @include('ventasasesor::admin.finanzas.partials.modal-categoria', ['categoria' => null])
             </div>
+            <div class="fz-acc-cuerpo">
 
             @foreach (CatalogoFinanzas::TIPOS as $tipo => $etiqueta)
                 @continue(! $porTipo->has($tipo))
@@ -150,14 +170,14 @@
                     <p class="fz-subtitulo" style="margin:14px 0 2px"><span class="fz-tipo {{ $tipoClase($tipo) }}">{{ $etiqueta }}</span></p>
                     <p class="fz-ayuda" style="margin-bottom:6px">{{ CatalogoFinanzas::AYUDA_TIPOS[$tipo] }}</p>
                     <div class="tg-tabla-caja">
-                        <table class="tg-tabla">
+                        <table class="tg-tabla fz-tabla-r">
                             <tbody>
                                 @foreach ($porTipo[$tipo] as $c)
                                     <tr data-categoria="{{ $c->id }}" @class(['fz-inactivo' => ! $c->activo])>
-                                        <td class="tg-fuerte" style="width:34%">{{ $c->nombre }}@if ($c->descripcion)<span class="fz-sub-tabla">{{ $c->descripcion }}</span>@endif</td>
-                                        <td class="n" style="width:22%">{{ $c->presupuesto_mensual !== null ? 'Presupuesto '.F::dinero($c->presupuesto_mensual) : '' }}</td>
-                                        <td style="width:16%"><span class="fz-estado {{ $c->activo ? 'vigente' : 'anulado' }}">{{ $c->activo ? 'Activa' : 'Inactiva' }}</span></td>
-                                        <td class="n">@include('ventasasesor::admin.finanzas.partials.modal-categoria', ['categoria' => $c])</td>
+                                        <td class="tg-fuerte fz-sin-rotulo" style="width:34%">{{ $c->nombre }}@if ($c->descripcion)<span class="fz-sub-tabla">{{ $c->descripcion }}</span>@endif</td>
+                                        <td class="n fz-sin-rotulo" style="width:22%">{{ $c->presupuesto_mensual !== null ? 'Presupuesto '.F::dinero($c->presupuesto_mensual) : '' }}</td>
+                                        <td class="fz-sin-rotulo" style="width:16%"><span class="fz-estado {{ $c->activo ? 'vigente' : 'anulado' }}">{{ $c->activo ? 'Activa' : 'Inactiva' }}</span></td>
+                                        <td class="n fz-celda-acc fz-sin-rotulo">@include('ventasasesor::admin.finanzas.partials.modal-categoria', ['categoria' => $c])</td>
                                     </tr>
                                 @endforeach
                             </tbody>
@@ -165,6 +185,7 @@
                     </div>
                 </div>
             @endforeach
+            </div>
         </section>
 
         <p class="tg-nota">
