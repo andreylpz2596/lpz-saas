@@ -520,6 +520,7 @@ return [
             'admin.ventas_asesor.finanzas.gastos_fijos.store',
             'admin.ventas_asesor.finanzas.gastos_fijos.no_aplica',
             'admin.ventas_asesor.finanzas.categorias.store',
+            'admin.ventas_asesor.finanzas.comprobante.leer',
             'admin.ventas_asesor.asesores.pago.esquema',
             'admin.ventas_asesor.asesores.pago.abonos.store',
             'admin.ventas_asesor.asesores.pago.abonos.anular',

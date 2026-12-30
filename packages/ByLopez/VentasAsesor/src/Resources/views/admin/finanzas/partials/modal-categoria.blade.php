@@ -17,7 +17,7 @@
     </x-slot>
 
     <x-slot:header>
-        <p class="text-lg font-bold text-gray-800 dark:text-white">{{ $categoria ? 'Editar «'.$categoria->nombre.'»' : 'Nueva categoría' }}</p>
+        <p class="fz-titulo-modal text-lg font-bold text-gray-800 dark:text-white">{{ $categoria ? 'Editar «'.$categoria->nombre.'»' : 'Nueva categoría' }}</p>
     </x-slot>
 
     <x-slot:content>

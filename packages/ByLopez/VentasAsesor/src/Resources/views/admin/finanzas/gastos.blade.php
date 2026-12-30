@@ -122,7 +122,7 @@
                                                     'titulo' => ($f['estado'] === FinGasto::NO_APLICA ? 'Deshacer «no aplica» de «' : 'Anular «').$g->descripcion.'»',
                                                     'texto' => $f['estado'] === FinGasto::NO_APLICA
                                                         ? 'El gasto fijo vuelve a quedar «sin registrar» en este mes.'
-                                                        : 'El registro no se borra: queda anulado en el historial y el gasto fijo vuelve a «sin registrar» para registrarlo con el valor correcto.',
+                                                        : 'El registro no se borra: queda anulado en el historial y el gasto fijo vuelve a «sin registrar» para registrarlo con el valor correcto.'.($g->soporte_ruta ? ' Su comprobante queda libre para usarlo de nuevo.' : ''),
                                                     'confirmar' => $f['estado'] === FinGasto::NO_APLICA ? 'Deshacer' : 'Anular gasto',
                                                 ])
                                             @endif
@@ -148,7 +148,8 @@
                         @include('ventasasesor::admin.finanzas.partials.modal-gasto', ['id' => 'gasto-nuevo', 'boton' => '+ Registrar gasto', 'botonClase' => 'primario grande'])
                         @if ($perdidaInicial)
                             @include('ventasasesor::admin.finanzas.partials.modal-gasto', ['id' => 'perdida-nueva', 'boton' => '+ Registrar pérdida', 'botonClase' => 'peligro grande',
-                                'categoriaInicial' => $perdidaInicial, 'titulo' => 'Registrar pérdida', 'pagadoPorDefecto' => false])
+                                'categoriaInicial' => $perdidaInicial, 'titulo' => 'Registrar pérdida', 'pagadoPorDefecto' => false,
+                                'etiquetaSoporte' => 'Foto o soporte de la pérdida (opcional)'])
                         @endif
                     </div>
                 @endif
@@ -186,7 +187,7 @@
                                                 'accion' => route('admin.ventas_asesor.finanzas.gastos.anular', ['gasto' => $g->id]),
                                                 'boton' => 'Anular',
                                                 'titulo' => 'Anular «'.$g->descripcion.'»',
-                                                'texto' => 'El registro no se borra: queda anulado en el historial y deja de contar en las cifras del mes.',
+                                                'texto' => 'El registro no se borra: queda anulado en el historial y deja de contar en las cifras del mes.'.($g->soporte_ruta ? ' Su comprobante queda libre para usarlo de nuevo.' : ''),
                                                 'confirmar' => 'Anular gasto',
                                             ])
                                         </div>

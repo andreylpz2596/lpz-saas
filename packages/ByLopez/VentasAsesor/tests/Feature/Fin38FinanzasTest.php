@@ -1,5 +1,7 @@
 <?php
 
+use ByLopez\CorteConfeccion\Comprobantes\BorradorOperacion;
+use ByLopez\CorteConfeccion\Comprobantes\ComprobanteLector;
 use ByLopez\VentasAsesor\Enums\CanalVenta;
 use ByLopez\VentasAsesor\Enums\EstadoAtribucion;
 use ByLopez\VentasAsesor\Enums\MecanismoCreacion;
@@ -9,18 +11,23 @@ use ByLopez\VentasAsesor\Exceptions\FinanzasInvalidaException;
 use ByLopez\VentasAsesor\Models\Asesor;
 use ByLopez\VentasAsesor\Models\AsesorAbono;
 use ByLopez\VentasAsesor\Models\AsesorEsquemaPago;
+use ByLopez\VentasAsesor\Models\FinGasto;
 use ByLopez\VentasAsesor\Services\Comisiones\AcuerdosComisionService;
+use ByLopez\VentasAsesor\Services\Comprobantes\ComprobanteFinancieroService;
 use ByLopez\VentasAsesor\Services\Finanzas\AbonosAsesorService;
 use ByLopez\VentasAsesor\Services\Finanzas\CuentaAsesorService;
 use ByLopez\VentasAsesor\Services\Finanzas\EsquemaPagoService;
 use ByLopez\VentasAsesor\Services\Finanzas\FinanzasMesService;
 use ByLopez\VentasAsesor\Services\Finanzas\GastosService;
+use ByLopez\VentasAsesor\Services\Finanzas\SoporteFinanzasService;
 use ByLopez\VentasAsesor\Services\Tableros\TableroGerencialService;
 use ByLopez\VentasAsesor\Support\Finanzas\MesFinanzas;
 use ByLopez\VentasAsesor\Support\Tableros\PeriodoTablero;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 use Webkul\Sales\Models\Order;
 use Webkul\User\Models\Admin;
@@ -87,6 +94,36 @@ function fin38_linea(Order $pedido, string $sku, int $cantidad, float $precio, f
         'order_id' => $pedido->id, 'order_item_id' => $padre, 'costo_unitario' => $costo, 'fuente' => 'prueba', 'autoridad_comision' => 1,
         'created_at' => now(), 'updated_at' => now(),
     ]);
+}
+
+/** Lector de comprobantes falso: devuelve el borrador dado (o nada) sin OCR. */
+function fin38_lector(?BorradorOperacion $borrador, bool $disponible = true): void
+{
+    app()->bind(ComprobanteLector::class, fn () => new class($borrador, $disponible) implements ComprobanteLector
+    {
+        public function __construct(private ?BorradorOperacion $b, private bool $ok) {}
+
+        public function nombre(): string
+        {
+            return 'falso';
+        }
+
+        public function disponible(): bool
+        {
+            return $this->ok;
+        }
+
+        public function leer(string $contenido, string $mime, string $nombre): array
+        {
+            return $this->b ? [$this->b] : [];
+        }
+    });
+}
+
+/** Foto de comprobante cuyo contenido (y por tanto su huella) es el texto dado. */
+function fin38_archivo(string $contenido, string $nombre = 'comprobante.png'): UploadedFile
+{
+    return UploadedFile::fake()->createWithContent($nombre, $contenido);
 }
 
 function fin38_atribuir(Order $pedido, Asesor $asesora): void
@@ -360,4 +397,112 @@ test('F38 pantallas: el administrador autorizado ve, registra y configura; otro 
     $this->actingAs($otroAll, 'admin')->post(route('admin.ventas_asesor.asesores.pago.esquema', ['asesor' => $asesora->id]), ['tipo' => 'sin_pago'])->assertForbidden();
     $this->actingAs($otroAll, 'admin')->get($ficha)->assertOk()->assertDontSee('Pago a la asesora');
     expect(AsesorAbono::query()->where('asesor_admin_id', $asesora->admin_id)->count())->toBe(1);
+});
+
+test('F38 comprobantes: un archivo respalda un solo pago (gastos, pagos a asesoras y otros módulos); anular lo libera', function () {
+    fin38_ahora('2031-03-10 10:00:00');
+    Storage::fake('private');
+    $admin = fin38_admin();
+    $asesora = (int) fin38_asesora('Asesora Fin Seis')->admin_id;
+    $gastos = app(GastosService::class);
+    $abonos = app(AbonosAsesorService::class);
+    $soportes = app(SoporteFinanzasService::class);
+    $gasto = fn (string $clave, array $extra = []) => $extra + ['clave' => $clave, 'categoria_id' => fin38_categoria('publicidad'), 'periodo' => '2031-03',
+        'descripcion' => 'Pauta Instagram', 'valor' => '80000', 'pagado' => '1', 'fecha_pago' => '2031-03-08', 'medio' => 'nequi'];
+    $pago = fn (string $clave) => ['clave' => $clave, 'fecha_pago' => '2031-03-08', 'periodo' => '2031-03', 'concepto' => 'anticipo', 'valor' => '80000', 'medio' => 'nequi'];
+    $usado = fn (int $gastoId) => function (FinanzasInvalidaException $e) use ($gastoId) {
+        expect($e->codigo)->toBe(FinanzasInvalidaException::COMPROBANTE_USADO)
+            ->and($e->getMessage())->toContain('ya fue registrado')->toContain('Gasto #'.$gastoId);
+    };
+
+    // El gasto guarda el archivo y deja su huella en el registro global. Doble clic (misma clave y archivo): el mismo gasto.
+    $g1 = $gastos->registrar($admin, $gasto('fin38-cmp-1'), fin38_archivo('fin38-comprobante-A'));
+    expect($soportes->huellaActiva(ComprobanteFinancieroService::FIN_GASTO, $g1->id))->toBe(hash('sha256', 'fin38-comprobante-A'))
+        ->and(Storage::disk('private')->exists($g1->soporte_ruta))->toBeTrue()
+        ->and($gastos->registrar($admin, $gasto('fin38-cmp-1'), fin38_archivo('fin38-comprobante-A'))->id)->toBe($g1->id)
+        ->and(Storage::disk('private')->allFiles())->toHaveCount(1);
+
+    // El mismo archivo no respalda otro gasto ni un pago a una asesora: nada se crea y el archivo no queda en el disco.
+    expect(fn () => $gastos->registrar($admin, $gasto('fin38-cmp-2', ['descripcion' => 'Otra pauta']), fin38_archivo('fin38-comprobante-A')))->toThrow($usado($g1->id));
+    expect(fn () => $abonos->registrar($admin, $asesora, $pago('fin38-cmp-3'), fin38_archivo('fin38-comprobante-A')))->toThrow($usado($g1->id));
+    expect(FinGasto::query()->where('idempotency_key', 'fin38-cmp-2')->exists())->toBeFalse()
+        ->and(AsesorAbono::query()->where('asesor_admin_id', $asesora)->exists())->toBeFalse()
+        ->and(Storage::disk('private')->allFiles())->toHaveCount(1);
+
+    // Anular el gasto libera su comprobante (liberación administrativa con motivo): ya se registra en el pago correcto.
+    $gastos->anular($admin, $g1->id, 'Era el pago de la asesora, no un gasto');
+    $liberada = DB::table('bylopez_va_comprobantes_huellas')->where('ambito', ComprobanteFinancieroService::FIN_GASTO)->where('registro_id', $g1->id)->first();
+    expect($soportes->huellaActiva(ComprobanteFinancieroService::FIN_GASTO, $g1->id))->toBeNull()
+        ->and((int) $liberada->liberada_por_admin_id)->toBe((int) $admin->id)
+        ->and($liberada->motivo_liberacion)->toBe('Anulado en Finanzas: Era el pago de la asesora, no un gasto');
+    $p1 = $abonos->registrar($admin, $asesora, $pago('fin38-cmp-4'), fin38_archivo('fin38-comprobante-A'));
+    expect($soportes->huellaActiva(ComprobanteFinancieroService::FIN_PAGO_ASESORA, $p1->id))->toBe(hash('sha256', 'fin38-comprobante-A'));
+    $abonos->anular($admin, $asesora, $p1->id, 'Se registró en la asesora equivocada');
+    expect($soportes->huellaActiva(ComprobanteFinancieroService::FIN_PAGO_ASESORA, $p1->id))->toBeNull();
+
+    // Un comprobante que ya respalda un pago de OTRO módulo (aquí, el pago a un taller) tampoco entra en Finanzas.
+    app(ComprobanteFinancieroService::class)->registrar(hash('sha256', 'fin38-comprobante-B'), ComprobanteFinancieroService::PAGO_TALLER, 990001, 'cc_mov:990001', $admin->id);
+    expect(fn () => $gastos->registrar($admin, $gasto('fin38-cmp-5'), fin38_archivo('fin38-comprobante-B')))
+        ->toThrow(fn (FinanzasInvalidaException $e) => expect($e->codigo)->toBe(FinanzasInvalidaException::COMPROBANTE_USADO));
+
+    // Marcar pagado adjunta el comprobante del pago; si ese archivo ya se usó, el gasto sigue pendiente (nada a medias).
+    $pendiente = $gastos->registrar($admin, $gasto('fin38-cmp-6', ['pagado' => '0']));
+    $marcar = ['fecha_pago' => '2031-03-09', 'medio' => 'nequi'];
+    expect(fn () => $gastos->pagar($admin, $pendiente->id, $marcar, fin38_archivo('fin38-comprobante-B')))->toThrow(FinanzasInvalidaException::class);
+    expect($pendiente->refresh()->estado)->toBe(FinGasto::PENDIENTE)->and($pendiente->soporte_ruta)->toBeNull();
+    $gastos->pagar($admin, $pendiente->id, $marcar, fin38_archivo('fin38-comprobante-C'));
+    expect($pendiente->refresh()->estado)->toBe(FinGasto::PAGADO)
+        ->and($soportes->huellaActiva(ComprobanteFinancieroService::FIN_GASTO, $pendiente->id))->toBe(hash('sha256', 'fin38-comprobante-C'));
+
+    // Un gasto guarda un solo soporte: si ya tenía la factura, el comprobante del pago no se adjunta ni queda en el disco.
+    $conFactura = $gastos->registrar($admin, $gasto('fin38-cmp-7', ['pagado' => '0']), fin38_archivo('fin38-factura-D'));
+    $archivos = count(Storage::disk('private')->allFiles());
+    $gastos->pagar($admin, $conFactura->id, $marcar, fin38_archivo('fin38-comprobante-E'));
+    expect(count(Storage::disk('private')->allFiles()))->toBe($archivos)
+        ->and(DB::table('bylopez_va_comprobantes_huellas')->where('sha256', hash('sha256', 'fin38-comprobante-E'))->exists())->toBeFalse()
+        ->and($soportes->huellaActiva(ComprobanteFinancieroService::FIN_GASTO, $conFactura->id))->toBe(hash('sha256', 'fin38-factura-D'));
+});
+
+test('F38 leer comprobante: solo el administrador; propone los datos, avisa antes si el archivo ya se usó y si la referencia se repite', function () {
+    fin38_ahora('2031-03-10 10:00:00');
+    Storage::fake('private');
+    $admin = fin38_admin();
+    $otroAll = Admin::factory()->create(['role_id' => Role::factory()->create(['permission_type' => 'all', 'permissions' => null])->id]);
+    $url = route('admin.ventas_asesor.finanzas.comprobante.leer');
+    $leer = fn ($quien, array $datos) => $this->actingAs($quien, 'admin')->post($url, $datos, ['Accept' => 'application/json']);
+    fin38_lector(new BorradorOperacion(valor: '150000.00', fecha: '2031-03-09', medio: 'Nequi', referencia: 'M0987654', contraparte: 'Arrendamientos El Sol', advertencias: ['Revisa la fecha']));
+
+    // Otro rol `all` no lee comprobantes de Finanzas; sin archivo o con un ámbito ajeno a Finanzas, error claro.
+    $leer($otroAll, ['comprobante' => fin38_archivo('fin38-lectura-1'), 'ambito' => 'fin_gasto'])->assertForbidden();
+    $leer($admin, ['comprobante' => fin38_archivo('fin38-lectura-1'), 'ambito' => 'ingreso_cliente'])->assertStatus(422)->assertJsonPath('mensaje', fn ($m) => str_contains($m, 'recarga'));
+    $leer($admin, ['ambito' => 'fin_gasto'])->assertStatus(422);
+
+    // Propone valor, fecha, medio de Finanzas, referencia y destinatario. Leer no guarda el archivo ni deja huella.
+    $r = $leer($admin, ['comprobante' => fin38_archivo('fin38-lectura-1'), 'ambito' => 'fin_gasto'])->assertOk()->json();
+    expect($r['estado'])->toBe('leida')
+        ->and($r['lectura'])->toMatchArray(['valor' => '150000', 'fecha' => '2031-03-09', 'medio' => 'nequi', 'referencia' => 'M0987654', 'destinatario' => 'Arrendamientos El Sol', 'advertencias' => ['Revisa la fecha']])
+        ->and($r['comprobante_global']['bloquea'])->toBeFalse()
+        ->and($r['referencia_repetida'])->toBe([])
+        ->and(Storage::disk('private')->allFiles())->toBe([])
+        ->and(DB::table('bylopez_va_comprobantes_huellas')->where('sha256', hash('sha256', 'fin38-lectura-1'))->exists())->toBeFalse();
+
+    // Ya usado en un gasto: lo avisa ANTES de guardar, con enlace al gasto. La misma referencia en otro pago: aviso suave.
+    $g = app(GastosService::class)->registrar($admin, ['clave' => 'fin38-lec-1', 'categoria_id' => fin38_categoria('publicidad'), 'periodo' => '2031-03',
+        'descripcion' => 'Arriendo de marzo', 'valor' => '150000', 'pagado' => '1', 'fecha_pago' => '2031-03-09', 'medio' => 'nequi', 'referencia' => 'M0987654'], fin38_archivo('fin38-lectura-1'));
+    $r = $leer($admin, ['comprobante' => fin38_archivo('fin38-lectura-1'), 'ambito' => 'fin_pago_asesora'])->assertOk()->json();
+    expect($r['comprobante_global']['bloquea'])->toBeTrue()
+        ->and($r['comprobante_global']['mensaje'])->toContain('ya fue registrado')->toContain('Gasto #'.$g->id)
+        ->and($r['comprobante_global']['coincidencias'][0]['url'])->toContain('mes=2031-03')
+        ->and($r['referencia_repetida'])->toHaveCount(1)
+        ->and($r['referencia_repetida'][0]['texto'])->toContain('Arriendo de marzo')->toContain('$ 150.000');
+
+    // Manda la huella que calcula el navegador (de las fotos pesadas se sube una copia liviana): avisa igual.
+    $leer($admin, ['comprobante' => fin38_archivo('copia-liviana-de-la-foto'), 'ambito' => 'fin_gasto', 'huella' => hash('sha256', 'fin38-lectura-1')])
+        ->assertOk()->assertJsonPath('comprobante_global.bloquea', true);
+
+    // Sin lector en el servidor o sin datos legibles: lo dice y no inventa nada.
+    fin38_lector(null, false);
+    $leer($admin, ['comprobante' => fin38_archivo('fin38-lectura-2'), 'ambito' => 'fin_gasto'])->assertOk()->assertJsonPath('estado', 'no_disponible')->assertJsonPath('lectura', null);
+    fin38_lector(null);
+    $leer($admin, ['comprobante' => fin38_archivo('fin38-lectura-2'), 'ambito' => 'fin_gasto'])->assertOk()->assertJsonPath('estado', 'sin_datos');
 });

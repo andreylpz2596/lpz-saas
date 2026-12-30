@@ -5,6 +5,7 @@ namespace ByLopez\VentasAsesor\Services\Finanzas;
 use ByLopez\VentasAsesor\Exceptions\FinanzasInvalidaException as Invalida;
 use ByLopez\VentasAsesor\Models\Asesor;
 use ByLopez\VentasAsesor\Models\AsesorAbono;
+use ByLopez\VentasAsesor\Services\Comprobantes\ComprobanteFinancieroService;
 use ByLopez\VentasAsesor\Support\AutorizacionVentasAsesor;
 use ByLopez\VentasAsesor\Support\Finanzas\CatalogoFinanzas;
 use ByLopez\VentasAsesor\Support\Finanzas\EntradaFinanzas;
@@ -61,14 +62,22 @@ class AbonosAsesorService
             'registrado_por_name_snapshot' => $actor ? mb_substr((string) $actor->name, 0, 191) : null,
         ];
 
+        $sha = $this->soportes->huella($soporte);
         $archivo = $this->soportes->guardar($soporte, 'pagos-asesoras');
 
         try {
-            return DB::transaction(fn () => AsesorAbono::query()->create($valores + ($archivo ?? [])));
+            // Registro global: el comprobante no puede respaldar otro movimiento (p. ej. el mismo pago ya registrado en Comisiones).
+            return $this->soportes->conComprobante($sha, fn () => DB::transaction(function () use ($actor, $asesorAdminId, $valores, $archivo, $sha) {
+                $this->soportes->exigirLibre($sha, ComprobanteFinancieroService::FIN_PAGO_ASESORA, $actor, ['asesor_admin_id' => $asesorAdminId]);
+                $abono = AsesorAbono::query()->create($valores + ($archivo ?? []));
+                $this->soportes->registrarHuella($sha, ComprobanteFinancieroService::FIN_PAGO_ASESORA, (int) $abono->id, $actor);
+
+                return $abono;
+            }));
         } catch (Throwable $e) {
             $this->soportes->descartar($archivo);
 
-            // Doble envio simultaneo con la misma clave: devuelve el que gano la carrera.
+            // Doble envio simultaneo con la misma clave (tambien el que espero el cerrojo del mismo archivo): devuelve el que gano.
             if ($previo = AsesorAbono::query()->where('idempotency_key', $clave)->first()) {
                 return $previo;
             }
@@ -82,7 +91,7 @@ class AbonosAsesorService
         $this->exigirAdministrador($actor);
         $texto = EntradaFinanzas::texto($motivo, 'el motivo de la anulación', 500, obligatorio: true, minimo: 5);
 
-        return DB::transaction(function () use ($actor, $asesorAdminId, $abonoId, $texto) {
+        $abono = DB::transaction(function () use ($actor, $asesorAdminId, $abonoId, $texto) {
             $abono = AsesorAbono::query()->whereKey($abonoId)->where('asesor_admin_id', $asesorAdminId)->lockForUpdate()->first();
 
             if ($abono === null) {
@@ -103,6 +112,11 @@ class AbonosAsesorService
 
             return $abono;
         });
+
+        // Ya anulado (fuera de la transaccion): su comprobante queda libre para registrarlo de nuevo con los datos correctos.
+        $this->soportes->liberarAlAnular($actor, ComprobanteFinancieroService::FIN_PAGO_ASESORA, (int) $abono->id, $texto);
+
+        return $abono;
     }
 
     private function exigirAdministrador(?Admin $actor): void

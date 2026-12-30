@@ -6,6 +6,7 @@ use ByLopez\VentasAsesor\Exceptions\FinanzasInvalidaException as Invalida;
 use ByLopez\VentasAsesor\Models\FinCategoria;
 use ByLopez\VentasAsesor\Models\FinGasto;
 use ByLopez\VentasAsesor\Models\FinGastoFijo;
+use ByLopez\VentasAsesor\Services\Comprobantes\ComprobanteFinancieroService;
 use ByLopez\VentasAsesor\Support\AutorizacionVentasAsesor;
 use ByLopez\VentasAsesor\Support\Finanzas\CatalogoFinanzas;
 use ByLopez\VentasAsesor\Support\Finanzas\EntradaFinanzas;
@@ -22,7 +23,8 @@ use Webkul\User\Contracts\Admin;
  * Doc. 38 — GASTOS del negocio, todo configurable por el administrador autorizado:
  *  - Categorias (nombre, tipo, presupuesto mensual). El tipo de una categoria con movimientos no cambia (cambiaria meses pasados).
  *  - Gastos fijos (plantillas) que cada mes aparecen «sin registrar» hasta registrarlos, pagarlos o marcarlos «no aplica».
- *  - Gastos registrados: pendientes o pagados, con soporte; se anulan con motivo (nunca se editan ni se borran).
+ *  - Gastos registrados: pendientes o pagados, con soporte; se anulan con motivo (nunca se editan ni se borran). El soporte pasa
+ *    por el registro global de comprobantes (un archivo respalda un solo movimiento) y se libera al anular.
  *
  * Un gasto fijo «sin registrar» se cuenta con su VALOR ESTIMADO y queda marcado: la utilidad del mes se llama «estimada» hasta que
  * todos los gastos fijos del mes esten registrados.
@@ -213,13 +215,22 @@ class GastosService
             'registrado_por_name_snapshot' => $actor ? mb_substr((string) $actor->name, 0, 191) : null,
         ] + ($pagado ? $this->datosDePago($actor, $datos) : []);
 
+        $sha = $this->soportes->huella($soporte);
         $archivo = $this->soportes->guardar($soporte, 'gastos');
 
         try {
-            return DB::transaction(fn () => FinGasto::query()->create($valores + ($archivo ?? [])));
+            // Registro global: con el cerrojo del comprobante tomado, el archivo no puede respaldar otro movimiento de dinero.
+            return $this->soportes->conComprobante($sha, fn () => DB::transaction(function () use ($actor, $valores, $archivo, $sha, $periodo) {
+                $this->soportes->exigirLibre($sha, ComprobanteFinancieroService::FIN_GASTO, $actor, ['periodo' => $periodo]);
+                $gasto = FinGasto::query()->create($valores + ($archivo ?? []));
+                $this->soportes->registrarHuella($sha, ComprobanteFinancieroService::FIN_GASTO, (int) $gasto->id, $actor);
+
+                return $gasto;
+            }));
         } catch (Throwable $e) {
             $this->soportes->descartar($archivo);
 
+            // Doble envio con la misma clave (tambien el que espero el cerrojo del mismo archivo): devuelve el que gano.
             if ($previo = FinGasto::query()->where('idempotency_key', $clave)->first()) {
                 return $previo;
             }
@@ -237,10 +248,11 @@ class GastosService
     {
         $this->exigirAdministrador($actor);
         $pago = $this->datosDePago($actor, $datos);
+        $sha = $this->soportes->huella($soporte);
         $archivo = $this->soportes->guardar($soporte, 'gastos');
 
         try {
-            return DB::transaction(function () use ($gastoId, $pago, $archivo) {
+            $gasto = $this->soportes->conComprobante($sha, fn () => DB::transaction(function () use ($actor, $gastoId, $pago, $archivo, $sha) {
                 $gasto = FinGasto::query()->lockForUpdate()->find($gastoId) ?? throw new Invalida(Invalida::NO_ENCONTRADO, 'El gasto no existe.');
 
                 if ($gasto->estado === FinGasto::PAGADO) {
@@ -251,15 +263,33 @@ class GastosService
                     throw new Invalida(Invalida::ESTADO_INVALIDO, 'Solo se paga un gasto pendiente.');
                 }
 
-                $gasto->update($pago + ['estado' => FinGasto::PAGADO] + ($archivo !== null && $gasto->soporte_ruta === null ? $archivo : []));
+                // Un gasto guarda un solo soporte: el comprobante se adjunta (y pasa por el registro global) solo si aun no tiene.
+                $adjuntar = $archivo !== null && $gasto->soporte_ruta === null;
+
+                if ($adjuntar) {
+                    $this->soportes->exigirLibre($sha, ComprobanteFinancieroService::FIN_GASTO, $actor, ['gasto_id' => $gasto->id]);
+                }
+
+                $gasto->update($pago + ['estado' => FinGasto::PAGADO] + ($adjuntar ? $archivo : []));
+
+                if ($adjuntar) {
+                    $this->soportes->registrarHuella($sha, ComprobanteFinancieroService::FIN_GASTO, (int) $gasto->id, $actor);
+                }
 
                 return $gasto;
-            });
+            }));
         } catch (Throwable $e) {
             $this->soportes->descartar($archivo);
 
             throw $e;
         }
+
+        // El archivo que no se adjunto (el gasto ya tenia soporte o ya estaba pagado) no se deja huerfano en el disco.
+        if ($archivo !== null && $gasto->soporte_ruta !== $archivo['soporte_ruta']) {
+            $this->soportes->descartar($archivo);
+        }
+
+        return $gasto;
     }
 
     public function anular(?Admin $actor, int $gastoId, mixed $motivo): FinGasto
@@ -267,7 +297,7 @@ class GastosService
         $this->exigirAdministrador($actor);
         $texto = EntradaFinanzas::texto($motivo, 'el motivo de la anulación', 500, obligatorio: true, minimo: 5);
 
-        return DB::transaction(function () use ($actor, $gastoId, $texto) {
+        $gasto = DB::transaction(function () use ($actor, $gastoId, $texto) {
             $gasto = FinGasto::query()->lockForUpdate()->find($gastoId) ?? throw new Invalida(Invalida::NO_ENCONTRADO, 'El gasto no existe.');
 
             if ($gasto->estado === FinGasto::ANULADO) {
@@ -285,6 +315,11 @@ class GastosService
 
             return $gasto;
         });
+
+        // Ya anulado (fuera de la transaccion): su comprobante queda libre para registrarlo de nuevo con los datos correctos.
+        $this->soportes->liberarAlAnular($actor, ComprobanteFinancieroService::FIN_GASTO, (int) $gasto->id, $texto);
+
+        return $gasto;
     }
 
     /** Un gasto fijo que este mes no se paga (por ejemplo, el agua bimestral que llego con el mes anterior). */

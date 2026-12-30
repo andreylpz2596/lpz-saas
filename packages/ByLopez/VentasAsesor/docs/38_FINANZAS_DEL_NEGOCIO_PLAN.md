@@ -324,12 +324,47 @@ cada servicio; otro rol `all` recibe 403. Las rutas se agregaron a claves ACL ex
   después de costo, comisión, transporte, variables, financieros e impuestos. Estados: ok, sin fijos, sin margen, sin ventas.
 - Los meses **antes de enero de 2027** se ven pero no reciben registros; se registra hasta dos meses adelante.
 
+### 11.3 bis Leer el comprobante en cada pago de Finanzas (2026-12-30)
+
+Registrar un gasto, «Marcar pagado» y registrar un pago a una asesora usan **el mismo lector global de comprobantes** y **el mismo
+registro global** que Cartera, Comisiones y Corte y Confección. No se duplicó lógica: Finanzas solo se conecta a las dos piezas.
+
+- **Lectura** (`LecturaComprobanteFinanzasService`, ruta `finanzas/comprobante/leer`, mismo permiso que configurar): el archivo
+  se lee en el servidor (OCR Tesseract local; no sale de él) y **solo propone**: valor, fecha, cómo se pagó (Nequi, DaviPlata o
+  transferencia; Bold queda sin elegir), referencia y a quién. No guarda nada mientras se lee. Todo queda editable; lo llenado
+  se marca en verde y lo dudoso en ámbar. Sin lector en el servidor o sin datos legibles lo dice y el formulario funciona igual.
+- **Un archivo, un movimiento de dinero en todo el sistema**: ámbitos nuevos `fin_gasto` y `fin_pago_asesora` en
+  `ComprobanteFinancieroService`. Se avisa **antes de guardar** (con enlace al pago original y el botón deshabilitado) y el
+  servidor lo vuelve a decidir al guardar, con el cerrojo del archivo tomado y dentro de la transacción (misma barrera que el
+  resto: un archivo usado en un pago de taller o de cliente tampoco entra aquí). Un comprobante ya usado **no llena** el
+  formulario con datos de otro pago.
+- **Anular libera el comprobante** (liberación administrativa del registro global: permiso propio, administrador autorizado,
+  motivo y operación ya inactiva) para registrarlo de nuevo bien; el aviso de «Anular» lo dice y el mensaje final confirma si
+  quedó libre. Si no procede, sigue bloqueado y se libera después; la anulación no se deshace.
+- **Misma referencia en otro pago**: aviso suave (no bloquea) si la referencia leída ya está en un gasto, un pago a asesora o un
+  pago de comisión: es el mismo pago con otro pantallazo.
+- Sin migración nueva: la huella vive en `bylopez_va_comprobantes_huellas`, que ya existe en producción.
+- **Límites que se asumen**: un gasto guarda **un solo soporte** (si ya tiene la factura, el comprobante del pago no se adjunta
+  y «Marcar pagado» solo compara el valor); y un pago a un taller registrado en Corte y Confección **no puede repetirse en
+  Finanzas con el mismo archivo** (Finanzas no importa pagos a prestadores): usar un solo registro por pago.
+- Ventanas de tabla («Marcar pagado», «Anular», «Editar»): ya no heredan la alineación a la derecha ni `white-space: nowrap`
+  de la celda donde viven (`.fz-form`, `.fz-titulo-modal`); antes los textos largos se salían del panel.
+
 ### 11.4 Verificación
 
-- `Fin38FinanzasTest` 5/5 (171 aserciones): versiones y prorrateo del esquema, corrección que reemplaza, comisión en su
+- `Fin38FinanzasTest` 7/7 (238 aserciones): versiones y prorrateo del esquema, corrección que reemplaza, comisión en su
   acuerdo; pagos idempotentes, anulación y bono; gastos fijos (estimado, registrar, no duplicar, anular, no aplica, bimestral,
   límites); cifras del mes (entra, sale, pierdo, sobra, caja, solo caja, estimada/real, punto de equilibrio); pantallas y
-  permisos (otro rol `all` y rol personalizado: 403).
+  permisos (otro rol `all` y rol personalizado: 403); **comprobantes** (un archivo no respalda dos pagos ni uno de otro módulo,
+  anular libera, «marcar pagado» no deja nada a medias, un solo soporte por gasto) y **lectura** (solo el administrador, propone
+  los datos, avisa antes si el archivo ya se usó, referencia repetida, sin lector o sin datos).
+- Regresión del registro global: `ComprobantesGlobalTest` 9/9, `PagosDuplicadosTest` 12/12, `D10InterfazAclComprobanteTest` 6/6,
+  `MenuAdministracionTest` 2/2. `PagoComprobanteTest` 8/9: la que falla (`un segundo abono tiene soporte propio…`) cuenta **todos**
+  los eventos de evidencia de la base y falla por dos eventos de diciembre de 2026 que ya estaban en `lpz_cf_envio`; no toca
+  Finanzas (se corre en una base exclusiva o con ids por corrida).
+- Revisión visual real (Chrome headless contra la base demo, con el lector Tesseract del equipo y comprobantes de prueba): gasto
+  nuevo, «Marcar pagado» (valor fijo), pago a asesora (leído y bloqueado por archivo repetido), pérdida, «Anular», modo oscuro y
+  390 px; sin errores de consola ni desborde.
 - Regresión: `Tab37TablerosGerencialesTest` 5/5, `Asesor01IdentidadTest` 3/3, `AclYMenuConfiguracionTest` 8 verdes + 4 fallos
   **preexistentes** (tamaño/árbol de la ACL y 3 rutas de reembolso sin mapear; no los causa este cambio).
 - Revisión visual en una base demo local con datos de ejemplo de diciembre de 2026 (control adelantado a 2026-12 solo ahí): 1440
@@ -346,6 +381,9 @@ cada servicio; otro rol `all` recibe 403. Las rutas se agregaron a claves ACL ex
 ### 11.6 Pendiente
 
 - Desplegar con OK de Camilo: pruebas (respaldo + migración con `--path`) → producción (respaldo + migración con `--path`) → develop.
+  El lector de comprobantes necesita Tesseract en el servidor (ya lo usa Cartera); si falta, Finanzas lo avisa y sigue funcionando.
+- Estilo (Pint) fuera de alcance y **anterior** a este cambio: `Http/routes.php` y `Resources/lang/{es,en}/app.php` ya incumplían
+  el estilo en el commit previo; no se tocaron.
 - Al arrancar enero: configurar el pago de las 2 asesoras activas, los gastos fijos y los presupuestos (Configuración).
 - F0 sigue vigente: en producción hay 0 acuerdos de comisión y 0 costos directos, así que la comisión y los costos por camiseta
   salen en $ 0 hasta configurarlos.

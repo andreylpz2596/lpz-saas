@@ -14,7 +14,7 @@
     </x-slot>
 
     <x-slot:header>
-        <p class="text-lg font-bold text-gray-800 dark:text-white">{{ $titulo }}</p>
+        <p class="fz-titulo-modal text-lg font-bold text-gray-800 dark:text-white">{{ $titulo }}</p>
     </x-slot>
 
     <x-slot:content>

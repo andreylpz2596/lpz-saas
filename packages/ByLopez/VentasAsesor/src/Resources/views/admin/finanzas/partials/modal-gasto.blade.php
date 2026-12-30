@@ -3,7 +3,8 @@
     sin `$fijo`, un gasto, pérdida o compra cualquiera. Si el servidor rechaza los datos, la ventana se vuelve a abrir con lo
     escrito y el error arriba (campo oculto `_modal`).
 
-    Parámetros: $id, $mes, $fijo (?FinGastoFijo), $categorias (sin fijo), $boton, $botonClase?, $categoriaInicial?, $titulo?
+    Parámetros: $id, $mes, $fijo (?FinGastoFijo), $categorias (sin fijo), $boton, $botonClase?, $categoriaInicial?, $titulo?,
+    $etiquetaSoporte? (texto del campo del comprobante; en una pérdida suele ser una foto del daño, no una factura)
 --}}
 @php
     use ByLopez\VentasAsesor\Support\Finanzas\CatalogoFinanzas;
@@ -25,7 +26,7 @@
     </x-slot>
 
     <x-slot:header>
-        <p class="text-lg font-bold text-gray-800 dark:text-white">{{ $titulo ?? ($fijo ? 'Registrar «'.$fijo->nombre.'»' : 'Registrar gasto') }}</p>
+        <p class="fz-titulo-modal text-lg font-bold text-gray-800 dark:text-white">{{ $titulo ?? ($fijo ? 'Registrar «'.$fijo->nombre.'»' : 'Registrar gasto') }}</p>
     </x-slot>
 
     <x-slot:content>
@@ -67,6 +68,12 @@
                 </div>
             @endif
 
+            {{-- Primero el comprobante: al leerlo se llenan solos el valor, a quién, la fecha, cómo se pagó y la referencia. --}}
+            @include('ventasasesor::admin.finanzas.partials.lector-comprobante', [
+                'id' => $id, 'ambito' => \ByLopez\VentasAsesor\Services\Comprobantes\ComprobanteFinancieroService::FIN_GASTO,
+                'etiqueta' => $etiquetaSoporte ?? 'Factura o comprobante (opcional)',
+            ])
+
             <div class="fz-2">
                 <div class="fz-campo">
                     <label for="{{ $id }}-valor">Valor *</label>
@@ -106,12 +113,6 @@
                     </div>
                     <p class="fz-ayuda">Sin marcar «Ya está pagado», queda como pendiente de pago: cuenta en la utilidad del mes, pero no ha salido de la caja.</p>
                 </div>
-            </div>
-
-            <div class="fz-campo">
-                <label for="{{ $id }}-soporte">Factura o comprobante (opcional)</label>
-                <input type="file" id="{{ $id }}-soporte" name="soporte" accept="image/jpeg,image/png,image/webp,application/pdf">
-                <p class="fz-ayuda">Foto o PDF, hasta 8 MB.</p>
             </div>
 
             <div class="fz-campo">

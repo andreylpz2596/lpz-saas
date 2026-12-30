@@ -5,6 +5,7 @@ namespace ByLopez\VentasAsesor\Http\Controllers\Admin;
 use ByLopez\VentasAsesor\Exceptions\FinanzasInvalidaException;
 use ByLopez\VentasAsesor\Models\Asesor;
 use ByLopez\VentasAsesor\Models\AsesorAbono;
+use ByLopez\VentasAsesor\Services\Comprobantes\ComprobanteFinancieroService;
 use ByLopez\VentasAsesor\Services\Finanzas\AbonosAsesorService;
 use ByLopez\VentasAsesor\Services\Finanzas\EsquemaPagoService;
 use ByLopez\VentasAsesor\Services\Finanzas\SoporteFinanzasService;
@@ -65,8 +66,9 @@ class PagoAsesorController extends Controller
 
         return $this->ejecutar($ficha, function () use ($ficha, $abono, $request) {
             $a = $this->abonos->anular($this->actor(), (int) $ficha->admin_id, $abono, $request->input('motivo'));
+            $libre = $a->soporte_ruta !== null && $this->soportes->huellaActiva(ComprobanteFinancieroService::FIN_PAGO_ASESORA, (int) $a->id) === null;
 
-            return $this->aFicha($ficha, $a->periodo)->with('success', 'Pago anulado.');
+            return $this->aFicha($ficha, $a->periodo)->with('success', 'Pago anulado.'.($libre ? ' Su comprobante quedó libre para registrarlo de nuevo.' : ''));
         });
     }
 

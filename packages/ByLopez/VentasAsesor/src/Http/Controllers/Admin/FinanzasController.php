@@ -4,12 +4,15 @@ namespace ByLopez\VentasAsesor\Http\Controllers\Admin;
 
 use ByLopez\VentasAsesor\Exceptions\FinanzasInvalidaException;
 use ByLopez\VentasAsesor\Models\FinGasto;
+use ByLopez\VentasAsesor\Services\Comprobantes\ComprobanteFinancieroService;
 use ByLopez\VentasAsesor\Services\Finanzas\EsquemaPagoService;
 use ByLopez\VentasAsesor\Services\Finanzas\FinanzasMesService;
 use ByLopez\VentasAsesor\Services\Finanzas\GastosService;
+use ByLopez\VentasAsesor\Services\Finanzas\LecturaComprobanteFinanzasService;
 use ByLopez\VentasAsesor\Services\Finanzas\SoporteFinanzasService;
 use ByLopez\VentasAsesor\Support\AutorizacionVentasAsesor;
 use ByLopez\VentasAsesor\Support\Finanzas\MesFinanzas;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -91,8 +94,9 @@ class FinanzasController extends Controller
     {
         return $this->ejecutar(function () use ($gasto, $request) {
             $g = $this->gastos->anular($this->actor(), $gasto, $request->input('motivo'));
+            $libre = $g->soporte_ruta !== null && $this->soportes->huellaActiva(ComprobanteFinancieroService::FIN_GASTO, (int) $g->id) === null;
 
-            return $this->aGastos($g->periodo)->with('success', '«'.$g->descripcion.'» quedó anulado.');
+            return $this->aGastos($g->periodo)->with('success', '«'.$g->descripcion.'» quedó anulado.'.($libre ? ' Su comprobante quedó libre para registrarlo de nuevo.' : ''));
         });
     }
 
@@ -111,6 +115,29 @@ class FinanzasController extends Controller
         $g = FinGasto::query()->findOrFail($gasto);
 
         return $this->soportes->descargar($g->soporte_ruta, $g->soporte_nombre, $g->soporte_mime);
+    }
+
+    /**
+     * Lectura asistida del comprobante (gasto o pago a asesora): propone valor, fecha, medio y referencia, y avisa si el archivo
+     * ya respalda otro movimiento (registro global). No guarda nada: el archivo se adjunta al guardar el formulario.
+     */
+    public function leerComprobante(Request $request, LecturaComprobanteFinanzasService $lectura): JsonResponse
+    {
+        if (! $this->autorizacion->esAdministradorAutorizado($this->actor())) {
+            return response()->json(['mensaje' => 'Solo el administrador lee comprobantes de Finanzas.'], 403);
+        }
+
+        $archivo = $request->file('comprobante');
+
+        if (! $archivo instanceof UploadedFile || ! $archivo->isValid()) {
+            return response()->json(['mensaje' => 'Elige la foto o el PDF del comprobante.'], 422);
+        }
+
+        try {
+            return response()->json($lectura->leer($this->actor(), $archivo, $request->input('ambito'), $request->input('huella')));
+        } catch (FinanzasInvalidaException $e) {
+            return response()->json(['mensaje' => $e->getMessage()], $e->codigo === FinanzasInvalidaException::SIN_PERMISO ? 403 : 422);
+        }
     }
 
     public function guardarCategoria(Request $request): RedirectResponse

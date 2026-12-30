@@ -84,7 +84,10 @@
 
     /* Formularios (modales). El ancho lo da el panel del modal (`fz-panel` = 640 px). */
     .fz-panel { max-width: 640px; }
-    .fz-form { display: grid; gap: 12px; padding: 6px 0; font-size: 13px; color: #0f172a; }
+    /* Las ventanas «Marcar pagado», «Anular», «Editar»... nacen dentro de una celda de tabla (alineada a la derecha y sin saltos de
+       línea): ni el formulario ni el título de la ventana heredan eso, o los textos largos se salen del panel. */
+    .fz-form { display: grid; gap: 12px; padding: 6px 0; font-size: 13px; color: #0f172a; text-align: left; white-space: normal; }
+    .fz-titulo-modal { text-align: left; white-space: normal; overflow-wrap: anywhere; }
     .fz-form .fz-aviso.error { margin: 0; }
     .fz-form hr { border: 0; border-top: 1px solid #e2e8f0; }
     .fz-grupo-pago { display: grid; gap: 12px; padding: 12px; border-radius: 10px; background: #f8fafc; }
@@ -125,6 +128,38 @@
     .fz-form:has(input[name=tipo][value=basico_comision]:checked) .fz-2[data-si~=basico_comision],
     .fz-form:has(input[name=tipo][value=solo_comision]:checked) .fz-2[data-si~=solo_comision],
     .fz-form:has(input[name=tipo][value=solo_basico]:checked) .fz-2[data-si~=solo_basico] { display: grid; }
+
+    /* Comprobante con lectura asistida: adjuntar o pegar, vista previa, resultado de la lectura y marcas en los campos llenados */
+    .fz-lector .fz-lector-acciones { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .fz-lector .fz-lector-adjuntar { position: relative; display: inline-flex; margin: 0; overflow: hidden; font-size: 12.5px; color: #0f172a; cursor: pointer; }
+    .fz-lector .fz-lector-adjuntar input[type=file] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+    .fz-lector [data-fz-lector-pegar] { display: none; }
+    .fz-puede-pegar .fz-lector [data-fz-lector-pegar] { display: inline-flex; }
+    .fz-lector-archivo { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+    .fz-lector-archivo[hidden] { display: none; }
+    .fz-lector-archivo img, .fz-lector-pdf { flex: none; width: 56px; height: 56px; border: 1px solid #e2e8f0; border-radius: 8px; object-fit: cover; }
+    .fz-lector-pdf { display: grid; place-items: center; background: #f8fafc; font-size: 12px; font-weight: 700; color: #64748b; }
+    .fz-lector-nombre { flex: 1 1 auto; min-width: 0; font-size: 12px; color: #64748b; word-break: break-all; }
+    .fz-lector-quitar, .fz-lector-releer { padding: 0; border: 0; background: none; font-size: 12px; font-weight: 600; cursor: pointer; }
+    .fz-lector-quitar { flex: none; color: #b91c1c; }
+    .fz-lector-releer { justify-self: start; color: #1d4ed8; }
+    .fz-lector-estado { display: grid; gap: 6px; margin-top: 8px; }
+    .fz-lector-estado:empty { display: none; }
+    /* Con el archivo ya puesto, la ayuda de «cómo adjuntar» sobra: queda el resultado de la lectura. */
+    .fz-lector-archivo:not([hidden]) ~ .fz-ayuda { display: none; }
+    .fz-lector-estado p { margin: 0; font-size: 12px; line-height: 1.45; }
+    .fz-lector-estado .fz-aviso { font-size: 12.5px; }
+    .fz-lector-leyendo { font-weight: 600; color: #1d4ed8; }
+    .fz-lector-ok { font-weight: 600; color: #15803d; }
+    .fz-lector-msj { color: #64748b; }
+    .fz-lector-adv { color: #b45309; }
+    .fz-aviso a.fz-lector-ver { flex-basis: auto; margin-left: 4px; }
+    .fz-campo.fz-leido input:not([type=hidden]):not([type=file]):not([type=checkbox]), .fz-campo.fz-leido select { border-color: #16a34a; background-color: #f0fdf4; box-shadow: 0 0 0 1px #16a34a; }
+    .fz-campo.fz-revisar input:not([type=hidden]):not([type=file]):not([type=checkbox]), .fz-campo.fz-revisar select { border-color: #d97706; background-color: #fffbeb; box-shadow: 0 0 0 1px #d97706; }
+    .fz-lector-nota { display: block; margin-top: 3px; font-size: 11.5px; font-weight: 600; }
+    .fz-leido > .fz-lector-nota { color: #15803d; }
+    .fz-revisar > .fz-lector-nota { color: #b45309; }
+    @media (hover: none) { .fz-lector-ctrlv { display: none; } }
 
     /* Ficha de la asesora */
     .fz-ficha { margin-top: 22px; }
@@ -170,8 +205,18 @@
     .dark .fz-pregunta, .dark .fz-mes select, .dark .fz-mes a, .dark .fz-btn, .dark .fz-campo input, .dark .fz-campo select, .dark .fz-campo textarea { border-color: #1f2937; background: #111827; color: #e5e7eb; }
     .dark .fz-pregunta-cab, .dark .fz-pregunta-pie b, .dark .fz-dato b, .dark .fz-saldo b, .dark .fz-form { color: #e5e7eb; }
     .dark .fz-aviso, .dark .fz-dato, .dark .fz-progreso, .dark .fz-saldo, .dark .fz-grupo-pago, .dark .fz-opcion:has(input:checked) { border-color: #1f2937; background: #1f2937; color: #cbd5e1; }
+    .dark .fz-aviso.error { border-color: #991b1b; background: #450a0a; color: #fecaca; }
+    .dark .fz-aviso.alerta { border-color: #92400e; background: #422006; color: #fde68a; }
+    .dark .fz-aviso a { color: #93c5fd; }
+    .dark .fz-caja-info { background: #172554; color: #bfdbfe; }
     .dark .fz-campo label, .dark .fz-campo .fz-etiqueta { color: #cbd5e1; }
     .dark .fz-linea, .dark .fz-lista > div { border-color: #1f2937; }
     .dark .fz-linea.total { background: #052e16; }
     .dark .fz-linea.total.negativo { background: #450a0a; }
+    .dark .fz-lector .fz-lector-adjuntar { color: #e5e7eb; }
+    .dark .fz-lector-pdf { border-color: #1f2937; background: #111827; color: #9ca3af; }
+    .dark .fz-campo.fz-leido input:not([type=hidden]):not([type=file]):not([type=checkbox]), .dark .fz-campo.fz-leido select { background-color: rgba(22, 163, 74, .14); }
+    .dark .fz-campo.fz-revisar input:not([type=hidden]):not([type=file]):not([type=checkbox]), .dark .fz-campo.fz-revisar select { background-color: rgba(217, 119, 6, .14); }
+    .dark .fz-leido > .fz-lector-nota, .dark .fz-lector-ok { color: #4ade80; }
+    .dark .fz-revisar > .fz-lector-nota, .dark .fz-lector-adv { color: #fbbf24; }
 </style>

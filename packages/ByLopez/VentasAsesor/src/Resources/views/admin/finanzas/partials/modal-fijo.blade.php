@@ -26,7 +26,7 @@
     </x-slot>
 
     <x-slot:header>
-        <p class="text-lg font-bold text-gray-800 dark:text-white">{{ $fijo ? 'Editar «'.$fijo->nombre.'»' : 'Nuevo gasto fijo' }}</p>
+        <p class="fz-titulo-modal text-lg font-bold text-gray-800 dark:text-white">{{ $fijo ? 'Editar «'.$fijo->nombre.'»' : 'Nuevo gasto fijo' }}</p>
     </x-slot>
 
     <x-slot:content>

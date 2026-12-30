@@ -15,6 +15,9 @@ class FinanzasInvalidaException extends RuntimeException
 
     public const ESTADO_INVALIDO = 'estado_invalido';
 
+    /** El comprobante ya respalda otro movimiento de dinero (registro global de comprobantes, de cualquier modulo). */
+    public const COMPROBANTE_USADO = 'comprobante_usado';
+
     public function __construct(public readonly string $codigo, string $mensaje)
     {
         parent::__construct($mensaje);

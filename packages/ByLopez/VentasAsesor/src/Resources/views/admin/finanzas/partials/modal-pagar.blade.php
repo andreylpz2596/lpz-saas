@@ -16,7 +16,7 @@
     </x-slot>
 
     <x-slot:header>
-        <p class="text-lg font-bold text-gray-800 dark:text-white">Pagar «{{ $gasto->descripcion }}»</p>
+        <p class="fz-titulo-modal text-lg font-bold text-gray-800 dark:text-white">Pagar «{{ $gasto->descripcion }}»</p>
     </x-slot>
 
     <x-slot:content>
@@ -29,6 +29,14 @@
             @endif
 
             <div class="fz-caja-info">Valor: <b>{{ F::dinero($gasto->valor) }}</b>. Si el valor real fue otro, anula este gasto y regístralo de nuevo.</div>
+
+            {{-- Un gasto guarda un solo soporte: si ya tiene (p. ej. la factura), aquí no se pide otro. --}}
+            @unless ($gasto->soporte_ruta)
+                @include('ventasasesor::admin.finanzas.partials.lector-comprobante', [
+                    'id' => $id, 'ambito' => \ByLopez\VentasAsesor\Services\Comprobantes\ComprobanteFinancieroService::FIN_GASTO,
+                    'etiqueta' => 'Comprobante del pago (opcional)', 'valorFijo' => $gasto->valor,
+                ])
+            @endunless
 
             <div class="fz-2">
                 <div class="fz-campo">
@@ -50,13 +58,6 @@
                 <label for="{{ $id }}-referencia">Referencia (opcional)</label>
                 <input type="text" id="{{ $id }}-referencia" name="referencia" maxlength="120" value="{{ $v('referencia') }}">
             </div>
-
-            @unless ($gasto->soporte_ruta)
-                <div class="fz-campo">
-                    <label for="{{ $id }}-soporte">Comprobante (opcional)</label>
-                    <input type="file" id="{{ $id }}-soporte" name="soporte" accept="image/jpeg,image/png,image/webp,application/pdf">
-                </div>
-            @endunless
         </form>
     </x-slot>
 

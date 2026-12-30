@@ -235,6 +235,8 @@ Route::group(['middleware' => ['admin', NoCacheMiddleware::class], 'prefix' => c
             Route::post('gastos-fijos', [FinanzasController::class, 'guardarGastoFijo'])->name('gastos_fijos.store');
             Route::post('gastos-fijos/{fijo}/no-aplica', [FinanzasController::class, 'noAplica'])->whereNumber('fijo')->name('gastos_fijos.no_aplica');
             Route::post('categorias', [FinanzasController::class, 'guardarCategoria'])->name('categorias.store');
+            // Lectura asistida del comprobante (gastos y pagos a asesoras): solo propone datos y avisa si ya se usó; no guarda nada.
+            Route::post('comprobante/leer', [FinanzasController::class, 'leerComprobante'])->name('comprobante.leer');
         });
 
         // Doc. 23 (R1/R4): Rentabilidad (diagnostico, configuracion y panel mensual). Solo administracion.

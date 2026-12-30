@@ -17,7 +17,8 @@ use Webkul\User\Contracts\Admin as AdminContract;
 /**
  * REGISTRO GLOBAL de comprobantes financieros. Unico lugar que decide si un archivo (sha256 de su contenido) ya respalda un
  * movimiento de dinero, en CUALQUIER modulo: pagos de clientes (pedido, combinado, abono, abono combinado, C6), reembolsos de
- * credito (D10), abonos a asesoras y cartera de cortadores/talleres (pagos, prestamos, devoluciones).
+ * credito (D10), abonos a asesoras, cartera de cortadores/talleres (pagos, prestamos, devoluciones) y Finanzas del negocio
+ * (Doc. 38: gastos y pagos a asesoras por sueldo, anticipo o bono).
  *
  * Politica:
  *  - Un archivo respalda UN movimiento a la vez en todo el sistema (indice unico `activa_sha`). Da igual el nombre, la
@@ -49,6 +50,12 @@ class ComprobanteFinancieroService
     public const PRESTAMO = 'prestamo';
 
     public const DEVOLUCION_PRESTADOR = 'devolucion_prestador';
+
+    /** Doc. 38: gasto del negocio (arriendo, servicios, nómina, pérdidas, compras...) registrado en Finanzas. */
+    public const FIN_GASTO = 'fin_gasto';
+
+    /** Doc. 38: pago a una asesora registrado en Finanzas (sueldo, anticipo, bono...). Distinto del abono de comisiones. */
+    public const FIN_PAGO_ASESORA = 'fin_pago_asesora';
 
     public const PERMISO_LIBERAR = 'ventas_asesor.cartera.comprobantes_liberar';
 
@@ -335,6 +342,24 @@ class ComprobanteFinancieroService
                 }
                 break;
 
+            case self::FIN_GASTO:
+                $g = DB::table('bylopez_va_fin_gastos')->where('id', $id)->first(['periodo', 'descripcion', 'valor', 'estado', 'fecha_pago', 'referencia', 'created_at']);
+                if ($g) {
+                    $d = array_merge($d, ['fecha' => $this->dia($g->fecha_pago ?? $g->created_at), 'monto' => (float) $g->valor, 'estado' => (string) $g->estado,
+                        'referencia' => $g->referencia, 'activa' => $g->estado !== 'anulado', 'extra' => ['periodo' => (string) $g->periodo, 'descripcion' => (string) $g->descripcion]]);
+                }
+                break;
+
+            case self::FIN_PAGO_ASESORA:
+                $a = DB::table('bylopez_va_asesor_abonos as a')->leftJoin('bylopez_va_asesores as f', 'f.admin_id', '=', 'a.asesor_admin_id')
+                    ->where('a.id', $id)->first(['a.periodo', 'a.valor', 'a.estado', 'a.fecha_pago', 'a.referencia', 'f.id as ficha_id', 'f.nombre']);
+                if ($a) {
+                    $d = array_merge($d, ['fecha' => $this->dia($a->fecha_pago), 'monto' => (float) $a->valor, 'estado' => (string) $a->estado,
+                        'referencia' => $a->referencia, 'activa' => $a->estado !== 'anulado',
+                        'extra' => ['periodo' => (string) $a->periodo, 'ficha_id' => $a->ficha_id === null ? null : (int) $a->ficha_id, 'asesora' => $a->nombre]]);
+                }
+                break;
+
             default: // cartera de prestadores
                 $m = DB::table('bylopez_cc_cartera_movimientos')->where('id', $id)->first(['codigo', 'fecha_efectiva', 'valor', 'estado', 'referencia', 'taller_id', 'cortador_id']);
                 if ($m) {
@@ -356,6 +381,8 @@ class ComprobanteFinancieroService
             self::INGRESO_CLIENTE, self::RECAUDO_TRANSPORTADORA => app(AlcanceDePagos::class)->incluye($actor, (int) $c['registro_id']),
             self::REEMBOLSO_CLIENTE => $this->autorizacion->puedeCredito($actor, AutorizacionVentasAsesor::PERMISO_CREDITO_VER),
             self::ABONO_ASESORA => $this->autorizacion->tienePermiso($actor, AutorizacionVentasAsesor::PERMISO_COMISIONES_PAGAR),
+            // Finanzas solo la ve el administrador autorizado (identidad, no solo permisos).
+            self::FIN_GASTO, self::FIN_PAGO_ASESORA => $this->autorizacion->esAdministradorAutorizado($actor),
             default => $this->autorizacion->tienePermiso($actor, 'corte_confeccion.cartera'),
         };
     }
@@ -366,6 +393,10 @@ class ComprobanteFinancieroService
             self::INGRESO_CLIENTE, self::RECAUDO_TRANSPORTADORA => route('admin.ventas_asesor.cartera.index', ['pago' => $c['registro_id']]),
             self::REEMBOLSO_CLIENTE => isset($c['extra']['pedido_id']) ? route('admin.ventas_asesor.pedidos.index', ['pedido' => $c['extra']['pedido_id']]) : null,
             self::ABONO_ASESORA => null,
+            self::FIN_GASTO => isset($c['extra']['periodo']) ? route('admin.ventas_asesor.finanzas.gastos', ['mes' => $c['extra']['periodo']]) : null,
+            self::FIN_PAGO_ASESORA => isset($c['extra']['ficha_id'])
+                ? route('admin.ventas_asesor.asesores.index', ['asesor' => $c['extra']['ficha_id'], 'pago_mes' => $c['extra']['periodo'] ?? null]).'#pago'
+                : null,
             default => isset($c['extra']['prestador']) ? route('admin.corte_confeccion.cartera.cuenta', ['tipo' => $c['extra']['prestador'][0], 'id' => $c['extra']['prestador'][1]]) : null,
         };
     }
@@ -381,6 +412,8 @@ class ComprobanteFinancieroService
             self::INGRESO_CLIENTE, self::RECAUDO_TRANSPORTADORA => 'Pago #'.$c['registro_id'],
             self::REEMBOLSO_CLIENTE => 'Reembolso #'.$c['registro_id'],
             self::ABONO_ASESORA => 'Abono a asesora #'.$c['registro_id'],
+            self::FIN_GASTO => 'Gasto #'.$c['registro_id'].(empty($c['extra']['descripcion']) ? '' : ' · '.$c['extra']['descripcion']),
+            self::FIN_PAGO_ASESORA => 'Pago #'.$c['registro_id'].(empty($c['extra']['asesora']) ? '' : ' · '.$c['extra']['asesora']),
             default => (string) ($c['extra']['codigo'] ?? 'Movimiento #'.$c['registro_id']),
         };
 

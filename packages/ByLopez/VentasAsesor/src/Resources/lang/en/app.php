@@ -1050,6 +1050,8 @@ return [
         'pago_cortador' => 'Cutter payment',
         'prestamo' => 'Loan to provider',
         'devolucion_prestador' => 'Provider refund',
+        'fin_gasto' => 'Business expense',
+        'fin_pago_asesora' => 'Advisor payment in Finance',
       ],
       'titulo' => '🔴 Receipt already used',
       'otra' => 'This receipt is already registered in another financial operation.',

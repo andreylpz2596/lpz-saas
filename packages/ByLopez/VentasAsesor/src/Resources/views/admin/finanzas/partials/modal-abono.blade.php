@@ -37,6 +37,12 @@
                 <p class="fz-aviso error" role="alert">{{ session('error') }}</p>
             @endif
 
+            {{-- Primero el comprobante: al leerlo se llenan solos el valor, la fecha, cómo se pagó y la referencia. --}}
+            @include('ventasasesor::admin.finanzas.partials.lector-comprobante', [
+                'id' => $id, 'ambito' => \ByLopez\VentasAsesor\Services\Comprobantes\ComprobanteFinancieroService::FIN_PAGO_ASESORA,
+                'etiqueta' => 'Comprobante (opcional)',
+            ])
+
             <div class="fz-2">
                 <div class="fz-campo">
                     <label for="{{ $id }}-valor">Valor pagado *</label>
@@ -83,11 +89,6 @@
                     <label for="{{ $id }}-referencia">Referencia (opcional)</label>
                     <input type="text" id="{{ $id }}-referencia" name="referencia" maxlength="120" value="{{ $v('referencia') }}">
                 </div>
-            </div>
-
-            <div class="fz-campo">
-                <label for="{{ $id }}-soporte">Comprobante (opcional)</label>
-                <input type="file" id="{{ $id }}-soporte" name="soporte" accept="image/jpeg,image/png,image/webp,application/pdf">
             </div>
 
             <div class="fz-campo">

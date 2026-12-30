@@ -213,7 +213,7 @@
                                                 'accion' => route('admin.ventas_asesor.asesores.pago.abonos.anular', ['asesor' => $asesor->id, 'abono' => $a->id]),
                                                 'boton' => 'Anular',
                                                 'titulo' => 'Anular pago de '.F::dinero($a->valor),
-                                                'texto' => 'El pago no se borra: queda anulado en el historial y deja de restar del saldo. Si el valor estaba mal, anúlalo y regístralo de nuevo.',
+                                                'texto' => 'El pago no se borra: queda anulado en el historial y deja de restar del saldo. Si el valor estaba mal, anúlalo y regístralo de nuevo.'.($a->soporte_ruta ? ' Su comprobante queda libre para usarlo de nuevo.' : ''),
                                                 'confirmar' => 'Anular pago',
                                                 'ocultos' => ['periodo' => $a->periodo],
                                             ])

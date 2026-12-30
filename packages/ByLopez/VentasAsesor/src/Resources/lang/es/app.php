@@ -1051,6 +1051,8 @@ return [
         'pago_cortador' => 'Pago a cortador',
         'prestamo' => 'Préstamo a prestador',
         'devolucion_prestador' => 'Devolución de prestador',
+        'fin_gasto' => 'Gasto del negocio',
+        'fin_pago_asesora' => 'Pago a asesora en Finanzas',
       ],
       'titulo' => '🔴 Comprobante ya utilizado',
       'otra' => 'Este comprobante ya está registrado en otra operación financiera.',
