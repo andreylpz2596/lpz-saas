@@ -119,25 +119,38 @@ return [
         'sort' => 2,
         'icon' => '',
     ], [
+        // Doc. 38: las cuatro preguntas del dueño (entra, sale, sobra, pierdo) y el registro de gastos.
+        'key' => 'administracion.finanzas',
+        'name' => 'ventasasesor::app.menu.finanzas',
+        'route' => 'admin.ventas_asesor.finanzas.index',
+        'sort' => 3,
+        'icon' => '',
+    ], [
+        'key' => 'administracion.gastos',
+        'name' => 'ventasasesor::app.menu.gastos',
+        'route' => 'admin.ventas_asesor.finanzas.gastos',
+        'sort' => 4,
+        'icon' => '',
+    ], [
         // D-COST-04/05 y Doc. 32: costos (comisionable vs productivo) y precios por grupo.
         'key' => 'administracion.costos',
         'name' => 'ventasasesor::app.menu.costos',
         'route' => 'admin.ventas_asesor.costos.index',
-        'sort' => 3,
+        'sort' => 5,
         'icon' => '',
     ], [
         // Doc. 23: rentabilidad (diagnostico de listas, configuracion, panel mensual).
         'key' => 'administracion.rentabilidad',
         'name' => 'ventasasesor::app.menu.rentabilidad',
         'route' => 'admin.ventas_asesor.rentabilidad.index',
-        'sort' => 4,
+        'sort' => 6,
         'icon' => '',
     ], [
         // Cotizaciones: datos de pago, vigencia y condiciones del PDF (abre Configuracion > Ventas Asesor > Cotizaciones).
         'key' => 'administracion.cotizaciones_datos',
         'name' => 'ventasasesor::app.menu.cotizaciones-datos',
         'route' => 'admin.ventas_asesor.nueva_venta.cotizaciones.datos',
-        'sort' => 5,
+        'sort' => 7,
         'icon' => '',
     ], [
         // Doc. 38: cuentas de recaudo (a donde entra el dinero de cada transferencia). Solo el administrador autorizado.

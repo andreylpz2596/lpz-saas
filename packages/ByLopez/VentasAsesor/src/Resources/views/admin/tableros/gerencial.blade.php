@@ -207,7 +207,8 @@
                 <p class="tg-nota">
                     Costo = costo estándar de cada camiseta guardado al confirmar la venta.
                     @if ((float) $a['comision'] == 0.0) Comisiones en $ 0: no hay acuerdos de comisión configurados. @endif
-                    No incluye gastos fijos (arriendo, nómina, servicios) porque no se registran en el sistema.
+                    No incluye gastos fijos (arriendo, nómina, servicios) ni pérdidas: esos están en
+                    <a class="tg-link" href="{{ route('admin.ventas_asesor.finanzas.index') }}">Finanzas del mes</a>, con lo que sobra después de todo.
                     @if ($a['lineas_sin_costo'] > 0) <b class="tg-rojo">{{ $a['lineas_sin_costo'] }} líneas sin costo quedan fuera de la ganancia.</b> @endif
                 </p>
             </section>

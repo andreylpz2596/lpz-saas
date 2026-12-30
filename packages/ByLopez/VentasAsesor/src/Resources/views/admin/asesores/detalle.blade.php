@@ -107,6 +107,11 @@
             </dl>
         </div>
 
+        {{-- Doc. 38: pago a la asesora (esquema, cuenta del mes y pagos). Solo el administrador autorizado recibe `$pago`. --}}
+        @if (! empty($pago))
+            @include('ventasasesor::admin.finanzas.partials.ficha-pago')
+        @endif
+
         {{-- Pedidos: el mismo listado y semantica de Mis ventas --}}
         @if ($pedidos !== null)
             <div class="mt-5 flex items-center justify-between gap-3">

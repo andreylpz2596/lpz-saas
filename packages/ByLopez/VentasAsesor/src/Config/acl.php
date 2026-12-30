@@ -496,6 +496,12 @@ return [
             $inicio,
             'admin.ventas_asesor.tableros.gerencial',
             'admin.ventas_asesor.tableros.productos_clientes',
+            // Doc. 38: Finanzas (lectura y soportes). El controlador exige el administrador autorizado.
+            'admin.ventas_asesor.finanzas.index',
+            'admin.ventas_asesor.finanzas.gastos',
+            'admin.ventas_asesor.finanzas.configuracion',
+            'admin.ventas_asesor.finanzas.gastos.soporte',
+            'admin.ventas_asesor.asesores.pago.abonos.soporte',
         ],
         'sort' => 1,
     ], [
@@ -506,6 +512,17 @@ return [
             'admin.ventas_asesor.rentabilidad.politicas.store',
             'admin.ventas_asesor.rentabilidad.costos_directos.store',
             'admin.ventas_asesor.rentabilidad.estados_costo.store',
+            // Doc. 38: Finanzas (escritura): gastos, categorias, gastos fijos y pago a las asesoras. El controlador exige el
+            // administrador autorizado (otro rol con esta clave recibe 403).
+            'admin.ventas_asesor.finanzas.gastos.store',
+            'admin.ventas_asesor.finanzas.gastos.pagar',
+            'admin.ventas_asesor.finanzas.gastos.anular',
+            'admin.ventas_asesor.finanzas.gastos_fijos.store',
+            'admin.ventas_asesor.finanzas.gastos_fijos.no_aplica',
+            'admin.ventas_asesor.finanzas.categorias.store',
+            'admin.ventas_asesor.asesores.pago.esquema',
+            'admin.ventas_asesor.asesores.pago.abonos.store',
+            'admin.ventas_asesor.asesores.pago.abonos.anular',
         ],
         'sort' => 2,
     ], [

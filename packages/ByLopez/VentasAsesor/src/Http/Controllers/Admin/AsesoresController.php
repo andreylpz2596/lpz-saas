@@ -7,7 +7,11 @@ use ByLopez\VentasAsesor\Exceptions\AsesorInvalidoException;
 use ByLopez\VentasAsesor\Services\Asesores\ConsultaAsesoresService;
 use ByLopez\VentasAsesor\Services\Asesores\GuardarAsesorService;
 use ByLopez\VentasAsesor\Services\Comisiones\AvanceAsesorService;
+use ByLopez\VentasAsesor\Services\Finanzas\CuentaAsesorService;
+use ByLopez\VentasAsesor\Services\Finanzas\EsquemaPagoService;
 use ByLopez\VentasAsesor\Support\AutorizacionVentasAsesor;
+use ByLopez\VentasAsesor\Support\Finanzas\MesFinanzas;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
@@ -26,6 +30,8 @@ class AsesoresController extends Controller
         protected ConsultaAsesoresService $consulta,
         protected GuardarAsesorService $guardar,
         protected AvanceAsesorService $avance,
+        protected EsquemaPagoService $esquemas,
+        protected CuentaAsesorService $cuentas,
     ) {}
 
     public function index(Request $request): View
@@ -46,7 +52,7 @@ class AsesoresController extends Controller
 
             return $propio === null
                 ? view('ventasasesor::admin.asesores.sin-perfil')
-                : view('ventasasesor::admin.asesores.detalle', $this->consulta->detalle($admin, $propio) + ['puedeGestionar' => false, 'verTodos' => false]);
+                : view('ventasasesor::admin.asesores.detalle', $this->consulta->detalle($admin, $propio) + ['puedeGestionar' => false, 'verTodos' => false, 'pago' => null]);
         }
 
         if ($request->filled('asesor')) {
@@ -54,7 +60,11 @@ class AsesoresController extends Controller
 
             abort_if($detalle === null, 404);
 
-            return view('ventasasesor::admin.asesores.detalle', $detalle + ['puedeGestionar' => $puedeGestionar, 'verTodos' => true]);
+            return view('ventasasesor::admin.asesores.detalle', $detalle + [
+                'puedeGestionar' => $puedeGestionar,
+                'verTodos' => true,
+                'pago' => $this->pago($admin, $detalle['asesor'], $request),
+            ]);
         }
 
         $filtros = [
@@ -89,6 +99,34 @@ class AsesoresController extends Controller
 
         // Cada asesora en SU período en curso (día de ingreso): el comparativo no fuerza un mes común.
         return $this->avance->comparativo($adminIds);
+    }
+
+    /**
+     * Doc. 38 — «Pago a la asesora» (como se le paga, su cuenta del mes y los pagos hechos). SOLO el administrador autorizado:
+     * a cualquier otro usuario (incluida la propia asesora) no se le arma ni se le muestra.
+     *
+     * @return ?array<string, mixed>
+     */
+    private function pago(?\Webkul\User\Contracts\Admin $admin, object $asesor, Request $request): ?array
+    {
+        if (! $this->autorizacion->esAdministradorAutorizado($admin)) {
+            return null;
+        }
+
+        $mes = MesFinanzas::de(is_string($request->query('pago_mes')) ? $request->query('pago_mes') : null);
+        $adminId = (int) $asesor->admin_id;
+
+        return [
+            'mes' => $mes,
+            'meses' => MesFinanzas::opciones(),
+            'vigente' => $this->esquemas->vigenteEn($adminId, CarbonImmutable::now(MesFinanzas::ZONA)),
+            'programada' => $this->esquemas->programada($adminId),
+            'historial' => $this->esquemas->historial($adminId),
+            'comision' => $this->esquemas->comisionVigente($adminId),
+            'cuenta' => $this->cuentas->cuenta($adminId, $mes),
+            'fecha_sugerida' => $this->esquemas->fechaSugerida(),
+            'inicio_control' => MesFinanzas::inicioControl(),
+        ];
     }
 
     public function store(Request $request): RedirectResponse

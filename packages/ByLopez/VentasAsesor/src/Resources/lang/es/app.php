@@ -17,6 +17,8 @@ return [
         'administracion' => 'Administración',
         'tablero' => 'Tablero gerencial',
         'tablero-productos' => 'Productos y clientes',
+        'finanzas' => 'Finanzas del mes',
+        'gastos' => 'Gastos',
     ],
 
     'asesores' => [

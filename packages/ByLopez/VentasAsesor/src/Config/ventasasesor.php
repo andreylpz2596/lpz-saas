@@ -252,6 +252,15 @@ return [
     ],
 
     /*
+     * Doc. 38: Finanzas del negocio. `inicio` = primer mes con control de gastos y pagos a asesoras (formato AAAA-MM); antes de
+     * ese mes no se registran gastos ni pagos y Finanzas del mes avisa que faltan datos.
+     */
+    'finanzas' => [
+        'inicio' => env('VENTASASESOR_FINANZAS_INICIO', '2027-01'),
+        'soporte_max_kb' => (int) env('VENTASASESOR_FINANZAS_SOPORTE_MAX_KB', 8192),
+    ],
+
+    /*
      * Doc. 34: pedido por voz en Nueva venta. El navegador pasa la voz a texto; el servidor lo interpreta con reglas propias
      * (InterpreteDictado) y valida contra el catalogo con el codigo unico (ResolutorDictado). Sin servicios externos.
      */

@@ -13,8 +13,9 @@ Y dos huecos concretos:
   decir cuánto le queda a la empresa.
 - **Gastos de operación:** arriendo, servicios, pérdidas, etc. **no se están teniendo en cuenta**.
 
-Estado: **solo plan**, nada implementado. Este documento audita lo que existe, valida cada punto contra producción y propone
-el flujo de trabajo por fases.
+Estado (2026-12-30): **F1 + F2 + F3 + F4 implementadas** en la rama `feat/finanzas-ceo` (sobre producción `2bd4160c92`),
+**sin desplegar** (ni pruebas ni producción). Camilo pidió que **todo sea configurable** desde pantallas y que el control
+arranque en **enero de 2027**. Lo implementado está en el §11; las secciones 1–10 son el plan original (auditoría y diseño).
 
 ---
 
@@ -240,15 +241,15 @@ Orden recomendado: **F0 ya** (es configuración), luego F1 + F2 juntas (son la b
 
 ## 9. Decisiones para Camilo (con recomendación)
 
-| # | Decisión | Recomendación |
-|---|---|---|
-| D-F1 | ¿Qué esquema tiene cada asesora hoy (básico, comisión, %)? | Dato de Camilo; se carga en F0/F1 |
-| D-F2 | ¿Contrato laboral o prestación de servicios? (define la carga prestacional) | Preguntar al contador el % exacto |
-| D-F3 | Lista de gastos fijos mensuales y su valor aproximado | Camilo la dicta una vez; queda como plantilla |
-| D-F4 | ¿Desde qué mes arranca el registro de gastos? | 2027-01 (enero completo); diciembre se puede cargar a mano si se quiere comparar |
-| D-F5 | ¿Cuándo una deuda se da por perdida (castigo)? | Solo manual, con motivo, más de 90 días y sin pagos; reversible si el cliente paga |
-| D-F6 | ¿Quién registra gastos? | Solo el administrador autorizado (sueldos y gastos son información sensible) |
-| D-F7 | ¿Los empaques van como costo por camiseta o como gasto del mes? | Costo directo por camiseta (ya existe la pantalla) |
+| # | Decisión | Recomendación | Estado (2026-12-30) |
+|---|---|---|---|
+| D-F1 | ¿Qué esquema tiene cada asesora hoy (básico, comisión, %)? | Dato de Camilo; se carga en F0/F1 | **Configurable**: Camilo lo carga en la ficha de cada asesora («Pago a la asesora») |
+| D-F2 | ¿Contrato laboral o prestación de servicios? (define la carga prestacional) | Preguntar al contador el % exacto | **Configurable**: «Carga prestacional (%)» por asesora; el % lo da el contador |
+| D-F3 | Lista de gastos fijos mensuales y su valor aproximado | Camilo la dicta una vez; queda como plantilla | **Configurable**: Finanzas › Configuración › Gastos fijos |
+| D-F4 | ¿Desde qué mes arranca el registro de gastos? | 2027-01 (enero completo) | **Decidido por Camilo: enero de 2027** (`VENTASASESOR_FINANZAS_INICIO`, por defecto `2027-01`) |
+| D-F5 | ¿Cuándo una deuda se da por perdida (castigo)? | Solo manual, con motivo, más de 90 días y sin pagos; reversible si el cliente paga | **Abierta**: no hay castigo automático; hoy se registra a mano como pérdida «Dinero no recuperado» y la cartera de más de 60 días se muestra como riesgo |
+| D-F6 | ¿Quién registra gastos? | Solo el administrador autorizado (sueldos y gastos son información sensible) | **Implementado así** (también en el backend) |
+| D-F7 | ¿Los empaques van como costo por camiseta o como gasto del mes? | Costo directo por camiseta (ya existe la pantalla) | **Abierta**: existe la categoría «Empaques» para lo que no esté como costo directo; no registrar los dos |
 
 ---
 
@@ -262,3 +263,90 @@ Orden recomendado: **F0 ya** (es configuración), luego F1 + F2 juntas (son la b
 - **Sueldos visibles**: acceso restringido y sin exponerlos en tableros de asesoras.
 - La comisión estimada con acuerdos configurados agrega tiempo de carga al tablero (Doc. 37 §7); si pasa de 3 s se guarda por
   mes.
+
+---
+
+## 11. Implementado (2026-12-30) — todo configurable, control desde enero de 2027
+
+Rama `feat/finanzas-ceo` (worktree `lpz-envio-prod`, sobre producción `2bd4160c92`). **Sin desplegar.** Solo paquete
+`ByLopez/VentasAsesor`; Webkul sin cambios.
+
+### 11.1 Dónde está cada cosa
+
+| Pantalla | Ruta | Para qué |
+|---|---|---|
+| Administración › **Finanzas del mes** | `admin/ventas-asesor/finanzas?mes=AAAA-MM` | Las 4 preguntas, la cascada «de lo que entra a lo que sobra», a dónde se va cada $ 100, punto de equilibrio, lo que deja cada asesora, pérdidas y riesgos, caja del mes |
+| Administración › **Gastos** | `admin/ventas-asesor/finanzas/gastos?mes=AAAA-MM` | Gastos fijos del mes (registrar, marcar pagado, no aplica, anular), otros gastos, pérdidas y compras, uso del presupuesto por categoría, anulados |
+| Finanzas › **Configuración** | `admin/ventas-asesor/finanzas/configuracion` | Paso 1-2-3; resumen del pago de cada asesora (con su comisión); plantillas de gastos fijos; categorías (tipo, presupuesto, activa) |
+| Ventas Asesor › Asesores › ficha › **Pago a la asesora** | `admin/ventas-asesor/asesores?asesor=ID&pago_mes=AAAA-MM#pago` | Cómo se le paga (esquema e historial), cuenta del mes (se le debe, pagado, saldo, cuánto cuesta, cuánto deja), pagos con comprobante |
+
+Acceso: **solo el administrador autorizado** (rol `credito.rol_administrador_id`, tipo `all`), comprobado en el controlador y en
+cada servicio; otro rol `all` recibe 403. Las rutas se agregaron a claves ACL existentes (`ventas_asesor.rentabilidad.view` /
+`.configurar`), sin claves nuevas.
+
+### 11.2 Datos (migración `2026_12_30_000001_create_bylopez_va_finanzas_tables`)
+
+- `bylopez_va_asesor_esquemas_pago`: versiones por asesora (tipo, básico, auxilio, carga %, otros pagos fijos, frecuencia,
+  vigente desde/hasta, activo, motivo, quién). Nunca se borra: una corrección **reemplaza** desde su fecha y deja historial.
+- `bylopez_va_asesor_abonos`: pagos a la asesora (fecha, mes al que corresponde, concepto, valor, medio, referencia, comprobante,
+  nota). Idempotentes por formulario; se **anulan con motivo**, no se borran.
+- `bylopez_va_fin_categorias`: 32 categorías sembradas (fijo, personal, variable, financiero, impuestos, pérdida, inventario,
+  inversión, retiro), editables y desactivables; presupuesto mensual opcional.
+- `bylopez_va_fin_gastos_fijos`: plantillas (categoría, valor estimado, día de pago, cada 1/2/3/6/12 meses, desde/hasta).
+- `bylopez_va_fin_gastos`: gastos del mes (pagado o por pagar), con soporte, anulación con motivo y `clave_fijo` única para que un
+  gasto fijo no se registre dos veces en el mismo mes.
+
+### 11.3 Reglas que quedaron en código
+
+- **Esquema de pago**: solo comisión, básico + comisión, solo básico o sin pago. Rige desde el 1.º del mes en curso o después
+  (máximo un año adelante); motivo obligatorio. El básico, el auxilio y los otros pagos fijos se **prorratean por días**; la carga
+  prestacional es % del básico y es costo de la empresa (no se le paga a la asesora).
+- **Comisión**: una sola fuente, el acuerdo de «Comisiones». Nunca retroactiva: si la fecha ya pasó, rige desde hoy. Si ya hay
+  un cambio de comisión programado **después**, se rechaza con la fecha exacta («programa este pago desde esa fecha o
+  después»); si el programado empieza **en la misma fecha** y aún no rige, se cancela y se reprograma.
+- **Pagos a la asesora**: todos abonan a lo que se le debe, **menos el bono** (`CONCEPTOS_EXTRA`): es plata extra, suma a lo que
+  se le debe y a lo que cuesta (línea «Bonos de asesoras» y fijos del punto de equilibrio). Las comisiones pagadas por
+  Liquidaciones se suman solas.
+- **Gastos fijos sin registrar** cuentan por su valor estimado y la utilidad sale **«estimada»** (también si hay asesoras sin
+  configurar o el mes está en curso). «No aplica» con motivo los saca del mes.
+- **Una pérdida sin pagar** (robo, daño, dinero no recuperado) resta de la utilidad pero **no** es deuda «por pagar»; se marca
+  pagada solo si salió plata (una multa).
+- **Gastos del mes** = pagado + por pagar + estimado + pérdidas sin pagar (solo tipos de resultado). Las compras de tela,
+  talleres y mercancía, los equipos, el abono a capital y el retiro del dueño son **solo caja**: no restan de la utilidad (el
+  costo de la camiseta ya está en «costo de las camisetas vendidas»).
+- **Entra** = ventas del mes (mismas reglas del Tablero gerencial: pedidos válidos, hora de Bogotá) + envíos cobrados.
+  **Sale** = costo congelado + comisión + básico y fijos + carga + bonos + transporte asumido + gastos fijo, personal, variable,
+  financiero e impuestos. **Pierdo** = devoluciones asumidas + defectuosas dadas por perdidas (al costo) + pérdidas
+  registradas. **Sobra** = Entra − Sale − Pierdo.
+- **Caja** (por la fecha en que se movió la plata) = recaudado − (pagos a asesoras + liquidaciones + gastos pagados, incluidos
+  los de solo caja). Se muestra aparte de la utilidad; nunca se mezclan.
+- **Punto de equilibrio** = fijos (básico, carga y bonos de asesoras + gastos fijos y de personal) ÷ % que queda de cada venta
+  después de costo, comisión, transporte, variables, financieros e impuestos. Estados: ok, sin fijos, sin margen, sin ventas.
+- Los meses **antes de enero de 2027** se ven pero no reciben registros; se registra hasta dos meses adelante.
+
+### 11.4 Verificación
+
+- `Fin38FinanzasTest` 5/5 (171 aserciones): versiones y prorrateo del esquema, corrección que reemplaza, comisión en su
+  acuerdo; pagos idempotentes, anulación y bono; gastos fijos (estimado, registrar, no duplicar, anular, no aplica, bimestral,
+  límites); cifras del mes (entra, sale, pierdo, sobra, caja, solo caja, estimada/real, punto de equilibrio); pantallas y
+  permisos (otro rol `all` y rol personalizado: 403).
+- Regresión: `Tab37TablerosGerencialesTest` 5/5, `Asesor01IdentidadTest` 3/3, `AclYMenuConfiguracionTest` 8 verdes + 4 fallos
+  **preexistentes** (tamaño/árbol de la ACL y 3 rutas de reembolso sin mapear; no los causa este cambio).
+- Revisión visual en una base demo local con datos de ejemplo de diciembre de 2026 (control adelantado a 2026-12 solo ahí): 1440
+  y 390 px, sin errores de consola ni desborde horizontal de la página.
+
+### 11.5 Cómo lo hacen otras empresas (lo que se aplicó)
+
+- Separar **resultado** (utilidad) de **caja** y revisar el flujo de caja cada mes: [Alegra — finanzas para negocios](https://blog.alegra.com/colombia/finanzas-para-negocios-en-colombia/),
+  [Alegra — flujo de caja para pymes](https://blog.alegra.com/colombia/flujo-de-caja-para-pymes-en-colombia/).
+- Categorizar gastos, presupuesto mensual y comparar **presupuesto contra real**, con soporte de cada gasto: [Sage — cómo controlar los gastos](https://www.sage.com/es-es/blog/como-controlar-los-gastos-de-tu-empresa/).
+- Medir las **pérdidas de mercancía** (faltantes, daños, robo) aparte del gasto: [Shopify — retail shrinkage](https://www.shopify.com/retail/retail-shrinkage).
+- **Punto de equilibrio** = costos fijos ÷ margen de contribución: [Pipedrive](https://www.pipedrive.com/es/blog/punto-de-equilibrio), [HubSpot](https://blog.hubspot.es/sales/punto-equilibrio-empresa).
+
+### 11.6 Pendiente
+
+- Desplegar con OK de Camilo: pruebas (respaldo + migración con `--path`) → producción (respaldo + migración con `--path`) → develop.
+- Al arrancar enero: configurar el pago de las 2 asesoras activas, los gastos fijos y los presupuestos (Configuración).
+- F0 sigue vigente: en producción hay 0 acuerdos de comisión y 0 costos directos, así que la comisión y los costos por camiseta
+  salen en $ 0 hasta configurarlos.
+- F5 (cierre de mes con foto congelada y exportación al contador) y D-F5/D-F7 sin hacer.

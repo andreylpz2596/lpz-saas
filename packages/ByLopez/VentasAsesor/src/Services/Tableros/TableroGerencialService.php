@@ -297,8 +297,13 @@ class TableroGerencialService
         return $grupos;
     }
 
-    /** Dinero recibido en el periodo (por fecha del pago) y cartera por cobrar HOY con su antiguedad. @return array<string, mixed> */
-    private function dinero(PeriodoTablero $periodo): array
+    /**
+     * Dinero recibido en el periodo (por fecha del pago) y cartera por cobrar HOY con su antiguedad. Publico: Finanzas del mes
+     * (Doc. 38) usa la MISMA regla para «¿cuánto entra a la caja?».
+     *
+     * @return array<string, mixed>
+     */
+    public function dinero(PeriodoTablero $periodo): array
     {
         $pagos = DB::table('bylopez_va_pagos')->where('estado', 'confirmado')->where('medio_cobro', '!=', CreditoClienteService::MEDIO)
             ->where('fecha_pago', '>=', $periodo->inicio->toDateString())->where('fecha_pago', '<', $periodo->fin->toDateString())

@@ -22,6 +22,8 @@ use ByLopez\VentasAsesor\Http\Controllers\Admin\PagosController;
 use ByLopez\VentasAsesor\Http\Controllers\Admin\PedidosAsesorController;
 use ByLopez\VentasAsesor\Http\Controllers\Admin\PreciosGrupoController;
 use ByLopez\VentasAsesor\Http\Controllers\Admin\RentabilidadController;
+use ByLopez\VentasAsesor\Http\Controllers\Admin\FinanzasController;
+use ByLopez\VentasAsesor\Http\Controllers\Admin\PagoAsesorController;
 use ByLopez\VentasAsesor\Http\Controllers\Admin\TablerosController;
 use ByLopez\VentasAsesor\Http\Controllers\Admin\UbicacionesController;
 use Illuminate\Support\Facades\Route;
@@ -169,6 +171,15 @@ Route::group(['middleware' => ['admin', NoCacheMiddleware::class], 'prefix' => c
         Route::post('asesores/{asesor}', [AsesoresController::class, 'update'])->whereNumber('asesor')->name('admin.ventas_asesor.asesores.update');
         Route::post('asesores/{asesor}/estado', [AsesoresController::class, 'estado'])->whereNumber('asesor')->name('admin.ventas_asesor.asesores.estado');
 
+        // Doc. 38: «Pago a la asesora» en su ficha (como se le paga y los pagos que se le hacen). El controlador exige el
+        // administrador autorizado.
+        Route::prefix('asesores/{asesor}/pago')->whereNumber('asesor')->name('admin.ventas_asesor.asesores.pago.')->group(function () {
+            Route::post('esquema', [PagoAsesorController::class, 'guardarEsquema'])->name('esquema');
+            Route::post('abonos', [PagoAsesorController::class, 'registrarAbono'])->name('abonos.store');
+            Route::post('abonos/{abono}/anular', [PagoAsesorController::class, 'anularAbono'])->whereNumber('abono')->name('abonos.anular');
+            Route::get('abonos/{abono}/soporte', [PagoAsesorController::class, 'soporteAbono'])->whereNumber('abono')->name('abonos.soporte');
+        });
+
         // D-COST-04/05: «Control de costos» (clave ventas_asesor.costos); vista previa y confirmacion de la actualizacion
         // masiva exigen la hoja ventas_asesor.costos.actualizar.
         Route::get('costos', [ControlCostosController::class, 'index'])->name('admin.ventas_asesor.costos.index');
@@ -209,6 +220,21 @@ Route::group(['middleware' => ['admin', NoCacheMiddleware::class], 'prefix' => c
         Route::prefix('tableros')->name('admin.ventas_asesor.tableros.')->group(function () {
             Route::get('', [TablerosController::class, 'gerencial'])->name('gerencial');
             Route::get('productos-clientes', [TablerosController::class, 'productosClientes'])->name('productos_clientes');
+        });
+
+        // Doc. 38: Finanzas del mes (entra, sale, sobra, pierdo), Gastos y Configuracion. El controlador exige el administrador
+        // autorizado.
+        Route::prefix('finanzas')->name('admin.ventas_asesor.finanzas.')->group(function () {
+            Route::get('', [FinanzasController::class, 'index'])->name('index');
+            Route::get('gastos', [FinanzasController::class, 'gastos'])->name('gastos');
+            Route::get('configuracion', [FinanzasController::class, 'configuracion'])->name('configuracion');
+            Route::post('gastos', [FinanzasController::class, 'guardarGasto'])->name('gastos.store');
+            Route::post('gastos/{gasto}/pagar', [FinanzasController::class, 'pagarGasto'])->whereNumber('gasto')->name('gastos.pagar');
+            Route::post('gastos/{gasto}/anular', [FinanzasController::class, 'anularGasto'])->whereNumber('gasto')->name('gastos.anular');
+            Route::get('gastos/{gasto}/soporte', [FinanzasController::class, 'soporteGasto'])->whereNumber('gasto')->name('gastos.soporte');
+            Route::post('gastos-fijos', [FinanzasController::class, 'guardarGastoFijo'])->name('gastos_fijos.store');
+            Route::post('gastos-fijos/{fijo}/no-aplica', [FinanzasController::class, 'noAplica'])->whereNumber('fijo')->name('gastos_fijos.no_aplica');
+            Route::post('categorias', [FinanzasController::class, 'guardarCategoria'])->name('categorias.store');
         });
 
         // Doc. 23 (R1/R4): Rentabilidad (diagnostico, configuracion y panel mensual). Solo administracion.
