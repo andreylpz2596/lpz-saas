@@ -124,6 +124,12 @@ class AutorizacionVentasAsesor
 
     public const PERMISO_KPIS_VER_TODOS = 'ventas_asesor.kpis.view_all';
 
+    /* Doc. 38: cuentas de recaudo. Ver = tablero y detalle; gestionar = crear, editar, activar y asignar a mano. Ademas exige ser el
+       administrador autorizado (D-CR-2): un rol `all` cualquiera no basta. */
+    public const PERMISO_CUENTAS_RECAUDO_VER = 'ventas_asesor.cuentas_recaudo';
+
+    public const PERMISO_CUENTAS_RECAUDO_GESTIONAR = 'ventas_asesor.cuentas_recaudo.gestionar';
+
     /**
      * - 'all': concede todo, como Bagisto.
      * - 'custom': concede solo si los permisos son una lista de cadenas que

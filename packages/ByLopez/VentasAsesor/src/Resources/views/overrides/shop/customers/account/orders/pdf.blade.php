@@ -637,6 +637,29 @@
                 </div>
             </div>
 
+            {{-- ByLopez (Doc. 38): «Puedes pagar a», solo si el pedido tiene saldo en Cartera. Mismas cuentas que la cotizacion y WhatsApp. --}}
+            @php
+                $mediosFactura = [];
+
+                try {
+                    $saldoFactura = app(\ByLopez\VentasAsesor\Services\Cartera\CarteraConsultaService::class)->saldosDePedidos([(int) $invoice->order_id])[(int) $invoice->order_id] ?? null;
+
+                    if ($saldoFactura && $saldoFactura->enCartera && ! $saldoFactura->requiereRevision && (float) $saldoFactura->saldo > 0) {
+                        $mediosFactura = app(\ByLopez\VentasAsesor\Support\Cotizaciones\AjustesCotizacion::class)->mediosDePago();
+                    }
+                } catch (\Throwable) {
+                    $mediosFactura = [];
+                }
+            @endphp
+            @if ($mediosFactura !== [])
+                <div style="margin-top: 22px; padding: 10px 18px; border: 1px solid #E9EFFC; border-radius: 6px; font-size: 10px; line-height: 1.5; color: #121A26;">
+                    <b>Puedes pagar a:</b>
+                    @foreach ($mediosFactura as $m)
+                        <div>• <b>{{ $m['medio'] }}</b>: {{ collect($m['lineas'])->map(fn ($l) => trim(($l[0] !== '' ? $l[0].': ' : '').$l[1]))->implode(' · ') }}</div>
+                    @endforeach
+                </div>
+            @endif
+
             {{-- ByLopez: pie de la factura (Configuracion > Ventas > Facturas > Pie de pagina). El PDF original de Bagisto no lo imprime. --}}
             @php
                 $pieFactura = trim((string) core()->getConfigData('sales.invoice_settings.pdf_print_outs.footer_text'));

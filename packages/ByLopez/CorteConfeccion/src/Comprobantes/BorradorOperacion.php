@@ -41,6 +41,8 @@ class BorradorOperacion
         public array $advertencias = [],
         public array $candidatos = [],
         public ?string $red = null,
+        /** v3.5 (Doc. 38): cuenta DESTINO: numero (celular, cuenta o llave numerica), ultimos 4 y llave de texto (@alias, correo). */
+        public array $destino = ['numero' => null, 'ultimos4' => null, 'llave' => null],
     ) {}
 
     /** @param  array<string, mixed>  $datos */
@@ -67,6 +69,12 @@ class BorradorOperacion
             // Campos aditivos del v3: una lectura guardada por el v2 no los trae y queda vacia.
             candidatos: array_values(array_filter((array) ($datos['candidatos'] ?? []), fn ($c) => is_array($c) && isset($c['original']) && is_string($c['original']))),
             red: self::texto($datos['red'] ?? null, 40),
+            // v3.5: una lectura guardada antes no trae destino y queda vacia.
+            destino: [
+                'numero' => self::texto($datos['destino']['numero'] ?? null, 40),
+                'ultimos4' => self::texto($datos['destino']['ultimos4'] ?? null, 4),
+                'llave' => self::texto($datos['destino']['llave'] ?? null, 80),
+            ],
         );
     }
 
@@ -78,7 +86,7 @@ class BorradorOperacion
             'banco_origen' => $this->bancoOrigen, 'banco_destino' => $this->bancoDestino, 'medio' => $this->medio,
             'referencia' => $this->referencia, 'autorizacion' => $this->autorizacion, 'contraparte' => $this->contraparte, 'remitente' => $this->remitente, 'direccion' => $this->direccion,
             'soporte_id' => $this->soporteId, 'pagina' => $this->pagina, 'advertencias' => $this->advertencias,
-            'candidatos' => $this->candidatos, 'red' => $this->red,
+            'candidatos' => $this->candidatos, 'red' => $this->red, 'destino' => $this->destino,
             'huella' => $this->huella(),
         ];
     }

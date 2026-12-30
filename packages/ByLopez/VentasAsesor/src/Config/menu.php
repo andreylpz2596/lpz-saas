@@ -139,5 +139,12 @@ return [
         'route' => 'admin.ventas_asesor.nueva_venta.cotizaciones.datos',
         'sort' => 5,
         'icon' => '',
+    ], [
+        // Doc. 38: cuentas de recaudo (a donde entra el dinero de cada transferencia). Solo el administrador autorizado.
+        'key' => 'administracion.cuentas_recaudo',
+        'name' => 'ventasasesor::app.menu.cuentas-recaudo',
+        'route' => 'admin.ventas_asesor.cuentas_recaudo.index',
+        'sort' => 4,
+        'icon' => '',
     ],
 ];

@@ -198,6 +198,8 @@ class VentasAsesorServiceProvider extends ServiceProvider
                 EvaluarComisionesCommand::class,
                 RolClienteFrecuenteCommand::class,
                 VencerEdicionesPedidoCommand::class,
+                \ByLopez\VentasAsesor\Console\Commands\AsignarCuentasRecaudoCommand::class,
+                \ByLopez\VentasAsesor\Console\Commands\ImportarCuentasRecaudoCommand::class,
             ]);
         }
     }
@@ -245,10 +247,38 @@ class VentasAsesorServiceProvider extends ServiceProvider
             $schedule->command('ventas-asesor:ediciones:vencer')->everyTenMinutes()->withoutOverlapping(10);
         });
 
+        $this->cuentasRecaudo();
+
         // Doc. 23 §10.2: reintentos de la bandeja de comisiones. Solo corre si el servidor ejecuta `schedule:run` (cron).
         if ((bool) config('ventasasesor.comisiones.reevaluacion.programar', true)) {
             $this->callAfterResolving(Schedule::class, function (Schedule $schedule) {
                 $schedule->command('ventas-asesor:comisiones:evaluar --bandeja')->everyFiveMinutes()->withoutOverlapping(30);
+            });
+        }
+    }
+
+    /**
+     * Doc. 38: al crear una transferencia o adjuntarle el comprobante (YA confirmada la transaccion) se asigna su cuenta de recaudo.
+     * Ganchos de modelo para no tocar los servicios de registro (RegistrarPago, Abono, mostrador): la asignacion es informativa y,
+     * si falla, el pago queda igual.
+     */
+    private function cuentasRecaudo(): void
+    {
+        $programar = fn (int $pagoId) => \Illuminate\Support\Facades\DB::afterCommit(
+            fn () => app(\ByLopez\VentasAsesor\Services\CuentasRecaudo\AsignadorCuentaRecaudo::class)->programar($pagoId)
+        );
+
+        \ByLopez\VentasAsesor\Models\Pago::created(fn ($pago) => $programar((int) $pago->id));
+
+        \ByLopez\VentasAsesor\Models\PagoEvento::created(function ($evento) use ($programar) {
+            if (($evento->tipo?->value ?? $evento->tipo) === \ByLopez\VentasAsesor\Enums\TipoEventoPago::EVIDENCIA_AGREGADA->value) {
+                $programar((int) $evento->pago_id);
+            }
+        });
+
+        if ((bool) config('ventasasesor.cuentas_recaudo.programar', true)) {
+            $this->callAfterResolving(Schedule::class, function (Schedule $schedule) {
+                $schedule->command('ventas-asesor:cuentas-recaudo:asignar')->everyTenMinutes()->withoutOverlapping(30);
             });
         }
     }

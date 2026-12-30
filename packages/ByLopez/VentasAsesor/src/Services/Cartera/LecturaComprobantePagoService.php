@@ -79,6 +79,14 @@ class LecturaComprobantePagoService
 
         $borrador->direccion = BorradorOperacion::INGRESO;
 
+        // Doc. 38: el destino leido se guarda por la huella del archivo; al registrar el pago, su cuenta se asigna sin volver a leer.
+        try {
+            app(\ByLopez\VentasAsesor\Services\CuentasRecaudo\AsignadorCuentaRecaudo::class)
+                ->guardarLectura((string) hash_file('sha256', $archivo->getRealPath()), $borrador);
+        } catch (\Throwable) {
+            // Solo es una ayuda para asignar la cuenta: nunca impide autocompletar.
+        }
+
         return [
             'estado' => 'leida',
             'mensaje' => null,

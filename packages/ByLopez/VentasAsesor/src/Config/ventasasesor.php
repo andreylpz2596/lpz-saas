@@ -264,4 +264,14 @@ return [
             'cafe' => ['Café'],
         ],
     ],
+    /*
+     * Doc. 38: cuentas de recaudo. La cuenta de cada transferencia se asigna sola con lo que muestra el comprobante (lectura LOCAL).
+     * leer_tras_responder: lee el comprobante al terminar la respuesta (el usuario no espera); si no, lo hace el programador.
+     * programar: corre ventas-asesor:cuentas-recaudo:asignar cada 10 minutos (requiere cron schedule:run).
+     */
+    'cuentas_recaudo' => [
+        'leer_tras_responder' => (bool) env('VENTASASESOR_CUENTAS_LEER_TRAS_RESPONDER', true),
+        'programar' => (bool) env('VENTASASESOR_CUENTAS_PROGRAMAR', true),
+    ],
 ];
+
