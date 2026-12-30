@@ -40,6 +40,12 @@ class Pago extends Model
         'revisado_por_admin_id',
         'revisado_en',
         'motivo_revision',
+        // Doc. 38: cuenta de recaudo (la asigna AsignadorCuentaRecaudo; no cambia el estado ni el dinero del pago).
+        'cuenta_recaudo_id',
+        'cuenta_asignacion',
+        'cuenta_motivo',
+        'cuenta_asignada_en',
+        'cuenta_asignada_por_admin_id',
     ];
 
     protected $casts = [

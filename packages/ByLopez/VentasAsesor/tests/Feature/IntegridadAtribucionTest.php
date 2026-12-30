@@ -392,7 +392,9 @@ test('22. ninguna migracion del modulo altera tablas del core', function () {
     // 44: precios por grupo, colores de SKU, acceso de clientes, dictado y cupo de cartera (dos), todas bylopez_va_*.
     // 47 (2026-12-03): huellas de comprobantes (bylopez_va_comprobantes_huellas), hora del pago (bylopez_va_pagos.hora_pago) y
     // el renombre del permiso de morosos (solo DATOS de roles.permissions, sin cambiar el esquema del core; reversible).
-    expect($migraciones)->toHaveCount(47);
+    // 48: tipo «cambio» en bylopez_va_clasificaciones_pedido (posventa, 2026-12-08).
+    // 51 (2026-12-30): cuentas de recaudo (bylopez_va_cuentas_recaudo, columnas en bylopez_va_pagos y bylopez_va_lecturas_comprobante).
+    expect($migraciones)->toHaveCount(51);
 
     foreach ($migraciones as $archivo) {
         $contenido = file_get_contents($archivo);

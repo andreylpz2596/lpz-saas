@@ -10,6 +10,7 @@ use ByLopez\VentasAsesor\Http\Controllers\Admin\ComisionesController;
 use ByLopez\VentasAsesor\Http\Controllers\Admin\ControlCostosController;
 use ByLopez\VentasAsesor\Http\Controllers\Admin\CotizacionController;
 use ByLopez\VentasAsesor\Http\Controllers\Admin\CreditoClienteController;
+use ByLopez\VentasAsesor\Http\Controllers\Admin\CuentasRecaudoController;
 use ByLopez\VentasAsesor\Http\Controllers\Admin\CupoCarteraController;
 use ByLopez\VentasAsesor\Http\Controllers\Admin\FacturaPedidoController;
 use ByLopez\VentasAsesor\Http\Controllers\Admin\MorososController;
@@ -209,6 +210,16 @@ Route::group(['middleware' => ['admin', NoCacheMiddleware::class], 'prefix' => c
             Route::post('politicas', [RentabilidadController::class, 'guardarPolitica'])->name('politicas.store');
             Route::post('costos-directos', [RentabilidadController::class, 'guardarCostoDirecto'])->name('costos_directos.store');
             Route::post('estados-costo', [RentabilidadController::class, 'guardarEstadoCosto'])->name('estados_costo.store');
+        });
+
+        // Doc. 38: cuentas de recaudo (tablero, detalle, catalogo y asignacion manual). Solo el administrador autorizado.
+        Route::prefix('cuentas-recaudo')->name('admin.ventas_asesor.cuentas_recaudo.')->group(function () {
+            Route::get('', [CuentasRecaudoController::class, 'index'])->name('index');
+            Route::post('', [CuentasRecaudoController::class, 'store'])->name('store');
+            Route::get('{cuenta}', [CuentasRecaudoController::class, 'show'])->whereNumber('cuenta')->name('show');
+            Route::put('{cuenta}', [CuentasRecaudoController::class, 'update'])->whereNumber('cuenta')->name('update');
+            Route::post('{cuenta}/estado', [CuentasRecaudoController::class, 'estado'])->whereNumber('cuenta')->name('estado');
+            Route::post('pagos/{pago}/asignar', [CuentasRecaudoController::class, 'asignar'])->whereNumber('pago')->name('asignar');
         });
 
         Route::prefix('nueva-venta')->name('admin.ventas_asesor.nueva_venta.')->group(function () {

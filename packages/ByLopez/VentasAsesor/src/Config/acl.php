@@ -513,6 +513,31 @@ return [
         ],
         'sort' => 12,
     ], [
+        /*
+         * Doc. 38: «Cuentas de recaudo». Agrupadora = tablero (string, regla 3); el detalle de una cuenta no se lista (el
+         * controlador exige esta clave). `gestionar` = crear, editar, activar/inactivar y asignar a mano. Ademas, el servicio exige
+         * ser el administrador autorizado (D-CR-2). Sin asignar a ningun rol.
+         */
+        'key' => 'ventas_asesor.cuentas_recaudo',
+        'name' => 'ventasasesor::app.acl.cuentas-recaudo',
+        // Arreglo con el tablero primero: la regla 3 no aplica porque solo entra el rol `all`; el detalle va junto al tablero.
+        'route' => [
+            'admin.ventas_asesor.cuentas_recaudo.index',
+            'admin.ventas_asesor.cuentas_recaudo.show',
+        ],
+        'sort' => 13,
+    ], [
+        'key' => 'ventas_asesor.cuentas_recaudo.gestionar',
+        'name' => 'ventasasesor::app.acl.cuentas-recaudo-gestionar',
+        'route' => [
+            $inicio,
+            'admin.ventas_asesor.cuentas_recaudo.store',
+            'admin.ventas_asesor.cuentas_recaudo.update',
+            'admin.ventas_asesor.cuentas_recaudo.estado',
+            'admin.ventas_asesor.cuentas_recaudo.asignar',
+        ],
+        'sort' => 1,
+    ], [
         // Doc. 33 P3/P5: autoservicio del cliente frecuente. Arbol PROPIO (no cuelga de ventas_asesor): marcar estas claves nunca
         // concede la raiz ventas_asesor ni su pantalla de inicio.
         // Regla 3 (cabecera): las HOJAS (autoservicio.comprar / .pedidos) llevan ruta en TEXTO porque SessionController redirige

@@ -15,7 +15,7 @@ use ByLopez\CorteConfeccion\Support\Dinero;
  */
 class ParserTextoComprobante
 {
-    public const VERSION = '3.4';
+    public const VERSION = '3.5';
 
     /** v3.4: el importe se leyo con el simbolo $ convertido en «5» o «S» (se corrigio; hay que verificarlo). */
     protected bool $simboloCorregido = false;
@@ -120,6 +120,7 @@ class ParserTextoComprobante
             valor: $valor, fecha: $fecha, hora: $hora, bancoOrigen: $bancoOrigen, bancoDestino: $bancoDestino, medio: $medio,
             referencia: $referencia, autorizacion: $autorizacion, contraparte: $destinatario, remitente: $remitente, advertencias: $adv,
             candidatos: $candidatos, red: $this->red($lineas),
+            destino: (new DestinoComprobante)->extraer($lineas, $secciones),
         );
     }
 

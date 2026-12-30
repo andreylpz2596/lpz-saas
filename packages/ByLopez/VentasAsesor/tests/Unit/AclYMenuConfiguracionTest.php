@@ -13,7 +13,7 @@ uses(TestCase::class);
 test('la ACL del paquete se fusiona sin reemplazar la de Bagisto ni la de otros paquetes', function () {
     $claves = collect(config('acl'))->pluck('key')->all();
 
-    expect(va01_clavesAcl())->toHaveCount(63)
+    expect(va01_clavesAcl())->toHaveCount(65)
         ->and($claves)->toContain('dashboard')
         ->and($claves)->toContain('sales.orders.view')
         ->and($claves)->toContain('corte_confeccion');
@@ -51,6 +51,9 @@ test('el arbol ACL del modulo es exactamente el definido para VentasAsesor', fun
         'ventas_asesor.rentabilidad.view',
         'ventas_asesor.rentabilidad.configurar',
         'ventas_asesor.cotizaciones_datos',
+        // Doc. 38: cuentas de recaudo (solo el administrador autorizado).
+        'ventas_asesor.cuentas_recaudo',
+        'ventas_asesor.cuentas_recaudo.gestionar',
         'ventas_asesor.kpis',
         'ventas_asesor.kpis.view_own',
         'ventas_asesor.kpis.view_all',
@@ -168,7 +171,7 @@ test('el menu del paquete tiene un nodo raiz y solo hijos con clave ACL existent
     expect($menu->firstWhere('key', 'ventas_asesor.cartera')['route'])->toBe('admin.ventas_asesor.cartera.index');
 });
 
-test('el menu «Administracion» agrupa costos, rentabilidad y datos de cotizacion con rutas GET reales y claves fuera de la ACL', function () {
+test('el menu «Administracion» agrupa costos, rentabilidad y datos de cotizacion y cuentas de recaudo con rutas GET reales y claves fuera de la ACL', function () {
     $menu = collect(config('menu.admin'))->filter(fn ($item) => str_starts_with($item['key'], 'administracion'));
 
     expect($menu->pluck('route', 'key')->all())->toBe([
@@ -176,6 +179,7 @@ test('el menu «Administracion» agrupa costos, rentabilidad y datos de cotizaci
         'administracion.costos' => 'admin.ventas_asesor.costos.index',
         'administracion.rentabilidad' => 'admin.ventas_asesor.rentabilidad.index',
         'administracion.cotizaciones_datos' => 'admin.ventas_asesor.nueva_venta.cotizaciones.datos',
+        'administracion.cuentas_recaudo' => 'admin.ventas_asesor.cuentas_recaudo.index',
     ]);
 
     foreach ($menu as $item) {
@@ -215,6 +219,7 @@ test('el arbol ACL se construye completo para la pantalla de roles de Bagisto', 
             'ventas_asesor.precios_grupo',
             'ventas_asesor.rentabilidad',
             'ventas_asesor.cotizaciones_datos',
+            'ventas_asesor.cuentas_recaudo',
             'ventas_asesor.clientes_acceso',
             'ventas_asesor.morosos',
         ]);
@@ -262,7 +267,7 @@ test('03G-C: la API de "nueva venta rapida" la autoriza el mismo permiso que Bor
     }
 
     // No se duplico ninguna clave del modulo para lograrlo (las pruebas de conteo/arbol arriba lo exigen).
-    expect(va01_clavesAcl())->toHaveCount(63);
+    expect(va01_clavesAcl())->toHaveCount(65);
 });
 
 test('las claves del servicio existen en la ACL y ninguna clave usa guiones', function () {

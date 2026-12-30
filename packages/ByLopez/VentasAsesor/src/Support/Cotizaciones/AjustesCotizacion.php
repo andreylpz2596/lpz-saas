@@ -49,6 +49,17 @@ class AjustesCotizacion
      */
     public function mediosDePago(): array
     {
+        // Doc. 38: si hay cuentas de ByLopez marcadas «Mostrar a clientes», mandan ellas (en su orden). Si no, lo de Configuracion.
+        $catalogo = app(\ByLopez\VentasAsesor\Services\CuentasRecaudo\CuentasRecaudoService::class)->mediosParaClientes();
+
+        if ($catalogo !== []) {
+            if (($otros = $this->valor('pago.otros_medios')) !== null) {
+                $catalogo[] = ['medio' => 'Otros', 'lineas' => [['', $otros]]];
+            }
+
+            return $catalogo;
+        }
+
         $medios = [];
 
         if ($banco = $this->bloque('Cuenta', ['banco_tipo_cuenta' => 'Tipo', 'banco_numero' => 'Número', 'banco_titular' => 'Titular'], 'banco_nombre', 'banco_numero')) {
