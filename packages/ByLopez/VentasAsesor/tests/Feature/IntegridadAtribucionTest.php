@@ -394,7 +394,9 @@ test('22. ninguna migracion del modulo altera tablas del core', function () {
     // el renombre del permiso de morosos (solo DATOS de roles.permissions, sin cambiar el esquema del core; reversible).
     // 48: tipo «cambio» en bylopez_va_clasificaciones_pedido (posventa, 2026-12-08).
     // 51 (2026-12-30): cuentas de recaudo (bylopez_va_cuentas_recaudo, columnas en bylopez_va_pagos y bylopez_va_lecturas_comprobante).
-    expect($migraciones)->toHaveCount(51);
+    // 52 (2026-12-30): finanzas del negocio (Doc. 38): cinco tablas propias (bylopez_va_fin_categorias, bylopez_va_fin_gastos,
+    // bylopez_va_fin_gastos_fijos, bylopez_va_asesor_esquemas_pago, bylopez_va_asesor_abonos); ninguna toca el core. Revisada el 2027-01-02.
+    expect($migraciones)->toHaveCount(52);
 
     foreach ($migraciones as $archivo) {
         $contenido = file_get_contents($archivo);
